@@ -102,6 +102,16 @@ import Testing
         return "no verdict"
     }
 
+    /// pyHanko's reason when it gives no VALID verdict, for the failure row: the error line of our field, else the
+    /// file-level error; certificate names blanked, at most 140 characters.
+    static func adesReason(_ result: ExternalTools.Result) -> String {
+        let lines = (result.stdout + "\n" + result.stderr).split(separator: "\n").map(String.init)
+        let line = lines.first { $0.hasPrefix("An error occurred while validating this signature:") }
+            ?? lines.first { $0.hasPrefix("Error message: ") } ?? lines.last { $0.hasPrefix("Error: ") } ?? ""
+        let blanked = line.replacingOccurrences(of: "(CN=|Common Name: )[^,\\]]*", with: "$1…", options: .regularExpression)
+        return String(blanked.prefix(140))
+    }
+
     private static func sweepOne(_ url: URL, mode: Mode, signer: PAdESSigner, identity: SigningIdentity,
                                  image: CGImage) async -> (result: String, failed: Bool) {
         do {
@@ -141,7 +151,7 @@ import Testing
                 let root = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
                 let ades = try await ExternalTools.pyhankoAdESVerify(signed.pdf, trust: root)
                 let verdict = adesVerdict(ades.stdout, field: fieldName) ?? "field not found (status \(ades.status))"
-                guard verdict == "VALID" else { return ("FAILED(pyHanko adesverify: \(verdict))", true) }
+                guard verdict == "VALID" else { return ("FAILED(pyHanko adesverify: \(verdict); \(adesReason(ades)))", true) }
             }
             let qIn = try await qpdfCheckInPlace(url), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
             let q = qpdfSummary(input: qIn, output: qOut, inputHasAcroForm: hasAcroForm)
@@ -198,6 +208,11 @@ import Testing
         #expect(Self.adesVerdict(output, field: "Signature2") == "VALID")
         #expect(Self.adesVerdict(output, field: "Signature1") == "INVALID")
         #expect(Self.adesVerdict(output, field: "Signature3") == nil)
+
+        let fieldError = ExternalTools.Result(status: 1, stdout: "An error occurred while validating this signature: hybrid", stderr: "Error: Validation failed")
+        #expect(Self.adesReason(fieldError) == "An error occurred while validating this signature: hybrid")
+        let fileError = ExternalTools.Result(status: 1, stdout: "", stderr: "Error message: bad [cert context: Common Name: Someone, x]\nError: Failed")
+        #expect(Self.adesReason(fileError) == "Error message: bad [cert context: Common Name: …, x]")
     }
 
     @Test func stampRectStaysInsideCropBox() {
