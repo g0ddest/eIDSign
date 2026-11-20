@@ -196,7 +196,7 @@ import Testing
         let withDSS = try ExternalTools.pyhankoAdESVerify(out, trust: trust)
         let withDSSText = withDSS.stdout + withDSS.stderr
         #expect(withDSS.status == 0, "\(withDSSText)")
-        #expect(withDSSText.contains("Signature1") && withDSSText.contains("trusted"), "\(withDSSText)")
+        #expect(withDSSText.contains("Signature1") && withDSSText.contains("judged VALID"), "\(withDSSText)")
         let withoutDSS = try ExternalTools.pyhankoAdESVerify(signed, trust: trust)
         #expect(withoutDSS.status != 0, "\(withoutDSS.stdout)\(withoutDSS.stderr)")
     }

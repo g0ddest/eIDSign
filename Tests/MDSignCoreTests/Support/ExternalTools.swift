@@ -69,11 +69,14 @@ enum ExternalTools {
         }
     }
 
-    /// AdES-style validation (`pyhanko sign adesverify`): revocation evidence comes from the file's own /DSS.
+    /// AdES-style validation (`pyhanko sign adesverify`) as of now. An explicit `--validation-time` makes it a
+    /// point-in-time validation: nothing is fetched online, so revocation evidence can only come from the file's own /DSS.
     static func pyhankoAdESVerify(_ pdf: Data, trust: Data) throws -> Result {
         try withTempFile(pdf) { path in
             try withTempFile(trust) { trustPath in
-                try run("pyhanko", ["sign", "adesverify", "--pretty-print", "--trust", trustPath, path])
+                let now = ISO8601DateFormatter().string(from: Date())
+                return try run("pyhanko", ["sign", "adesverify", "--pretty-print", "--validation-time", now,
+                                           "--trust", trustPath, path])
             }
         }
     }
