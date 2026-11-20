@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import SwiftASN1
 import Testing
+@_spi(CMS) import X509
 @testable import MDSignCore
 
 struct CAdESSignerTests {
@@ -37,7 +38,7 @@ struct CAdESSignerTests {
         let chain = try [signer, TestEnv.der("sub-ca"), TestEnv.der("root-ca"), TestEnv.der("sub-ca")]
         let draft = try await Self.makeDraft(name, chain: chain)
         let expectedCerts = try [signer, TestEnv.der("sub-ca"), TestEnv.der("root-ca")]
-        #expect(draft.certificatesDER == expectedCerts)
+        #expect(draft.certificatesDER == expectedCerts)      // signer first, no duplicates
 
         let contentInfo = try draft.encodedContentInfo(timestampToken: nil)
         let sd = try TestCMS.signedData(contentInfo)
@@ -46,7 +47,9 @@ struct CAdESSignerTests {
         #expect(sd.digestAlgorithms == [sha256Alg])
         #expect(try TestCMS.oid(sd.encapContentInfo[0]) == "1.2.840.113549.1.7.1")
         #expect(sd.encapContentInfo.count == 1)
-        #expect(sd.certificates == expectedCerts)
+        // The encoded certificates field is a DER SET OF: same members, sorted by encoding.
+        #expect(Set(sd.certificates) == Set(expectedCerts) && sd.certificates.count == expectedCerts.count)
+        #expect(sd.certificates == sd.certificates.sorted(by: TestCMS.derOrder))
 
         // SignerInfo: version, sid, digestAlgorithm, [0] signedAttrs, signatureAlgorithm, signature
         let si = sd.signerInfo
@@ -84,6 +87,28 @@ struct CAdESSignerTests {
         let plain = try TestCMS.signedData(draft.encodedContentInfo(timestampToken: nil))
         let stamped = try TestCMS.signedData(contentInfo)
         #expect(try TestCMS.der(plain.signerInfo[3]) == TestCMS.der(stamped.signerInfo[3]))
+    }
+
+    @Test(arguments: ["signer-rsa", "signer-ec"]) func swiftCertificatesParsesAndVerifies(name: String) async throws {
+        let content = Data("hello".utf8)
+        let draft = try await Self.makeDraft(name, digest: Data(SHA256.hash(data: content)))
+        let cms = try draft.encodedContentInfo(timestampToken: nil)
+        let root = try Certificate(derEncoded: [UInt8](TestEnv.der("root-ca")))
+        let result = await CMS.isValidSignature(
+            dataBytes: content, signatureBytes: cms, trustRoots: CertificateStore([root])
+        ) { RFC5280Policy() }
+        guard case .success(let valid) = result else {
+            Issue.record("swift-certificates rejected the CMS: \(result)")
+            return
+        }
+        #expect(valid.signer == (try Certificate(derEncoded: [UInt8](TestEnv.der(name)))))
+    }
+
+    @Test func tsaTokenFixtureIsTheTokenOfTheResponse() throws {
+        // TimeStampResp ::= SEQUENCE { status PKIStatusInfo, timeStampToken ContentInfo }
+        let response = try TestCMS.children(DER.parse([UInt8](TestEnv.net("tsa-response.tsr"))))
+        #expect(response.count == 2)
+        #expect(try TestCMS.der(response[1]) == TestEnv.net("tsa-token.der"))
     }
 
     @Test(.enabled(if: TestEnv.integration)) func opensslVerifiesDetached() async throws {

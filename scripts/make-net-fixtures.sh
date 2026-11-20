@@ -42,7 +42,5 @@ head -c 32 /dev/urandom > "$OUT/tsa-data.bin"
 "$OPENSSL" ts -query -data "$OUT/tsa-data.bin" -sha256 -no_nonce -cert -out "$OUT/tsa-request.tsq"
 "$OPENSSL" ts -reply -config "$WORK/ts.cnf" -section tsa_config \
     -queryfile "$OUT/tsa-request.tsq" -out "$OUT/tsa-response.tsr"
-echo 02 > "$WORK/serial"
-"$OPENSSL" ts -reply -config "$WORK/ts.cnf" -section tsa_config \
-    -queryfile "$OUT/tsa-request.tsq" -token_out -out "$OUT/tsa-token.der"
+"$OPENSSL" ts -reply -in "$OUT/tsa-response.tsr" -token_out -out "$OUT/tsa-token.der"
 echo "Wrote $OUT"

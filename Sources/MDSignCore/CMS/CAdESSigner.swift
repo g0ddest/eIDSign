@@ -47,6 +47,8 @@ public struct CMSSignatureDraft: Sendable {
             unsignedAttribute = nil
         }
 
+        let certificateSet = try certificatesDER.map { try ASN1Any(derEncoded: [UInt8]($0)) }
+
         var serializer = DER.Serializer()
         try serializer.appendConstructedNode(identifier: .sequence) { s in
             try s.serialize(OIDs.signedData)
@@ -57,9 +59,8 @@ public struct CMSSignatureDraft: Sendable {
                     try s.appendConstructedNode(identifier: .sequence) { s in         // EncapsulatedContentInfo
                         try s.serialize(OIDs.data)                                    // eContent absent: detached
                     }
-                    try s.appendConstructedNode(identifier: CAdES.context(0)) { s in  // certificates
-                        for certificate in certificatesDER { try s.serialize(ASN1Any(derEncoded: [UInt8](certificate))) }
-                    }
+                    // certificates [0] IMPLICIT SET OF: DER requires sorted elements.
+                    try s.serializeSetOf(certificateSet, identifier: CAdES.context(0))
                     try s.appendConstructedNode(identifier: .set) { s in              // signerInfos
                         try s.appendConstructedNode(identifier: .sequence) { s in
                             try s.serialize(1)
