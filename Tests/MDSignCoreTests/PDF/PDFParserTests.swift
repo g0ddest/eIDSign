@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import MDSignCore
@@ -15,6 +16,28 @@ struct PDFParserTests {
         #expect(d["N"] == .real(3.5)); #expect(d["S"] == .string(Data("a(b)Ac".utf8)))
         #expect(d["H"] == .hexString(Data([0x48, 0x65, 0x60]))); #expect(d["A B"] == .bool(true)); #expect(d["Z"] == .null)
         #expect(d.keys == ["Type", "Kids", "N", "S", "H", "A B", "Z"])
+    }
+
+    @Test func parsesExponentNotationReals() throws {
+        // Seen in real-world files: /MediaBox [0 -2e-05 526.75 668.52]
+        #expect(try parse("[0 -2e-05 1E+2 3e2 4]") == .array([.int(0), .real(-2e-05), .real(100), .real(300), .int(4)]))
+        // An `e` that does not start an exponent is still a separate (invalid) token, not swallowed by the number.
+        #expect(throws: PDFError.self) { try parse("[5 e]") }
+    }
+
+    @Test func reconstructsWhenStartxrefIsStaleAndPageHasExponentReal() throws {
+        let body = "%PDF-1.6\n"
+            + "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+            + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 -2e-05 200 100]/CropBox[10 1e1 190 90]>>endobj\n"
+        let xrefAt = body.utf8.count
+        // startxref points 7 bytes before the real table, into the middle of an object.
+        let pdf = body + "xref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000112 00000 n \n"
+            + "trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n\(xrefAt - 7)\n%%EOF\n"
+        let model = try PDFDocumentModel(data: Data(pdf.utf8))
+        #expect(model.pages.count == 1)
+        #expect(model.pages[0].cropBox == CGRect(x: 10, y: 10, width: 180, height: 80))
+        #expect(model.file.wasReconstructed)
     }
 
     @Test func skipsCommentsAndNestedParens() throws {

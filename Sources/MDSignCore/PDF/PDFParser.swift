@@ -210,6 +210,16 @@ struct PDFParser {
             else if c == UInt8(ascii: ".") { sawDot = true; offset += 1 }
             else { break }
         }
+        // Non-conforming writers emit exponent notation (`-2e-05`); read it as a real instead of failing the object.
+        if let e = peek(offset), e == UInt8(ascii: "e") || e == UInt8(ascii: "E") {
+            var i = offset + 1
+            if let sign = peek(i), sign == UInt8(ascii: "+") || sign == UInt8(ascii: "-") { i += 1 }
+            if let d = peek(i), Self.isDigit(d) {
+                while let d = peek(i), Self.isDigit(d) { i += 1 }
+                offset = i
+                sawDot = true
+            }
+        }
         let text = String(decoding: data[(base + start)..<(base + offset)], as: UTF8.self)
         if !sawDot, let n = Int(text) {
             if n >= 0, Self.isDigit(data[base + start]), let ref = tryReference(num: n) { return ref }
