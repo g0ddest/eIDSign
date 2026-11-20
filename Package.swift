@@ -33,7 +33,8 @@ let package = Package(
         ),
         .testTarget(
             name: "MDSignCoreTests",
-            dependencies: ["MDSignCore", "CPKCS11"],
+            // `mdsign` gives the tests in-process access to CLI logic (PIN policy, messages, output writing).
+            dependencies: ["MDSignCore", "CPKCS11", "mdsign"],
             resources: [.copy("Fixtures")]
         ),
     ],

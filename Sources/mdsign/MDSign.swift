@@ -130,8 +130,11 @@ func selectIdentity(from identities: [SigningIdentity], certID: String?) throws 
     return preferred
 }
 
+/// Reads the PIN: `(prompt, fromStdin)`; `PINInput.read` outside of tests.
+typealias PINReader = @Sendable (_ prompt: String, _ fromStdin: Bool) throws -> [UInt8]
+
 /// The PIN prompt shared by the signing commands: attempt hints on stderr, the PIN read without echo (or from stdin).
-func makePinSource(fromStdin: Bool) -> PinSource {
+func makePinSource(fromStdin: Bool, read: @escaping PINReader = PINInput.read) -> PinSource {
     { request in
         FileHandle.standardError.write(Data("Token: \(request.tokenLabel)\n".utf8))
         switch request.hint {
@@ -140,7 +143,7 @@ func makePinSource(fromStdin: Bool) -> PinSource {
         case .normal: break
         }
         do {
-            return try PINInput.read(prompt: "PIN: ", fromStdin: fromStdin)
+            return try read("PIN: ", fromStdin)
         } catch let failure as CLIFailure {
             printError(failure.message)
             throw CancellationError()

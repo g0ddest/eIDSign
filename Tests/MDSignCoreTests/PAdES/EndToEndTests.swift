@@ -2,61 +2,20 @@ import Foundation
 import Testing
 @testable import MDSignCore
 
-/// Drives the real `mdsign` executable (built alongside the tests by `swift test`).
-private enum CLI {
-    /// The executable built next to the test bundle (the same products directory), never a guessed path.
-    static var binary: String {
-        var directory = Bundle.module.bundleURL
-        while directory.path != "/" {
-            directory = directory.deletingLastPathComponent()
-            let candidate = directory.appendingPathComponent("mdsign")
-            if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate.path }
-        }
-        return "/nonexistent/mdsign"
-    }
-    static var softHSMConf: String { TestEnv.repoRoot.appendingPathComponent(".build/softhsm/softhsm2.conf").path }
-    static let nowhere = "/nonexistent/mdsign-test/libnone.dylib"
-
-    /// Card safety: every launch names its PKCS#11 library explicitly (SoftHSM, or a path that cannot load), and a real
-    /// card driver is never accepted, so a validation regression can never reach an inserted eID card.
-    static func run(_ args: [String], stdin: String? = nil) async throws -> ExternalTools.Result {
-        guard let index = args.firstIndex(of: "--lib"), args.indices.contains(index + 1) else {
-            throw ExternalTools.ToolError(description: "refusing to launch mdsign without an explicit --lib")
-        }
-        guard !args[index + 1].lowercased().contains("bit4xpki") else {
-            throw ExternalTools.ToolError(description: "refusing to launch mdsign against the real card driver")
-        }
-        guard FileManager.default.isExecutableFile(atPath: binary) else {
-            throw ExternalTools.ToolError(description: "mdsign is not built at \(binary)")
-        }
-        return try await ExternalTools.run(binary, args, stdin: stdin.map { Data($0.utf8) }, env: ["SOFTHSM2_CONF": softHSMConf])
-    }
-
-    static func temporaryDirectory() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-cli-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    static func makeStamp(in dir: URL) async throws -> URL {
-        let png = dir.appendingPathComponent("stamp.png")
-        let r = try await ExternalTools.run("swift", [TestEnv.repoRoot.appendingPathComponent("scripts/make-sample-stamp.swift").path, png.path])
-        #expect(r.status == 0, Comment(rawValue: r.stderr))
-        return png
-    }
-}
-
+/// CLI runs against SoftHSM use a private token each (`PrivateSoftHSMToken`): PIN state never leaks between tests.
 @Suite struct EndToEndTests {
     @Test(.enabled(if: TestEnv.integration), arguments: ["01", "02"]) func endToEndSoftHSM(certID: String) async throws {
         let dir = try CLI.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
         let stamp = try await CLI.makeStamp(in: dir)
         let out = dir.appendingPathComponent("out.pdf")
         let input = TestEnv.fixtures.appendingPathComponent("pdf/multipage.pdf")
 
         let r = try await CLI.run(["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", certID, "--page", "2",
                              "--rect", "300,60,200,70", "--image", stamp.path, "--tsa", TestEnv.tsaURL.absoluteString,
-                             "--pin-stdin", "-o", out.path], stdin: "1234\n")
+                             "--pin-stdin", "-o", out.path], stdin: "1234\n", token: token)
         #expect(r.status == 0, Comment(rawValue: r.stdout + r.stderr))
         #expect(r.stdout.contains("B-LT"))
 
@@ -79,11 +38,13 @@ private enum CLI {
     @Test(.enabled(if: TestEnv.integration)) func cliWritesNothingOnFailure() async throws {
         let dir = try CLI.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
         let out = dir.appendingPathComponent("out.pdf")
         let input = TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf")
 
         let r = try await CLI.run(["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--invisible", "--no-tsa",
-                             "--pin-stdin", "-o", out.path], stdin: "0000\n")
+                             "--pin-stdin", "-o", out.path], stdin: "0000\n", token: token)
         #expect(r.status != 0)
         #expect(r.stderr.contains("incorrect PIN"), Comment(rawValue: r.stderr))
         #expect(!FileManager.default.fileExists(atPath: out.path))
