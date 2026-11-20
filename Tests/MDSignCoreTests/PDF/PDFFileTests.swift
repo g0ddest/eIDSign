@@ -39,6 +39,38 @@ import Testing
         #expect(f.size >= good.size)
     }
 
+    /// A broken-xref file whose /Info is the "Universal PDF" marker some producers write (`/Universal PDF(...)`: a bare
+    /// keyword inside a dictionary, which our parser rejects and lenient readers tolerate). Object 5 has a readable
+    /// definition and a later unreadable one.
+    static let unreadableInfoPDF: Data = {
+        let lines: [String] = [
+            "%PDF-1.4",
+            "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
+            "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+            "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>endobj",
+            "4 0 obj<</Universal PDF(The process that creates this PDF constitutes a trade secret)/Title(t)>>endobj",
+            "5 0 obj(readable)endobj",
+            "5 0 obj<</X Y>>endobj",
+            "trailer<</Size 6/Root 1 0 R/Info 4 0 R>>",                 // no startxref: forces reconstruction
+        ]
+        return Data((lines.joined(separator: "\n") + "\n").utf8)
+    }()
+
+    /// Reconstruction keeps an object it cannot parse at its offset (it exists for every lenient reader): a rebuilt
+    /// table must never free it. A real file lost its document information this way. A readable definition wins.
+    @Test func reconstructionKeepsObjectsItCannotParse() throws {
+        let src = Self.unreadableInfoPDF
+        let f = try PDFFile(data: src)
+        #expect(f.wasReconstructed)
+        let info = try #require(src.range(of: Data("4 0 obj".utf8))?.lowerBound)
+        #expect(f.objectRefs.contains(ObjRef(num: 4, gen: 0)))
+        #expect(f.objectOffset(ObjRef(num: 4, gen: 0)) == info)
+        let readable = try #require(src.range(of: Data("5 0 obj(readable)".utf8))?.lowerBound)
+        #expect(f.objectOffset(ObjRef(num: 5, gen: 0)) == readable)
+        #expect(try f.object(ObjRef(num: 5, gen: 0)) == .string(Data("readable".utf8)))
+        #expect(try catalog(f)["Type"] == .name("Catalog"))
+    }
+
     @Test func notAPDF() {
         #expect(throws: PDFError.notAPDF) { _ = try PDFFile(data: Data("hello".utf8)) }
     }

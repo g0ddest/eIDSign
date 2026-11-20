@@ -59,6 +59,41 @@ import Testing
         #expect(try PDFFile(data: out).object(r).dictValue?["Marker"] == .int(42))   // still readable (via rebuild)
     }
 
+    /// Rows of the last classic xref table in `out`: (number, offset text, kind). Rows end in CR LF, one Swift Character.
+    static func classicRows(_ out: Data) throws -> [(num: Int, offset: String, kind: String)] {
+        let xref = try #require(out.range(of: Data("\nxref\n".utf8), options: .backwards)).upperBound
+        let lines = String(decoding: out[xref...], as: UTF8.self).components(separatedBy: "trailer")[0]
+            .split(whereSeparator: { $0.isNewline }).map(String.init)
+        var rows: [(num: Int, offset: String, kind: String)] = [], index = 0
+        while index < lines.count {
+            let header = lines[index].split(separator: " ").compactMap { Int($0) }
+            guard header.count == 2, index + header[1] < lines.count else { break }
+            for k in 0..<header[1] {
+                let parts = lines[index + 1 + k].split(separator: " ").map(String.init)
+                guard parts.count == 3 else { Issue.record("bad row \(lines[index + 1 + k])"); continue }
+                rows.append((header[0] + k, parts[0], parts[2]))
+            }
+            index += 1 + header[1]
+        }
+        return rows
+    }
+
+    /// The rebuilt table of a signed copy keeps listing an object the loader could not parse (here the /Info marker
+    /// `/Universal PDF(...)`), at its original offset: freeing it would drop the document information for every reader.
+    @Test func rebuiltTableKeepsObjectsTheParserCannotRead() throws {
+        let src = PDFFileTests.unreadableInfoPDF
+        let f = try PDFFile(data: src)
+        var u = IncrementalUpdate(file: f)
+        let r = u.allocate()
+        u.set(r, .dict(PDFDict([("Marker", .int(42))])))
+        let out = u.write().data
+        let rows = try Self.classicRows(out)
+        let info = try #require(rows.first { $0.num == 4 })
+        #expect(info.kind == "n")
+        #expect(Int(info.offset) == src.range(of: Data("4 0 obj".utf8))?.lowerBound)
+        #expect(String(decoding: out.suffix(200), as: UTF8.self).contains("/Info 4 0 R"))
+    }
+
     /// An object found only before `%PDF-` (inside the bytes a container put in front) would get a negative
     /// header-relative offset in the rebuilt table; it is left out (listed as free) instead.
     @Test func objectFoundOnlyBeforeTheHeaderIsNotListed() throws {
@@ -77,21 +112,7 @@ import Testing
         let out = u.write().data
         #expect(out.prefix(src.count) == src)
 
-        // Rows of the new classic table: (number, offset text, kind). Rows end in CR LF, one Swift Character.
-        let xref = try #require(out.range(of: Data("\nxref\n".utf8), options: .backwards)).upperBound
-        let lines = String(decoding: out[xref...], as: UTF8.self).components(separatedBy: "trailer")[0]
-            .split(whereSeparator: { $0.isNewline }).map(String.init)
-        var rows: [(num: Int, offset: String, kind: String)] = [], index = 0
-        while index < lines.count {
-            let header = lines[index].split(separator: " ").compactMap { Int($0) }
-            guard header.count == 2, index + header[1] < lines.count else { break }
-            for k in 0..<header[1] {
-                let parts = lines[index + 1 + k].split(separator: " ").map(String.init)
-                guard parts.count == 3 else { Issue.record("bad row \(lines[index + 1 + k])"); continue }
-                rows.append((header[0] + k, parts[0], parts[2]))
-            }
-            index += 1 + header[1]
-        }
+        let rows = try Self.classicRows(out)
         #expect(!rows.isEmpty)
         for row in rows where row.kind == "n" {
             let digitsOnly = row.offset.allSatisfy { $0.isNumber }

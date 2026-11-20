@@ -224,6 +224,10 @@ enum XRefLoader {
     static func reconstruct(data: Data) throws -> XRefTable {
         let base = data.startIndex
         var entries: [Int: (entry: XRefEntry, pos: Int)] = [:]
+        // Real object headers whose objects our parser cannot read (a quirk lenient readers tolerate, such as a bare
+        // keyword in a dictionary). They still exist for every other reader, so they fill the gaps readable
+        // definitions leave: a rebuilt table must never free an object the file defines.
+        var unreadable: [Int: (start: Int, gen: Int)] = [:]
         var objectStreams: [(pos: Int, num: Int, stream: PDFStream)] = []
         var rootCandidates: [(pos: Int, dict: PDFDict)] = []
         var catalogs: [(pos: Int, ref: ObjRef)] = []
@@ -269,7 +273,10 @@ enum XRefLoader {
             if parsed == nil, near < data.count, budget > data.count - header.start {
                 parsed = parseCandidate(start: header.start, limit: data.count)  // e.g. "endobj" inside stream data
             }
-            guard let (ref, obj, end) = parsed, ref.num == header.num else { continue }
+            guard let (ref, obj, end) = parsed, ref.num == header.num else {
+                if parsed == nil, let gen = header.gen { unreadable[header.num] = (header.start, gen) }
+                continue
+            }
             pos = max(pos, end)
             entries[ref.num] = (.inUse(offset: header.start, gen: ref.gen), header.start)
             switch obj {
@@ -294,6 +301,9 @@ enum XRefLoader {
                 if let existing = entries[item.num], existing.pos > stm.pos { continue }
                 entries[item.num] = (.compressed(stream: stm.num, index: i), stm.pos)
             }
+        }
+        for (num, fallback) in unreadable where entries[num] == nil {
+            entries[num] = (.inUse(offset: fallback.start, gen: fallback.gen), fallback.start)
         }
 
         let trailerMarker = Data("trailer".utf8)
@@ -344,19 +354,24 @@ enum XRefLoader {
     private static func isDigit(_ b: UInt8) -> Bool { b >= 0x30 && b <= 0x39 }
     private static func isSpace(_ b: UInt8) -> Bool { b == 0 || b == 9 || b == 10 || b == 12 || b == 13 || b == 32 }
 
-    /// Walks backwards from an `obj` keyword over `N G ` and returns where the header starts.
-    private static func objectHeader(before keyword: Int, in data: Data) -> (start: Int, num: Int)? {
+    /// Walks backwards from an `obj` keyword over `N G ` and returns where the header starts; `gen` is nil when the
+    /// generation number is not a plausible one (the header still counts for objects that parse).
+    private static func objectHeader(before keyword: Int, in data: Data) -> (start: Int, num: Int, gen: Int?)? {
         let base = data.startIndex
         var i = keyword
         func skipSpaces() -> Int { var n = 0; while i > 0, isSpace(data[base + i - 1]) { i -= 1; n += 1 }; return n }
         func skipDigits() -> Int { var n = 0; while i > 0, isDigit(data[base + i - 1]) { i -= 1; n += 1 }; return n }
         _ = skipSpaces()
-        guard skipDigits() > 0, skipSpaces() > 0 else { return nil }
+        let genEnd = i
+        let genDigits = skipDigits()
+        let genStart = i
+        guard genDigits > 0, skipSpaces() > 0 else { return nil }
         let numEnd = i
         let digits = skipDigits()
         guard digits > 0, digits <= 10, !(i > 0 && isRegular(data[base + i - 1])) else { return nil }
         guard let num = Int(String(decoding: data[(base + i)..<(base + numEnd)], as: UTF8.self)), num < maxObjects else { return nil }
-        return (i, num)
+        let gen = genDigits <= 5 ? Int(String(decoding: data[(base + genStart)..<(base + genEnd)], as: UTF8.self)) : nil
+        return (i, num, gen.flatMap { $0 <= 65535 ? $0 : nil })
     }
 }
 
