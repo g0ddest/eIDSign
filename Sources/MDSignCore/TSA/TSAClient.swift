@@ -143,11 +143,10 @@ extension TSAClient {
             // The only INTEGER after genTime is the nonce (accuracy is a SEQUENCE, ordering a BOOLEAN).
             guard let node = fields.dropFirst(5).first(where: { $0.identifier == .integer }),
                   case .primitive(let content) = node.content else { throw TSAError.nonceMismatch }
-            var received = Array(content)
-            while received.count > 1, received.first == 0 { received.removeFirst() }
-            var expected = withUnsafeBytes(of: nonce.bigEndian, Array.init)
-            while expected.count > 1, expected.first == 0 { expected.removeFirst() }
-            guard received == expected else { throw TSAError.nonceMismatch }
+            // Leading zero octets stripped in linear time on both sides.
+            let received = content.drop(while: { $0 == 0 })
+            let expected = withUnsafeBytes(of: nonce.bigEndian, Array.init).drop(while: { $0 == 0 })
+            guard received.elementsEqual(expected) else { throw TSAError.nonceMismatch }
         }
         return genTime
     }

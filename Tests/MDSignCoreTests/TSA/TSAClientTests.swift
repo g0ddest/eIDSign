@@ -79,6 +79,62 @@ struct TSAClientTests {
         await #expect(throws: TSAError.rejected(status: 2)) { try await client.timestamp(Data([1])) }
     }
 
+    /// A granted TimeStampResp around a TSTInfo for `digest` whose nonce INTEGER has the raw content `nonceContent`
+    /// (not necessarily minimal DER). The TSA signature is not checked by the client, so SignedData stays minimal.
+    private static func response(digest: Data, nonceContent: [UInt8]) throws -> Data {
+        let context0 = ASN1Identifier(tagWithNumber: 0, tagClass: .contextSpecific)
+        let policy: ASN1ObjectIdentifier = [1, 2, 3, 4, 1]
+        var tst = DER.Serializer()
+        try tst.appendConstructedNode(identifier: .sequence) { s in
+            try s.serialize(1)
+            try s.serialize(policy)
+            try s.appendConstructedNode(identifier: .sequence) { s in
+                try s.appendConstructedNode(identifier: .sequence) { s in try s.serialize(OIDs.sha256) }
+                try s.serialize(ASN1OctetString(contentBytes: ArraySlice(digest)))
+            }
+            try s.serialize(42)
+            s.appendPrimitiveNode(identifier: .generalizedTime) { $0.append(contentsOf: Array("20261120120000Z".utf8)) }
+            s.appendPrimitiveNode(identifier: .integer) { $0.append(contentsOf: nonceContent) }
+        }
+        var out = DER.Serializer()
+        try out.appendConstructedNode(identifier: .sequence) { s in
+            try s.appendConstructedNode(identifier: .sequence) { s in try s.serialize(0) }
+            try s.appendConstructedNode(identifier: .sequence) { s in
+                try s.serialize(OIDs.signedData)
+                try s.appendConstructedNode(identifier: context0) { s in
+                    try s.appendConstructedNode(identifier: .sequence) { s in
+                        try s.serialize(3)
+                        try s.appendConstructedNode(identifier: .set) { _ in }
+                        try s.appendConstructedNode(identifier: .sequence) { s in
+                            try s.serialize(OIDs.tstInfo)
+                            try s.appendConstructedNode(identifier: context0) { s in
+                                try s.serialize(ASN1OctetString(contentBytes: ArraySlice(tst.serializedBytes)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Data(out.serializedBytes)
+    }
+
+    /// Leading zero octets of the nonce are stripped in linear time (one `removeFirst` at a time was quadratic), and
+    /// a different nonce with the same padding is still a mismatch.
+    @Test func nonceWithManyLeadingZerosIsComparedInLinearTime() async throws {
+        let data = Data("nonce".utf8)
+        let nonce: UInt64 = 0x0102_0304_0506_0708
+        let content = [UInt8](repeating: 0, count: 1 << 19) + withUnsafeBytes(of: nonce.bigEndian, Array.init)
+        let body = try Self.response(digest: Data(SHA256.hash(data: data)), nonceContent: content)
+        let http = FakeHTTPClient([TestEnv.tsaURL: (200, body)])
+        let start = ContinuousClock.now
+        let token = try await TSAClient(url: TestEnv.tsaURL, http: http, nonce: { nonce }).timestamp(data)
+        #expect(token.genTime == Date(timeIntervalSince1970: 1_795_176_000))   // 2026-11-20 12:00:00 UTC
+        await #expect(throws: TSAError.nonceMismatch) {
+            _ = try await TSAClient(url: TestEnv.tsaURL, http: http, nonce: { nonce + 1 }).timestamp(data)
+        }
+        #expect(ContinuousClock.now - start < .seconds(1))
+    }
+
     @Test func malformedBody() async throws {
         for body in [Data([1, 2, 3]), Data(), Data([0x30, 0x03, 0x30, 0x01, 0x00])] {
             let http = FakeHTTPClient([TestEnv.tsaURL: (200, body)])
