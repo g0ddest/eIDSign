@@ -49,6 +49,10 @@ import Testing
                 var l = line
                 if let range = l.range(of: "in.pdf") { l = String(l[range.upperBound...]) }
                 l = l.replacingOccurrences(of: "[0-9]+", with: "#", options: .regularExpression)
+                // qpdf words one dictionary-key problem differently when it meets the object while reconstructing a
+                // damaged input and when it reads it through an xref (our rebuilt table): the same warning.
+                l = l.replacingOccurrences(of: "expected dictionary keys? but found non-name objects?;.*",
+                                           with: "expected dictionary key but found non-name object", options: .regularExpression)
                 // qpdf words the recovery of an unparsable token differently depending on the surrounding state.
                 return l.replacingOccurrences(of: "treating as [a-z]+", with: "treating as X", options: .regularExpression)
             })
@@ -251,6 +255,16 @@ import Testing
         #expect(!Self.qpdfSummary(input: w, output: Self.qpdf(0, []), inputHasAcroForm: false).failure)
         let both = Self.qpdf(2, ["qpdf: in.pdf: broken beyond repair"])
         #expect(!Self.qpdfSummary(input: both, output: both, inputHasAcroForm: false).failure)
+    }
+
+    /// qpdf words one dictionary-key quirk of the input differently when it reads the object while reconstructing the
+    /// damaged original and when it reads it through our rebuilt table: the same warning, not a new one.
+    @Test func qpdfWordingsOfOneDictionaryKeyQuirkAreTheSameWarning() {
+        let input = Self.qpdf(3, ["WARNING: /tmp/x/in.pdf (object 291 0, offset 52024): expected dictionary keys but found non-name objects; ignoring"])
+        let output = Self.qpdf(3, ["WARNING: /tmp/y/in.pdf (object 291 0, offset 52013): expected dictionary key but found non-name object; inserting key /QPDFFake1"])
+        #expect(!Self.qpdfSummary(input: input, output: output, inputHasAcroForm: false).failure)
+        // A non-name key in an output whose input had no such quirk is still new.
+        #expect(Self.qpdfSummary(input: Self.qpdf(3, [Self.damaged]), output: output, inputHasAcroForm: false).failure)
     }
 
     @Test func orphanWidgetWarningIsToleratedOnlyWithoutInputAcroForm() {

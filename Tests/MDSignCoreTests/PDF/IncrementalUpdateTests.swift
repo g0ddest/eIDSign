@@ -94,6 +94,22 @@ import Testing
         #expect(String(decoding: out.suffix(200), as: UTF8.self).contains("/Info 4 0 R"))
     }
 
+    /// An independent reader agrees: qpdf finds the /Info object of the rebuilt copy (its quirky key is qpdf's to fix up),
+    /// where before it read the trailer's /Info as a free object.
+    @Test(.enabled(if: TestEnv.integration)) func qpdfSeesTheUnparseableObjectInTheRebuiltCopy() async throws {
+        let f = try PDFFile(data: PDFFileTests.unreadableInfoPDF)
+        var u = IncrementalUpdate(file: f)
+        u.set(u.allocate(), .dict(PDFDict([("Marker", .int(42))])))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-qpdf-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let out = dir.appendingPathComponent("out.pdf")
+        try u.write().data.write(to: out)
+        let shown = try await ExternalTools.run("qpdf", ["--show-object=4", out.path])
+        #expect(shown.stdout.contains("/Title"), Comment(rawValue: shown.stdout + shown.stderr))
+        #expect(!shown.stderr.contains("xref not found") && !shown.stderr.contains("reconstruct"), Comment(rawValue: shown.stderr))
+    }
+
     /// An object found only before `%PDF-` (inside the bytes a container put in front) would get a negative
     /// header-relative offset in the rebuilt table; it is left out (listed as free) instead.
     @Test func objectFoundOnlyBeforeTheHeaderIsNotListed() throws {
