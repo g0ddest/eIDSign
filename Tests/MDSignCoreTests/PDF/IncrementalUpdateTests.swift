@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import MDSignCore
+
+@Suite struct IncrementalUpdateTests {
+    private func marked(_ name: String) throws -> (src: Data, file: PDFFile, ref: ObjRef, out: Data) {
+        let src = try TestEnv.pdf(name)
+        let f = try PDFFile(data: src)
+        var u = IncrementalUpdate(file: f)
+        let r = u.allocate()
+        u.set(r, .dict(PDFDict([("Marker", .int(42))])))
+        let rootRef = try #require(f.trailer["Root"]?.refValue)
+        u.set(rootRef, try f.object(rootRef))
+        return (src, f, r, u.write().data)
+    }
+
+    @Test(arguments: ["classic", "objstm", "already-signed", "broken-xref"])
+    func updateRoundTrips(name: String) throws {
+        let (src, f, r, out) = try marked(name)
+        #expect(out.prefix(src.count) == src)
+        let g = try PDFFile(data: out)
+        #expect(try g.object(r).dictValue?["Marker"] == .int(42))
+        #expect(g.lastXRefIsStream == f.lastXRefIsStream)
+        #expect(g.trailer["Prev"]?.intValue == (f.wasReconstructed ? nil : f.startXRef))
+        #expect(!g.wasReconstructed)
+        #expect(g.trailer["Root"] == f.trailer["Root"])
+        // Every earlier object is still reachable with the same value.
+        for ref in f.objectRefs where ref != f.trailer["Root"]?.refValue {
+            #expect(try g.object(ref) == f.object(ref))
+        }
+    }
+
+    @Test func allocationStartsAtFileSize() throws {
+        let f = try PDFFile(data: TestEnv.pdf("classic"))
+        var u = IncrementalUpdate(file: f)
+        #expect(u.allocate() == ObjRef(num: f.size, gen: 0))
+        #expect(u.allocate() == ObjRef(num: f.size + 1, gen: 0))
+    }
+
+    @Test func offsetsPointAtObjectHeaders() throws {
+        let src = try TestEnv.pdf("classic")
+        let f = try PDFFile(data: src)
+        var u = IncrementalUpdate(file: f)
+        let a = u.allocate(), b = u.allocate()
+        u.set(a, .int(1)); u.set(b, .int(2))
+        let (out, offsets) = u.write()
+        #expect(offsets.count == 2)
+        for (ref, off) in offsets {
+            let header = Data("\(ref.num) 0 obj".utf8)
+            #expect(out[off..<(off + header.count)] == header)
+        }
+    }
+
+    @Test func replacedObjectInObjectStreamFile() throws {
+        let src = try TestEnv.pdf("objstm")
+        let f = try PDFFile(data: src)
+        let rootRef = try #require(f.trailer["Root"]?.refValue)
+        var catalog = try #require(try f.object(rootRef).dictValue)
+        catalog["Marker"] = .text("Ș")
+        var u = IncrementalUpdate(file: f)
+        u.set(rootRef, .dict(catalog))
+        let out = u.write().data
+        let g = try PDFFile(data: out)
+        #expect(try g.object(rootRef).dictValue?["Marker"] == .text("Ș"))
+        #expect(try g.object(rootRef).dictValue?["Type"] == .name("Catalog"))
+        #expect(g.lastXRefIsStream)
+        #expect(Set(g.objectRefs) == Set(f.objectRefs + [ObjRef(num: g.size - 1, gen: 0)]))
+    }
+
+    @Test(arguments: ["classic", "objstm"])
+    func updateCanBeUpdatedAgain(name: String) throws {
+        let (_, _, r, first) = try marked(name)
+        let g = try PDFFile(data: first)
+        var u = IncrementalUpdate(file: g)
+        let r2 = u.allocate()
+        u.set(r2, .dict(PDFDict([("Second", .int(7))])))
+        u.set(r, .dict(PDFDict([("Marker", .int(43))])))
+        let second = u.write().data
+        #expect(second.prefix(first.count) == first)
+        let h = try PDFFile(data: second)
+        #expect(try h.object(r2).dictValue?["Second"] == .int(7))
+        #expect(try h.object(r).dictValue?["Marker"] == .int(43))
+        #expect(h.trailer["Prev"]?.intValue == g.startXRef)
+        #expect(!h.wasReconstructed)
+    }
+
+    @Test(arguments: ["classic", "objstm", "broken-xref"])
+    func emptyUpdateIsAValidNoOp(name: String) throws {
+        let src = try TestEnv.pdf(name)
+        let f = try PDFFile(data: src)
+        let out = IncrementalUpdate(file: f).write().data
+        #expect(out.prefix(src.count) == src)
+        let g = try PDFFile(data: out)
+        #expect(!g.wasReconstructed)
+        #expect(Set(g.objectRefs).isSuperset(of: f.objectRefs))
+        #expect(try g.object(f.trailer["Root"]!.refValue!) == f.object(f.trailer["Root"]!.refValue!))
+    }
+
+    @Test func newSectionStartsOnItsOwnLine() throws {
+        let src = try TestEnv.pdf("classic")
+        let f = try PDFFile(data: src + Data("%trailing".utf8))   // no final EOL
+        var u = IncrementalUpdate(file: f)
+        u.set(u.allocate(), .int(1))
+        let out = u.write().data
+        #expect(out[src.count + "%trailing".utf8.count] == 0x0A)
+    }
+
+    @Test(.enabled(if: TestEnv.integration), arguments: ["classic", "objstm", "linearized", "already-signed"])
+    func qpdfAcceptsUpdate(name: String) throws {
+        let (_, _, _, out) = try marked(name)
+        let result = try ExternalTools.qpdfCheck(out)
+        #expect(result.status == 0, "\(result.stderr)")
+        #expect(result.stdout.contains("No syntax or stream encoding errors found"))
+    }
+}
