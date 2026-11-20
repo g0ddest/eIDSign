@@ -129,6 +129,24 @@ import Testing
         }
     }
 
+    /// A private (0600) original gives a private signed copy.
+    @Test(.enabled(if: TestEnv.integration)) func signedCopyKeepsTheInputPermissions() async throws {
+        let dir = try CLI.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
+        let input = dir.appendingPathComponent("private.pdf")
+        try TestEnv.pdf("classic").write(to: input)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+
+        let r = try await CLI.run(["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--invisible",
+                                   "--no-tsa", "--pin-stdin"], stdin: "1234\n", token: token)
+        #expect(r.status == 0, Comment(rawValue: r.stdout + r.stderr))
+        let out = dir.appendingPathComponent("private-signed.pdf")
+        let mode = try FileManager.default.attributesOfItem(atPath: out.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
     /// `tokens` shows the PIN length range the token reports (display only, never enforced).
     @Test(.enabled(if: TestEnv.integration)) func tokensShowsThePINLengthRangeTheTokenReports() async throws {
         let token = try await PrivateSoftHSMToken.make()

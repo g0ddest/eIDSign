@@ -57,6 +57,36 @@ private final class ReaderLog: @unchecked Sendable {
         }
     }
 
+    // MARK: Output file permissions
+
+    private static func mode(_ url: URL) throws -> Int {
+        try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+    }
+
+    /// The signed copy is never more readable than the original: it gets the input's permission bits, also when an
+    /// existing (more open) output file is replaced.
+    @Test func signedOutputGetsTheInputPermissions() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-perm-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let fresh = dir.appendingPathComponent("fresh.pdf")
+        try SignCommand.writeAtomically(Data("signed".utf8), to: fresh, permissions: 0o600)
+        #expect(try Self.mode(fresh) == 0o600)
+        #expect(try Data(contentsOf: fresh) == Data("signed".utf8))
+
+        let existing = dir.appendingPathComponent("existing.pdf")
+        try Data("old".utf8).write(to: existing)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: existing.path)
+        try SignCommand.writeAtomically(Data("new".utf8), to: existing, permissions: 0o600)
+        #expect(try Self.mode(existing) == 0o600)
+        #expect(try Data(contentsOf: existing) == Data("new".utf8))
+
+        try SignCommand.writeAtomically(Data("x".utf8), to: dir.appendingPathComponent("group.pdf"), permissions: 0o640)
+        #expect(try Self.mode(dir.appendingPathComponent("group.pdf")) == 0o640)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["existing.pdf", "fresh.pdf", "group.pdf"])
+    }
+
     // MARK: Messages for PIN errors
 
     @Test func pinFormatErrorsHaveClearMessages() {

@@ -59,7 +59,7 @@ struct SignCommand: AsyncParsableCommand {
             // Everything that can be checked without the card is checked first.
             let inputURL = URL(fileURLWithPath: input)
             let outputURL = output.map { URL(fileURLWithPath: $0) } ?? OutputNaming.signedURL(for: inputURL)
-            try Self.validateOutput(outputURL, input: inputURL)
+            let permissions = try Self.validateOutput(outputURL, input: inputURL)
             let layout = try parseLayout()
             let options = try makeOptions()
             guard let original = try? Data(contentsOf: inputURL) else {
@@ -93,7 +93,7 @@ struct SignCommand: AsyncParsableCommand {
             guard result.pdf.prefix(original.count) == original else {
                 throw CLIFailure(message: "internal error: the signed file does not preserve the original bytes")
             }
-            try Self.writeAtomically(result.pdf, to: outputURL)
+            try Self.writeAtomically(result.pdf, to: outputURL, permissions: permissions)
             print("Signed: \(outputURL.path)")
             print("Level: \(result.level.rawValue)")
             for warning in result.warnings { Self.report(warning) }
@@ -206,7 +206,8 @@ struct SignCommand: AsyncParsableCommand {
     /// Output checks that must pass before the driver is loaded or a PIN is read: the output may be a new file in a
     /// writable directory, or an existing regular file other than the input (compared by device and inode, so case
     /// variants, symlinks and hard links of the input are all caught). Nothing else is ever replaced.
-    private static func validateOutput(_ output: URL, input: URL) throws {
+    /// Returns the input's permission bits, which the signed copy gets.
+    private static func validateOutput(_ output: URL, input: URL) throws -> mode_t {
         var inputInfo = stat()
         guard stat(input.path, &inputInfo) == 0, (inputInfo.st_mode & S_IFMT) == S_IFREG else {
             throw CLIFailure(message: "cannot read \(input.path)")
@@ -234,22 +235,31 @@ struct SignCommand: AsyncParsableCommand {
         guard access(directory.path, W_OK | X_OK) == 0 else {
             throw CLIFailure(message: "the output directory is not writable")
         }
+        return inputInfo.st_mode & 0o777
     }
 
-    /// Writes next to the target and replaces it only when the whole file is on disk.
-    private static func writeAtomically(_ data: Data, to url: URL) throws {
+    /// Writes next to the target and replaces it only when the whole file is on disk (`rename(2)`). The file is created
+    /// private (0600) and gets `permissions` (the input's) just before it is moved into place, so the signed copy is
+    /// never more readable than the original, also when it replaces a more open existing file.
+    static func writeAtomically(_ data: Data, to url: URL, permissions: mode_t) throws {
         let directory = url.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).mdsign-\(UUID().uuidString).tmp")
+        func failure(_ detail: String) -> CLIFailure { CLIFailure(message: "cannot write \(url.path): \(detail)") }
+        func posixFailure() -> CLIFailure { failure(String(cString: strerror(errno))) }
+
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw posixFailure() }
+        var moved = false
+        defer { if !moved { unlink(temporary.path) } }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         do {
-            try data.write(to: temporary)
-            if FileManager.default.fileExists(atPath: url.path) {
-                _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
-            } else {
-                try FileManager.default.moveItem(at: temporary, to: url)
-            }
+            try handle.write(contentsOf: data)
         } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw CLIFailure(message: "cannot write \(url.path): \(error.localizedDescription)")
+            throw failure(error.localizedDescription)
         }
+        guard fchmod(fd, permissions & 0o777) == 0 else { throw posixFailure() }
+        do { try handle.close() } catch { throw failure(error.localizedDescription) }
+        guard rename(temporary.path, url.path) == 0 else { throw posixFailure() }
+        moved = true
     }
 }
