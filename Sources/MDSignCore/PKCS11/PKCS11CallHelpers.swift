@@ -99,6 +99,13 @@ enum PKCS11Calls {
         return length
     }
 
+    /// A CK_TOKEN_INFO PIN length field as reported; CK_UNAVAILABLE_INFORMATION (all ones) and values that do not fit
+    /// an Int read as nil.
+    static func pinLength(_ value: CK_ULONG) -> Int? {
+        guard value != CK_ULONG.max else { return nil }
+        return Int(exactly: value)
+    }
+
     static let initialSignatureCapacity = 1024
     static let maxSignatureCapacity = 1 << 16
 

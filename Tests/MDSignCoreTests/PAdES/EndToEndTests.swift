@@ -78,6 +78,15 @@ import Testing
         #expect(try await token.pinCountLow, "a PIN reached the token: a login cleared the count-low flag")
     }
 
+    /// `tokens` shows the PIN length range the token reports (display only, never enforced).
+    @Test(.enabled(if: TestEnv.integration)) func tokensShowsThePINLengthRangeTheTokenReports() async throws {
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
+        let r = try await CLI.run(["tokens", "--lib", TestEnv.softHSMLibrary], token: token)
+        #expect(r.status == 0, Comment(rawValue: r.stdout + r.stderr))
+        #expect(r.stdout.contains("PIN length reported by the token: 4-255"), Comment(rawValue: r.stdout))
+    }
+
     @Test func pinStdinHelpSaysTestTokensOnly() async throws {
         for command in ["sign", "test-sign"] {
             let r = try await CLI.run([command, "--help", "--lib", CLI.nowhere])

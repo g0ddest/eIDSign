@@ -84,6 +84,8 @@ public final class PKCS11Provider: SigningProvider {
             throw SigningProviderError.userCancelled
         }
         defer { pinBytes.zeroize() }
+        // Nothing entered is a cancellation; an empty PIN never reaches the token, which may count it as wrong.
+        guard !pinBytes.isEmpty else { throw SigningProviderError.userCancelled }
 
         switch mechanism {
         case .rsaPKCS:

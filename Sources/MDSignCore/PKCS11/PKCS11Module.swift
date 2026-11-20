@@ -79,7 +79,9 @@ public actor PKCS11Module: PKCS11Backend {
             manufacturer: Self.string(from: &info.manufacturerID),
             model: Self.string(from: &info.model),
             serial: Self.string(from: &info.serialNumber),
-            flags: UInt(info.flags)
+            flags: UInt(info.flags),
+            minPINLength: PKCS11Calls.pinLength(info.ulMinPinLen),
+            maxPINLength: PKCS11Calls.pinLength(info.ulMaxPinLen)
         )
     }
 
@@ -173,6 +175,11 @@ public actor PKCS11Module: PKCS11Backend {
     private func login(
         _ session: CK_SESSION_HANDLE, slot: UInt, userType: CK_USER_TYPE, name: String, pin: [UInt8]
     ) throws -> CK_RV {
+        // An empty PIN is never sent: tokens may count it as a wrong attempt. It means nothing was entered.
+        guard !pin.isEmpty else {
+            log.info("C_Login(\(name, privacy: .public)) not called: empty PIN")
+            throw SigningProviderError.userCancelled
+        }
         let loginCall = try fn("C_Login", \.C_Login)
         let rv = pin.withUnsafeBufferPointer { buffer in
             loginCall(session, userType, UnsafeMutablePointer(mutating: buffer.baseAddress), CK_ULONG(buffer.count))

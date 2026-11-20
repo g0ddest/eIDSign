@@ -88,6 +88,13 @@ import Testing
         }
     }
 
+    @Test func pinLengthFieldsAreReadAsReported() {
+        #expect(PKCS11Calls.pinLength(4) == 4)
+        #expect(PKCS11Calls.pinLength(0) == 0)
+        #expect(PKCS11Calls.pinLength(CK_ULONG.max) == nil)                  // CK_UNAVAILABLE_INFORMATION
+        #expect(PKCS11Calls.pinLength(CK_ULONG(Int.max) + 1) == nil)
+    }
+
     @Test func signNeedsOneCallWhen1024BytesSuffice() throws {
         var capacities: [CK_ULONG] = []
         let signature = try PKCS11Calls.sign { buffer, length in

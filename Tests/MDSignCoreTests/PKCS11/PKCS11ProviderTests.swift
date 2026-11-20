@@ -143,6 +143,16 @@ private func identity(
         #expect(identities.first?.subjectCommonName == "Ion Popescu Ș")
     }
 
+    /// An empty PIN is a cancellation: it never reaches the token, where it could count as a wrong attempt.
+    @Test func emptyPINIsACancellationAndNeverReachesTheToken() async {
+        let backend = FakeBackend(flags: 0)
+        let provider = PKCS11Provider(backend: backend, id: "pkcs11:fake")
+        await #expect(throws: SigningProviderError.userCancelled) {
+            _ = try await provider.sign(digest: digest, algorithm: .ecdsaSHA256, identity: identity()) { _ in [] }
+        }
+        #expect(backend.signCount == 0)
+    }
+
     @Test func driverLocatorKnowsTheVendorPaths() {
         #expect(DriverLocator.knownPaths.first == "/Applications/STISC/MoldSign/native_lib/libbit4xpki.dylib")
         #expect(DriverLocator.knownPaths.count == 4)
@@ -223,6 +233,31 @@ private func identity(
             #expect(request.hint == .countLow)
             return TestEnv.userPIN
         }
+    }
+
+    /// The module itself never calls C_Login with an empty PIN (SoftHSM would count it as a wrong PIN).
+    @Test(.enabled(if: TestEnv.integration)) func moduleRefusesAnEmptyPINBeforeLogin() async throws {
+        let provider = try softHSMProvider()
+        let identity = try #require(try await provider.identities().first {
+            $0.tokenLabel == "MDSignTest" && $0.keyID == Data([0x02])
+        })
+        // A correct login first: SoftHSM then reports a normal attempt count, and a counted attempt would show.
+        _ = try await provider.sign(digest: digest, algorithm: .ecdsaSHA256, identity: identity) { _ in TestEnv.userPIN }
+
+        let module = try PKCS11Module(libraryPath: TestEnv.softHSMLibrary)
+        await #expect(throws: SigningProviderError.userCancelled) {
+            _ = try await module.sign(slot: identity.slotID, keyID: Data([0x02]), mechanism: .ecdsa, data: digest, pin: [])
+        }
+        #expect(try await module.tokenInfo(slot: identity.slotID).pinHint == .normal, "a PIN attempt was counted")
+    }
+
+    /// The PIN length range the token reports is exposed (for display), never enforced.
+    @Test(.enabled(if: TestEnv.integration)) func tokenReportsItsPINLengthRange() async throws {
+        TestEnv.configureSoftHSM()
+        let module = try PKCS11Module(libraryPath: TestEnv.softHSMLibrary)
+        let slot = try #require(try await module.slotsWithTokens().first { $0.token.label == "MDSignTest" })
+        #expect(slot.token.minPINLength == 4)
+        #expect(slot.token.maxPINLength == 255)
     }
 
     @Test(.enabled(if: TestEnv.integration)) func cancelledPINThrowsUserCancelled() async throws {

@@ -22,6 +22,9 @@ struct TokensCommand: AsyncParsableCommand {
                 print("Slot \(slot.slotID): \(slot.slotDescription)")
                 print("  Token: \(token.label) (\(token.manufacturer), \(token.model), serial \(token.serial))")
                 print("  PIN: \(pinState(token))")
+                // Informational: the driver's values are not verified and are not enforced anywhere.
+                let range = [token.minPINLength, token.maxPINLength].map { $0.map(String.init) ?? "?" }
+                print("  PIN length reported by the token: \(range.joined(separator: "-"))")
                 do {
                     for certificate in try await module.certificates(slot: slot.slotID) {
                         print(line(for: certificate))
