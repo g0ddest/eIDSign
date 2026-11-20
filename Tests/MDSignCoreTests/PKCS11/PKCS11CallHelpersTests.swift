@@ -40,6 +40,31 @@ import Testing
         #expect(ids == [7])
     }
 
+    /// A second reader with an unrecognized card, a slot that went away, or a device error must not hide the card in
+    /// the other reader: every per-slot failure is skipped.
+    @Test func oneUnreadableSlotDoesNotHideTheOthers() throws {
+        var read: [CK_SLOT_ID] = []
+        let slots = try PKCS11Calls.readSlots([1, 2, 3, 4, 5, 6]) { id -> CK_SLOT_ID in
+            read.append(id)
+            switch id {
+            case 2: throw SigningProviderError.pkcs11(function: "C_GetTokenInfo", rv: 0xE1)   // CKR_TOKEN_NOT_RECOGNIZED
+            case 3: throw SigningProviderError.pkcs11(function: "C_GetSlotInfo", rv: 0x03)    // CKR_SLOT_ID_INVALID
+            case 4: throw SigningProviderError.tokenRemoved
+            case 5: throw SigningProviderError.pkcs11(function: "C_GetSlotInfo", rv: 0x30)    // CKR_DEVICE_ERROR
+            default: return id
+            }
+        }
+        #expect(slots == [1, 6])
+        #expect(read == [1, 2, 3, 4, 5, 6])
+    }
+
+    /// Only the slot list itself is fatal: without it nothing can be enumerated.
+    @Test func slotListFailureStaysFatal() {
+        #expect(throws: SigningProviderError.pkcs11(function: "C_GetSlotList", rv: 0x30)) {
+            _ = try PKCS11Calls.slotIDs { _, _ in CK_RV(CKR_DEVICE_ERROR) }
+        }
+    }
+
     @Test func findLoopContinuesPastShortBatchesUntilZero() throws {
         // Batches of 2, 1 (short, but more follow), 0.
         var script: [[CK_OBJECT_HANDLE]] = [[1, 2], [3], []]

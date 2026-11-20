@@ -6,6 +6,24 @@ let pkcs11Log = Logger(subsystem: "md.mdsign", category: "pkcs11")
 
 func pkcs11Hex(_ rv: CK_RV) -> String { "0x" + String(UInt(rv), radix: 16, uppercase: true) }
 
+extension SigningProviderError {
+    /// Function and return code (or the error kind) for public logs: no PIN, path or certificate content.
+    var logDescription: String {
+        switch self {
+        case .pkcs11(let function, let rv): "\(function) rv=0x\(String(rv, radix: 16, uppercase: true))"
+        case .driverLoadFailed: "driverLoadFailed"
+        case .pinIncorrect: "pinIncorrect"
+        case .pinInvalid: "pinInvalid"
+        case .pinLengthOutOfRange: "pinLengthOutOfRange"
+        case .pinLocked: "pinLocked"
+        case .tokenRemoved: "tokenRemoved"
+        case .keyNotFound: "keyNotFound"
+        case .userCancelled: "userCancelled"
+        case .unsupportedKey: "unsupportedKey"
+        }
+    }
+}
+
 /// The parts of C-call handling that vendor drivers get wrong most often, kept free of
 /// module state so they can be tested with scripted fakes.
 enum PKCS11Calls {
@@ -37,6 +55,21 @@ enum PKCS11Calls {
             return Array(ids.prefix(Int(min(capacity, count))))
         }
         throw PKCS11ErrorMapping.error(rv: UInt(lastRV), function: "C_GetSlotList", tokenFlags: nil)
+    }
+
+    /// Reads every listed slot with `read`. A slot that cannot be read (token removed meanwhile, unrecognized card,
+    /// invalid slot id, device error, ...) is logged and skipped, so one bad reader never hides the others; only the
+    /// slot list itself (`slotIDs`) is fatal.
+    static func readSlots<Slot>(_ ids: [CK_SLOT_ID], _ read: (CK_SLOT_ID) throws -> Slot) throws -> [Slot] {
+        var slots: [Slot] = []
+        for id in ids {
+            do {
+                slots.append(try read(id))
+            } catch let error as SigningProviderError {
+                pkcs11Log.info("slot \(UInt(id), privacy: .public) skipped: \(error.logDescription, privacy: .public)")
+            }
+        }
+        return slots
     }
 
     /// Reads a find operation to its end. Only a batch of zero objects ends it; a short

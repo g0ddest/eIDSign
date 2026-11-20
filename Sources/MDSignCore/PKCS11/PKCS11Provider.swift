@@ -41,10 +41,11 @@ public final class PKCS11Provider: SigningProvider {
             let certificates: [PKCS11Certificate]
             do {
                 certificates = try await backend.certificates(slot: slot.slotID)
-            } catch SigningProviderError.tokenRemoved {
+            } catch let error as SigningProviderError {
+                // Removed meanwhile, a foreign or uninitialized card in another reader, a device error...:
+                // one unreadable token never hides the others.
+                pkcs11Log.info("slot \(slot.slotID, privacy: .public) skipped: \(error.logDescription, privacy: .public)")
                 continue
-            } catch SigningProviderError.pkcs11(_, PKCS11ErrorMapping.tokenNotRecognized) {
-                continue   // a foreign or uninitialized card in another reader
             }
             // Certificates that do not parse or use an unsupported key are not identities.
             let parsed = certificates.compactMap { certificate in

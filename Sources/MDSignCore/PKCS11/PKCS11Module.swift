@@ -59,23 +59,15 @@ public actor PKCS11Module: PKCS11Backend {
         let getSlotList = try fn("C_GetSlotList", \.C_GetSlotList)
         let getSlotInfo = try fn("C_GetSlotInfo", \.C_GetSlotInfo)
         let ids = try PKCS11Calls.slotIDs { buffer, count in getSlotList(CK_BBOOL(CK_TRUE), buffer, count) }
-
-        var slots: [PKCS11Slot] = []
-        for slotID in ids {
-            do {
-                var info = CK_SLOT_INFO()
-                try PKCS11Calls.check("C_GetSlotInfo", getSlotInfo(slotID, &info))
-                slots.append(PKCS11Slot(
-                    slotID: UInt(slotID),
-                    slotDescription: Self.string(from: &info.slotDescription),
-                    token: try tokenInfo(slot: UInt(slotID))
-                ))
-            } catch SigningProviderError.tokenRemoved {
-                // The token vanished between listing and reading it; it is simply not there.
-                log.info("slot \(UInt(slotID), privacy: .public) skipped: token removed during enumeration")
-            }
+        return try PKCS11Calls.readSlots(ids) { slotID in
+            var info = CK_SLOT_INFO()
+            try PKCS11Calls.check("C_GetSlotInfo", getSlotInfo(slotID, &info))
+            return PKCS11Slot(
+                slotID: UInt(slotID),
+                slotDescription: Self.string(from: &info.slotDescription),
+                token: try tokenInfo(slot: UInt(slotID))
+            )
         }
-        return slots
     }
 
     public func tokenInfo(slot: UInt) throws -> PKCS11TokenInfo {

@@ -34,6 +34,27 @@ private final class FakeBackend: PKCS11Backend, @unchecked Sendable {
     }
 }
 
+/// Two readers: slot 1 fails while its certificates are read, slot 2 holds the signer-rsa certificate.
+private final class TwoReaderBackend: PKCS11Backend, @unchecked Sendable {
+    let failure: SigningProviderError
+    init(failure: SigningProviderError) { self.failure = failure }
+
+    func slotsWithTokens() async throws -> [PKCS11Slot] {
+        [1, 2].map { id in
+            PKCS11Slot(slotID: id, slotDescription: "reader \(id)",
+                       token: PKCS11TokenInfo(label: "token \(id)", manufacturer: "", model: "", serial: "", flags: 0))
+        }
+    }
+    func tokenInfo(slot: UInt) async throws -> PKCS11TokenInfo {
+        PKCS11TokenInfo(label: "token \(slot)", manufacturer: "", model: "", serial: "", flags: 0)
+    }
+    func certificates(slot: UInt) async throws -> [PKCS11Certificate] {
+        if slot == 1 { throw failure }
+        return [PKCS11Certificate(id: Data([0x01]), label: "signer-rsa", der: try TestEnv.der("signer-rsa"))]
+    }
+    func sign(slot: UInt, keyID: Data, mechanism: PKCS11Mechanism, data: Data, pin: [UInt8]) async throws -> Data { Data() }
+}
+
 private func identity(
     keyID: UInt8 = 1, slot: UInt = 0, nonRepudiation: Bool = true, notAfter: Date = Date(timeIntervalSince1970: 2_000_000_000),
     algorithm: KeyAlgorithm = .ecP256
@@ -110,6 +131,16 @@ private func identity(
             }
         }
         #expect(backend.signCount == 0)
+    }
+
+    /// A token in another reader whose certificates cannot be read must not hide the identities of the other tokens.
+    @Test(arguments: [SigningProviderError.pkcs11(function: "C_FindObjectsInit", rv: 0x30),
+                      .pkcs11(function: "C_OpenSession", rv: 0x06), .tokenRemoved, .pkcs11(function: "C_OpenSession", rv: 0xE1)])
+    func identitiesSkipAnUnreadableToken(failure: SigningProviderError) async throws {
+        let provider = PKCS11Provider(backend: TwoReaderBackend(failure: failure), id: "pkcs11:fake")
+        let identities = try await provider.identities()
+        #expect(identities.map(\.slotID) == [2])
+        #expect(identities.first?.subjectCommonName == "Ion Popescu Ș")
     }
 
     @Test func driverLocatorKnowsTheVendorPaths() {
