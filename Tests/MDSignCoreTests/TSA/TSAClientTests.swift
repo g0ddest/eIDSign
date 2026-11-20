@@ -140,11 +140,11 @@ struct TSAClientTests {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [SizedBodyProtocol.self]
         let client = URLSessionHTTPClient(configuration: configuration)
-        let small = try await client.send(HTTPRequest(url: URL(string: "http://size.test/1000")!))
+        let small = try await client.send(HTTPRequest(url: URL(string: "https://size.test/1000")!))
         #expect(small.status == 200 && small.body.count == 1000)
         let tooLarge = 10 * 1024 * 1024 + 1
         await #expect(throws: HTTPClientError.responseTooLarge) {
-            try await client.send(HTTPRequest(url: URL(string: "http://size.test/\(tooLarge)")!))
+            try await client.send(HTTPRequest(url: URL(string: "https://size.test/\(tooLarge)")!))
         }
     }
 
