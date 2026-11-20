@@ -174,4 +174,73 @@ import Testing
         let data = Data("%PDF-1.4\nthis is not a pdf body at all\n".utf8)
         #expect(throws: PDFError.self) { _ = try PDFFile(data: data) }
     }
+
+    // MARK: - Reconstruction bounds and encryption
+
+    private let catalogBody = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+
+    @Test func hugeObjectStreamMemberNumberIsIgnored() throws {
+        for num in ["9223372036854775807", "4611686018427387904"] {
+            let body = "\(num) 0 << /A 1 >>"
+            let pdf = Data(("%PDF-1.5\n" + catalogBody
+                + "3 0 obj\n<< /Type /ObjStm /N 1 /First \(num.count + 3) /Length \(body.utf8.count) >>\nstream\n\(body)\nendstream\nendobj\nstartxref\n99999\n%%EOF\n").utf8)
+            let f = try PDFFile(data: pdf)
+            #expect(f.wasReconstructed)
+            #expect(f.size < 100)
+            #expect(f.objectRefs.allSatisfy { $0.num < 100 })
+        }
+    }
+
+    @Test func hugePlainObjectNumberIsIgnored() throws {
+        let pdf = Data(("%PDF-1.4\n" + catalogBody + "9999999999 0 obj\n<< /A 1 >>\nendobj\nstartxref\n99999\n%%EOF\n").utf8)
+        let f = try PDFFile(data: pdf)
+        #expect(f.wasReconstructed)
+        #expect(f.size == 3)
+    }
+
+    @Test func truncatedEncryptedFileIsStillRejected() throws {
+        let data = try TestEnv.pdf("encrypted-user")
+        let cut = try #require(data.range(of: Data("xref".utf8), options: .backwards)).lowerBound
+        #expect(throws: PDFError.encrypted) { _ = try PDFFile(data: data.prefix(cut)) }
+    }
+
+    @Test func encryptedFileWithDamagedTrailerKeywordIsStillRejected() throws {
+        var data = try TestEnv.pdf("encrypted-user")
+        while let r = data.range(of: Data("trailer".utf8)) { data.replaceSubrange(r, with: Data("trailXX".utf8)) }
+        #expect(throws: PDFError.encrypted) { _ = try PDFFile(data: data) }
+    }
+
+    @Test func unterminatedStringCandidatesReconstructInLinearTime() {
+        let data = Data("%PDF-1.4\n".utf8) + Data(String(repeating: "1 0 obj (", count: 22_000).utf8)
+        let start = ContinuousClock.now
+        #expect(throws: PDFError.self) { _ = try PDFFile(data: data) }
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
+    @Test func compressedXRefStreamBombIsRejectedQuickly() throws {
+        let rows = (1 << 24) - 1
+        let body = Flate.encode(Data(repeating: 1, count: rows))
+        var pdf = Data(("%PDF-1.5\n" + catalogBody).utf8)
+        let xref = pdf.count
+        pdf += Data("3 0 obj\n<< /Type /XRef /Root 1 0 R /Size \(rows) /W [0 1 0] /Filter /FlateDecode /Length \(body.count) >>\nstream\n".utf8)
+        pdf += body + Data("\nendstream\nendobj\nstartxref\n\(xref)\n%%EOF\n".utf8)
+        let start = ContinuousClock.now
+        let f = try PDFFile(data: pdf)
+        #expect(f.wasReconstructed)
+        #expect(f.size < 100)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
+    @Test func xrefEntryExposesStreamPlacement() throws {
+        let classic = try PDFFile(data: TestEnv.pdf("classic"))
+        let rootRef = try #require(classic.trailer["Root"]?.refValue)
+        guard case .inUse(let off, _)? = classic.xrefEntry(rootRef.num) else { Issue.record("not in use"); return }
+        #expect(off == classic.objectOffset(rootRef))
+        #expect(classic.xrefEntry(0) == .free)
+        #expect(classic.xrefEntry(99999) == nil)
+        let objstm = try PDFFile(data: TestEnv.pdf("objstm"))
+        let compressed = try #require(objstm.objectRefs.first { objstm.objectOffset($0) == nil })
+        guard case .compressed(let stream, _)? = objstm.xrefEntry(compressed.num) else { Issue.record("not compressed"); return }
+        #expect(objstm.objectOffset(ObjRef(num: stream, gen: 0)) != nil)
+    }
 }

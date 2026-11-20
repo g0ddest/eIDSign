@@ -56,7 +56,9 @@ public final class PDFFile: @unchecked Sendable {   // immutable after init; the
 
     /// Loads the xref chain; if it is missing, damaged, stale or its /Root is unusable, rebuilds it by scanning.
     private static func loadTable(data: Data) throws -> XRefTable {
-        if let table = try? XRefLoader.load(data: data) {
+        var loaded: XRefTable?
+        do { loaded = try XRefLoader.load(data: data) } catch PDFError.encrypted { throw PDFError.encrypted } catch { loaded = nil }
+        if let table = loaded {
             if table.trailer["Encrypt"] != nil { return table }
             let probe = try PDFFile(data: data, table: table)
             if let root = table.trailer["Root"], (try? probe.resolve(root).dictValue) != nil {
@@ -99,6 +101,9 @@ public final class PDFFile: @unchecked Sendable {   // immutable after init; the
         }
         return current
     }
+
+    /// The raw xref entry (in-use offset/gen, compressed stream number/index, or free) for an object number.
+    func xrefEntry(_ objectNumber: Int) -> XRefEntry? { entries[objectNumber] }
 
     public func objectOffset(_ ref: ObjRef) -> Int? {
         if case .inUse(let offset, _)? = entries[ref.num] { return offset }

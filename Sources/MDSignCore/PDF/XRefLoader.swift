@@ -37,7 +37,9 @@ enum XRefLoader {
                 throw PDFError.malformed("bad /Prev chain")
             }
             let section = try readSection(data: data, offset: offset)
+            if section.trailer["Encrypt"] != nil { throw PDFError.encrypted }
             merge(section.entries, into: &entries)
+            guard entries.count <= data.count else { throw PDFError.malformed("too many xref entries") }
             if let hybrid = section.xrefStm {
                 guard hybrid >= 0, hybrid < data.count, visited.insert(hybrid).inserted else {
                     throw PDFError.malformed("bad /XRefStm")
@@ -182,6 +184,11 @@ enum XRefLoader {
             throw PDFError.malformed("bad /Index")
         }
 
+        var total = 0
+        for r in ranges {
+            total += r.count  // each <= maxObjects, so no overflow for any realistic number of ranges
+            guard total <= data.count else { throw PDFError.malformed("xref stream declares more entries than the file has bytes") }
+        }
         let body = try stream.decodedData()
         var available = body.count / rowWidth
         var pos = body.startIndex
@@ -190,21 +197,21 @@ enum XRefLoader {
             guard count <= available else { throw PDFError.malformed("xref stream too short") }
             available -= count
             for i in 0..<count {
-                var fields: [Int] = []
-                for w in widths {
+                func field(_ w: Int) throws -> Int {
                     var v: UInt64 = 0
                     for _ in 0..<w { v = v << 8 | UInt64(body[pos]); pos += 1 }
                     guard let value = Int(exactly: v) else { throw PDFError.malformed("xref field overflow") }
-                    fields.append(value)
+                    return value
                 }
+                let f0 = try field(widths[0]), f1 = try field(widths[1]), f2 = try field(widths[2])
                 let num = start + i
                 guard num < maxObjects else { throw PDFError.malformed("object number too large") }
-                let type = widths[0] == 0 ? 1 : fields[0]
+                let type = widths[0] == 0 ? 1 : f0
                 guard entries[num] == nil else { continue }
                 switch type {
                 case 0: entries[num] = .free
-                case 1: entries[num] = .inUse(offset: fields[1], gen: fields[2])
-                case 2: entries[num] = .compressed(stream: fields[1], index: fields[2])
+                case 1: entries[num] = .inUse(offset: f1, gen: f2)
+                case 2: entries[num] = .compressed(stream: f1, index: f2)
                 default: break  // unknown types are treated as references to the null object
                 }
             }
@@ -220,34 +227,69 @@ enum XRefLoader {
         var objectStreams: [(pos: Int, num: Int, stream: PDFStream)] = []
         var rootCandidates: [(pos: Int, dict: PDFDict)] = []
         var catalogs: [(pos: Int, ref: ObjRef)] = []
+        // Total bytes the scan may hand to the parser across all candidates: keeps recovery linear.
+        var budget = 8 * data.count + 65536
+
+        func isSecurityHandler(_ d: PDFDict) -> Bool {
+            d["Filter"] != nil && d["O"] != nil && d["U"] != nil
+        }
+
+        // Forward-only index of `endobj` positions; each candidate is parsed only up to the next one.
+        var endObjs: [Int] = []
+        do {
+            let endMarker = Data("endobj".utf8)
+            var p = 0
+            while p < data.count, let r = data.range(of: endMarker, options: [], in: (base + p)..<data.endIndex) {
+                endObjs.append(r.lowerBound - base)
+                p = r.upperBound - base
+            }
+        }
+        var endCursor = 0
+
+        /// Parses an indirect object starting at `start`, never reading past `limit`.
+        func parseCandidate(start: Int, limit: Int) -> (ref: ObjRef, obj: PDFObject, end: Int)? {
+            budget -= limit - start
+            let slice = data[(base + start)..<(base + limit)]
+            var parser = PDFParser(data: slice, offset: 0)
+            guard let (ref, obj) = try? parser.parseIndirectObject(length: { _ in nil }) else { return nil }
+            return (ref, obj, start + parser.offset)
+        }
 
         let marker = Data("obj".utf8)
         var pos = 0
-        while pos < data.count,
+        while pos < data.count, budget > 0,
               let r = data.range(of: marker, options: [], in: (base + pos)..<data.endIndex) {
             let keyword = r.lowerBound - base
             pos = keyword + 3
             guard let header = objectHeader(before: keyword, in: data),
                   !(pos < data.count && isRegular(data[base + pos])) else { continue }
-            var parser = PDFParser(data: data, offset: header.start)
-            guard let (ref, obj) = try? parser.parseIndirectObject(length: { _ in nil }), ref.num == header.num else {
-                continue
+            while endCursor < endObjs.count, endObjs[endCursor] < keyword { endCursor += 1 }
+            let near = endCursor < endObjs.count ? min(endObjs[endCursor] + 6, data.count) : data.count
+            var parsed = parseCandidate(start: header.start, limit: near)
+            if parsed == nil, near < data.count, budget > data.count - header.start {
+                parsed = parseCandidate(start: header.start, limit: data.count)  // e.g. "endobj" inside stream data
             }
-            pos = max(pos, parser.offset)
+            guard let (ref, obj, end) = parsed, ref.num == header.num else { continue }
+            pos = max(pos, end)
             entries[ref.num] = (.inUse(offset: header.start, gen: ref.gen), header.start)
-            if case .stream(let s) = obj {
+            switch obj {
+            case .stream(let s):
+                if s.dict["Encrypt"] != nil { throw PDFError.encrypted }
                 switch s.dict["Type"] {
                 case .name("ObjStm"): objectStreams.append((header.start, ref.num, s))
                 case .name("XRef"): if s.dict["Root"] != nil { rootCandidates.append((header.start, s.dict)) }
                 default: break
                 }
-            } else if case .dict(let d) = obj, d["Type"] == .name("Catalog") {
-                catalogs.append((header.start, ref))
+            case .dict(let d):
+                if isSecurityHandler(d) { throw PDFError.encrypted }
+                if d["Type"] == .name("Catalog") { catalogs.append((header.start, ref)) }
+            default: break
             }
         }
 
         for stm in objectStreams {
-            guard let parsed = try? ObjectStream(stream: stm.stream) else { continue }
+            guard budget > 0, let parsed = try? ObjectStream(stream: stm.stream) else { continue }
+            budget -= parsed.data.count
             for (i, item) in parsed.items.enumerated() {
                 if let existing = entries[item.num], existing.pos > stm.pos { continue }
                 entries[item.num] = (.compressed(stream: stm.num, index: i), stm.pos)
@@ -256,12 +298,15 @@ enum XRefLoader {
 
         let trailerMarker = Data("trailer".utf8)
         var tpos = 0
-        while tpos < data.count,
+        while tpos < data.count, budget > 0,
               let r = data.range(of: trailerMarker, options: [], in: (base + tpos)..<data.endIndex) {
             tpos = r.upperBound - base
-            var parser = PDFParser(data: data, offset: tpos)
-            if case .dict(let d)? = try? parser.parseObject(), d["Root"] != nil {
-                rootCandidates.append((r.lowerBound - base, d))
+            let limit = min(data.count, tpos + 65536)
+            budget -= limit - tpos
+            var parser = PDFParser(data: data[(base + tpos)..<(base + limit)], offset: 0)
+            if case .dict(let d)? = try? parser.parseObject() {
+                if d["Encrypt"] != nil { throw PDFError.encrypted }
+                if d["Root"] != nil { rootCandidates.append((r.lowerBound - base, d)) }
             }
         }
 
@@ -310,7 +355,7 @@ enum XRefLoader {
         let numEnd = i
         let digits = skipDigits()
         guard digits > 0, digits <= 10, !(i > 0 && isRegular(data[base + i - 1])) else { return nil }
-        guard let num = Int(String(decoding: data[(base + i)..<(base + numEnd)], as: UTF8.self)) else { return nil }
+        guard let num = Int(String(decoding: data[(base + i)..<(base + numEnd)], as: UTF8.self)), num < maxObjects else { return nil }
         return (i, num)
     }
 }
@@ -331,7 +376,7 @@ struct ObjectStream {
         items.reserveCapacity(n)
         for _ in 0..<n {
             guard case .int(let num) = try parser.parseObject(), case .int(let off) = try parser.parseObject(),
-                  num >= 0, off >= 0, off <= decoded.count - first else {
+                  num >= 0, num < XRefLoader.maxObjects, off >= 0, off <= decoded.count - first else {
                 throw PDFError.malformed("bad ObjStm header")
             }
             items.append((num, off))
