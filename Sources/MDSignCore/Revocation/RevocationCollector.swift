@@ -4,13 +4,17 @@ public struct RevocationData: Sendable, Equatable {
     public var certificates: [Data]
     public var ocsps: [Data]
     public var crls: [Data]
+    /// DER of every chain certificate known to be revoked (OCSP `revoked`, or listed in a CRL from its issuer).
+    /// Not a fetch problem, so never repeated in `failures`.
+    public var revoked: [Data]
     /// Diagnostics for fetches that failed (English, for logs; not user-facing).
     public var failures: [String]
 
-    public init(certificates: [Data] = [], ocsps: [Data] = [], crls: [Data] = [], failures: [String] = []) {
+    public init(certificates: [Data] = [], ocsps: [Data] = [], crls: [Data] = [], revoked: [Data] = [], failures: [String] = []) {
         self.certificates = certificates
         self.ocsps = ocsps
         self.crls = crls
+        self.revoked = revoked
         self.failures = failures
     }
 }
@@ -51,8 +55,9 @@ public struct RevocationCollector: Sendable {
         for url in cert.ocspURLs {
             guard let issuer else { failures.append("ocsp \(url.absoluteString): issuer not in chain"); continue }
             do {
-                let response = try await ocsp.fetch(certDER: cert.der, issuerDER: issuer.der, url: url)
-                if !data.ocsps.contains(response) { data.ocsps.append(response) }
+                let result = try await ocsp.query(certDER: cert.der, issuerDER: issuer.der, url: url)
+                if !data.ocsps.contains(result.response) { data.ocsps.append(result.response) }
+                if result.isRevoked { markRevoked(cert, in: &data) }
                 return                                                        // alternates: one answer is enough
             } catch {
                 failures.append("ocsp \(url.absoluteString): \(describe(error))")
@@ -66,13 +71,20 @@ public struct RevocationCollector: Sendable {
         var failures: [String] = []
         for url in cert.crlURLs {
             do {
-                for fetched in try await crl.fetch(url: url) where !data.crls.contains(fetched) { data.crls.append(fetched) }
+                for fetched in try await crl.fetch(url: url) {
+                    if !data.crls.contains(fetched) { data.crls.append(fetched) }
+                    if CRLFetcher.lists(cert, in: fetched) { markRevoked(cert, in: &data) }
+                }
                 return
             } catch {
                 failures.append("crl \(url.absoluteString): \(describe(error))")
             }
         }
         record(failures, in: &data)
+    }
+
+    private func markRevoked(_ cert: CertificateFacts, in data: inout RevocationData) {
+        if !data.revoked.contains(cert.der) { data.revoked.append(cert.der) }
     }
 
     private func record(_ failures: [String], in data: inout RevocationData) {

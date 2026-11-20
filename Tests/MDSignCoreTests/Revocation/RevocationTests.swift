@@ -90,6 +90,27 @@ private enum OCSPFake {
     }
 }
 
+/// A CertificateList with one revoked entry, issuer Name given as raw DER (the signature is a dummy).
+private func crl(issuerNameDER: Data, revokedSerial: Data) throws -> Data {
+    var s = DER.Serializer()
+    try s.appendConstructedNode(identifier: .sequence) { s in
+        try s.appendConstructedNode(identifier: .sequence) { s in                              // tbsCertList
+            try s.appendConstructedNode(identifier: .sequence) { s in try s.serialize(OIDs.sha256WithRSAEncryption) }
+            try s.serializeRawNode([UInt8](issuerNameDER))
+            s.appendPrimitiveNode(identifier: .utcTime) { $0.append(contentsOf: Array("260101000000Z".utf8)) }
+            s.appendConstructedNode(identifier: .sequence) { s in
+                s.appendConstructedNode(identifier: .sequence) { s in
+                    s.appendPrimitiveNode(identifier: .integer) { $0.append(contentsOf: revokedSerial) }
+                    s.appendPrimitiveNode(identifier: .utcTime) { $0.append(contentsOf: Array("260102000000Z".utf8)) }
+                }
+            }
+        }
+        try s.appendConstructedNode(identifier: .sequence) { s in try s.serialize(OIDs.sha256WithRSAEncryption) }
+        try s.serialize(ASN1BitString(bytes: [0, 1, 2, 3]))
+    }
+    return Data(s.serializedBytes)
+}
+
 extension DER.Serializer {
     fileprivate mutating func serializeRawNode(_ bytes: [UInt8]) throws {
         try self.serialize(ASN1Any(derEncoded: bytes))
@@ -281,6 +302,40 @@ struct RevocationTests {
         }
     }
 
+    @Test func collectorReportsOCSPRevokedDistinctly() async throws {
+        let chain = try chainOfFixtures()
+        let revokedResponse = try OCSPFake.response(certStatus: .revoked, cert: chain[0], issuer: chain[1])
+        let http = try FakeHTTPClient.pki()
+        http.setRoute("127.0.0.1:18082", (200, revokedResponse))
+        let r = await RevocationCollector(http: http).collect(chains: [chain])
+        #expect(r.revoked == [chain[0]])
+        #expect(r.ocsps == [revokedResponse])
+        #expect(r.failures.isEmpty)
+    }
+
+    @Test func collectorReportsCRLRevoked() async throws {
+        let chain = try chainOfFixtures()
+        let leaf = try CertificateFacts(der: chain[0]), sub = try CertificateFacts(der: chain[1])
+        let listing = try crl(issuerNameDER: sub.subjectDER, revokedSerial: leaf.serialBytes)
+        let http = try FakeHTTPClient.pki()
+        http.setRoute("http://127.0.0.1:18081/sub-ca.crl", (200, listing))
+        let r = await RevocationCollector(http: http).collect(chains: [chain])
+        #expect(r.revoked == [chain[0]])
+        #expect(r.crls.contains(listing))
+        #expect(r.failures.isEmpty)
+    }
+
+    @Test func crlFromAnotherIssuerDoesNotRevoke() async throws {
+        let chain = try chainOfFixtures()
+        let leaf = try CertificateFacts(der: chain[0]), root = try CertificateFacts(der: chain[2])
+        let foreign = try crl(issuerNameDER: root.subjectDER, revokedSerial: leaf.serialBytes)
+        let http = try FakeHTTPClient.pki()
+        http.setRoute("http://127.0.0.1:18081/sub-ca.crl", (200, foreign))
+        let r = await RevocationCollector(http: http).collect(chains: [chain])
+        #expect(r.revoked.isEmpty)
+        #expect(r.crls.contains(foreign))
+    }
+
     @Test func ocspUnknownStatusIsBadResponse() async throws {
         let cert = try TestEnv.der("signer-rsa"), issuer = try TestEnv.der("sub-ca")
         let http = FakeHTTPClient(["127.0.0.1:18082": (200, try OCSPFake.response(certStatus: .unknown, cert: cert, issuer: issuer))])
@@ -387,6 +442,7 @@ struct RevocationTests {
         #expect(r.crls.count == 2)
         #expect(r.failures.isEmpty)
         #expect(r.certificates.count == 3)
+        #expect(r.revoked.isEmpty)
     }
 
     @Test func collectorDeduplicatesAcrossChains() async throws {
@@ -426,6 +482,7 @@ struct RevocationTests {
             #expect(r.crls.count == 2)
             #expect(r.failures.isEmpty, "\(r.failures)")
             #expect(r.certificates.count == 3)
+        #expect(r.revoked.isEmpty)
         }
     }
 }

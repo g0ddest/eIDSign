@@ -36,6 +36,13 @@ public struct OCSPClient: Sendable {
     }
 
     func fetch(certDER: Data, issuerDER: Data, url: URL) async throws -> Data {
+        let result = try await query(certDER: certDER, issuerDER: issuerDER, url: url)
+        if result.isRevoked { throw RevocationError.certificateRevoked }
+        return result.response
+    }
+
+    /// The full OCSPResponse and whether it reports our certificate as revoked (kept as evidence either way).
+    func query(certDER: Data, issuerDER: Data, url: URL) async throws -> (response: Data, isRevoked: Bool) {
         guard let cert = try? CertificateFacts(der: certDER), let issuer = try? CertificateFacts(der: issuerDER),
               let body = try? Self.encodeRequest(cert: cert, issuer: issuer) else { throw RevocationError.badResponse }
         let response: HTTPResponse
@@ -45,7 +52,7 @@ public struct OCSPClient: Sendable {
             throw RevocationError.network(error.localizedDescription)
         }
         guard response.status == 200 else { throw RevocationError.http(response.status) }
-        return try Self.checkedResponse(response.body, cert: cert, issuer: issuer)
+        return (response.body, try Self.isRevoked(response.body, cert: cert, issuer: issuer))
     }
 }
 
@@ -99,8 +106,8 @@ extension OCSPClient {
         Array(bytes.drop(while: { $0 == 0 }))
     }
 
-    /// Returns the response unchanged when it is a successful OCSPResponse saying `good` for our certificate.
-    static func checkedResponse(_ body: Data, cert: CertificateFacts, issuer: CertificateFacts) throws -> Data {
+    /// false for a successful OCSPResponse saying `good` for our certificate, true for `revoked`; anything else throws.
+    static func isRevoked(_ body: Data, cert: CertificateFacts, issuer: CertificateFacts) throws -> Bool {
         guard let singles = try? singleResponses(body) else { throw RevocationError.badResponse }
         for single in singles {
             guard let parts = children(single), parts.count >= 2, let certID = children(parts[0]), certID.count == 4,
@@ -112,8 +119,8 @@ extension OCSPClient {
                   Array(nameHash) == expectedName, Array(keyHash) == expectedKey,
                   magnitude(serial) == magnitude(cert.serialBytes) else { continue }
             switch parts[1].identifier {
-            case context0: return body                                                   // good
-            case ASN1Identifier(tagWithNumber: 1, tagClass: .contextSpecific): throw RevocationError.certificateRevoked
+            case context0: return false                                                  // good
+            case ASN1Identifier(tagWithNumber: 1, tagClass: .contextSpecific): return true
             default: throw RevocationError.badResponse                                   // unknown
             }
         }
