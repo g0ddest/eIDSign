@@ -104,7 +104,7 @@ struct TSAClientTests {
                 try s.appendConstructedNode(identifier: context0) { s in
                     try s.appendConstructedNode(identifier: .sequence) { s in
                         try s.serialize(3)
-                        try s.appendConstructedNode(identifier: .set) { _ in }
+                        s.appendConstructedNode(identifier: .set) { _ in }
                         try s.appendConstructedNode(identifier: .sequence) { s in
                             try s.serialize(OIDs.tstInfo)
                             try s.appendConstructedNode(identifier: context0) { s in
