@@ -35,10 +35,10 @@ import Testing
         return files.sorted { $0.path < $1.path }
     }
 
-    /// qpdf warning/error lines with the (temporary) file path stripped.
+    /// qpdf warning/error lines (`WARNING: ...`, fatal `qpdf: ...`) with the temporary file path and numbers stripped.
     private static func qpdfLines(_ r: ExternalTools.Result) -> Set<String> {
         Set((r.stderr + "\n" + r.stdout).split(separator: "\n").map(String.init)
-            .filter { $0.hasPrefix("WARNING") || $0.contains("rror") }
+            .filter { $0.hasPrefix("WARNING") || ($0.hasPrefix("qpdf:") && !$0.contains("operation succeeded")) || $0.contains("rror") }
             .map { line in
                 var l = line
                 if let range = l.range(of: "in.pdf") { l = String(l[range.upperBound...]) }
@@ -48,17 +48,27 @@ import Testing
             })
     }
 
-    /// A warning that only the output has is a failure, except qpdf's "widget annotation is not reachable from
-    /// /AcroForm": the input already carries such orphan widgets and only gains an /AcroForm from our signature.
-    private static func qpdfSummary(input: ExternalTools.Result, output: ExternalTools.Result) -> (text: String, failure: Bool) {
+    /// Exit statuses ranked by severity: 0 (clean) < 3 (warnings) < 2 (errors).
+    private static func qpdfRank(_ status: Int32) -> Int { status == 0 ? 0 : status == 3 ? 1 : 2 }
+
+    /// The output fails when it has a line the input lacks or exits worse than the input. The single exception is
+    /// qpdf's "widget annotation is not reachable from /AcroForm", tolerated only when the input catalog has no
+    /// /AcroForm: qpdf reports it only once /AcroForm exists, and the input's own signature widgets are then orphans
+    /// because our signature created the /AcroForm. With an input /AcroForm it would mean we dropped real fields.
+    static func qpdfSummary(input: ExternalTools.Result, output: ExternalTools.Result, inputHasAcroForm: Bool) -> (text: String, failure: Bool) {
         if output.status == 0 { return ("qpdf ok", false) }
-        let inLines = qpdfLines(input)
         let isOrphan: (String) -> Bool = { $0.contains("widget annotation is not reachable from /AcroForm") }
-        let fresh = qpdfLines(output).subtracting(inLines)
-        let real = fresh.filter { !isOrphan($0) }
-        if !real.isEmpty { return ("qpdf NEW \(output.status == 2 ? "ERRORS" : "WARNINGS"): " + real.sorted().prefix(2).joined(separator: " | "), true) }
-        if fresh.contains(where: isOrphan) { return ("qpdf warnings (orphan widgets of input)", false) }
-        return (input.status == 2 ? "qpdf errors in input too" : "qpdf warnings as input", false)
+        let fresh = qpdfLines(output).subtracting(qpdfLines(input))
+        let real = inputHasAcroForm ? fresh : fresh.filter { !isOrphan($0) }
+        if !real.isEmpty {
+            return ("qpdf NEW \(output.status == 2 ? "ERRORS" : "WARNINGS"): " + real.sorted().prefix(2).joined(separator: " | "), true)
+        }
+        let onlyTolerated = !fresh.isEmpty && output.status == 3
+        if qpdfRank(output.status) > qpdfRank(input.status), !onlyTolerated {
+            return ("qpdf WORSE STATUS (input \(input.status), output \(output.status))", true)
+        }
+        if onlyTolerated { return ("qpdf warnings (orphan widgets of input)", false) }
+        return ("qpdf status \(output.status) (input \(input.status))", false)
     }
 
     private static func sweepOne(_ url: URL, signer: PAdESSigner, identity: SigningIdentity, image: CGImage) async -> (result: String, failed: Bool) {
@@ -77,6 +87,8 @@ import Testing
             } catch PDFError.encrypted { return ("skipped(encrypted)", false)
             } catch PDFError.certifiedNoChangesAllowed { return ("skipped(certified, no changes allowed)", false) }
 
+            let catalog = try model.file.resolve(.ref(model.catalogRef)).dictValue
+            let hasAcroForm = catalog?["AcroForm"] != nil
             let sig = try await ExternalTools.pdfsig(signed.pdf)
             let listed = sig.stdout.components(separatedBy: "\nSignature #").count - 1
                 + (sig.stdout.hasPrefix("Signature #") ? 1 : 0)
@@ -88,7 +100,7 @@ import Testing
                 return ("FAILED(pdfsig: \(valid) valid of \(listed - unsignedFields) signatures, expected \(expected))", true)
             }
             let qIn = try await ExternalTools.qpdfCheck(data), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
-            let q = qpdfSummary(input: qIn, output: qOut)
+            let q = qpdfSummary(input: qIn, output: qOut, inputHasAcroForm: hasAcroForm)
             if q.failure, let dump = ProcessInfo.processInfo.environment["MDSIGN_SWEEP_DUMP"] {   // diagnostics only
                 try? signed.pdf.write(to: URL(fileURLWithPath: dump).appendingPathComponent("\(url.lastPathComponent).out.pdf"))
             }
@@ -131,5 +143,38 @@ import Testing
             let r = Self.stampRect(for: page(box))
             #expect(box.contains(r), Comment(rawValue: "\(r) not in \(box)"))
         }
+    }
+
+    // MARK: qpdf comparison rules
+
+    private static func qpdf(_ status: Int32, _ lines: [String]) -> ExternalTools.Result {
+        ExternalTools.Result(status: status, stdout: "", stderr: lines.joined(separator: "\n"))
+    }
+
+    private static let damaged = "WARNING: /tmp/x/in.pdf: file is damaged"
+    private static let orphan = "WARNING: /tmp/x/in.pdf, object 46 0 at offset 100: this widget annotation is not reachable from /AcroForm in the document catalog"
+
+    @Test func newFatalErrorFailsEvenWhenInputHadTheSameWarnings() {
+        let input = Self.qpdf(3, [Self.damaged])
+        let output = Self.qpdf(2, [Self.damaged, "qpdf: /tmp/y/in.pdf: unable to find trailer dictionary while recovering damaged file"])
+        #expect(Self.qpdfSummary(input: input, output: output, inputHasAcroForm: false).failure)
+        // same exit status 2 without any visible line must fail too when the input exited better
+        #expect(Self.qpdfSummary(input: input, output: Self.qpdf(2, [Self.damaged]), inputHasAcroForm: false).failure)
+        #expect(Self.qpdfSummary(input: Self.qpdf(0, []), output: Self.qpdf(3, [Self.damaged]), inputHasAcroForm: false).failure)
+    }
+
+    @Test func sameOrBetterStatusPasses() {
+        let w = Self.qpdf(3, [Self.damaged])
+        #expect(!Self.qpdfSummary(input: w, output: w, inputHasAcroForm: false).failure)
+        #expect(!Self.qpdfSummary(input: Self.qpdf(2, [Self.damaged]), output: w, inputHasAcroForm: false).failure)
+        #expect(!Self.qpdfSummary(input: w, output: Self.qpdf(0, []), inputHasAcroForm: false).failure)
+        let both = Self.qpdf(2, ["qpdf: in.pdf: broken beyond repair"])
+        #expect(!Self.qpdfSummary(input: both, output: both, inputHasAcroForm: false).failure)
+    }
+
+    @Test func orphanWidgetWarningIsToleratedOnlyWithoutInputAcroForm() {
+        let output = Self.qpdf(3, [Self.orphan])
+        #expect(!Self.qpdfSummary(input: Self.qpdf(0, []), output: output, inputHasAcroForm: false).failure)
+        #expect(Self.qpdfSummary(input: Self.qpdf(0, []), output: output, inputHasAcroForm: true).failure)
     }
 }
