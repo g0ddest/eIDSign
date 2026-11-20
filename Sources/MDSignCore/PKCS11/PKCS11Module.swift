@@ -44,7 +44,7 @@ protocol PKCS11Backend: Sendable {
     func sign(slot: UInt, keyID: Data, mechanism: PKCS11Mechanism, data: Data, pin: [UInt8]) async throws -> Data
 }
 
-private let log = Logger(subsystem: "md.mdsign", category: "pkcs11")
+private let log = pkcs11Log
 
 public actor PKCS11Module: PKCS11Backend {
     private let library: PKCS11Lease
@@ -161,28 +161,12 @@ public actor PKCS11Module: PKCS11Backend {
         }
 
         var input = [UInt8](data)
-        var length: CK_ULONG = 0
-        let sizeRV = input.withUnsafeMutableBufferPointer {
-            signCall(session, $0.baseAddress, CK_ULONG($0.count), nil, &length)
-        }
-        log.info("C_Sign(size query) rv=\(Self.hex(sizeRV), privacy: .public)")
-        try Self.fail("C_Sign", sizeRV)
-        guard let capacity = Int(exactly: length), capacity > 0, capacity <= 1 << 16 else {
-            log.info("C_Sign reported an implausible signature length")
-            throw SigningProviderError.pkcs11(function: "C_Sign", rv: PKCS11ErrorMapping.signatureLenRange)
-        }
-        var output = [UInt8](repeating: 0, count: capacity)
-        let signRV = input.withUnsafeMutableBufferPointer { inBuf in
-            output.withUnsafeMutableBufferPointer { outBuf in
-                signCall(session, inBuf.baseAddress, CK_ULONG(inBuf.count), outBuf.baseAddress, &length)
+        let signature = try PKCS11Calls.sign { output, length in
+            input.withUnsafeMutableBufferPointer { inBuf in
+                signCall(session, inBuf.baseAddress, CK_ULONG(inBuf.count), output, length)
             }
         }
-        log.info("C_Sign rv=\(Self.hex(signRV), privacy: .public)")
-        try Self.fail("C_Sign", signRV)
-        guard let written = Int(exactly: length), written <= capacity else {
-            throw SigningProviderError.pkcs11(function: "C_Sign", rv: PKCS11ErrorMapping.signatureLenRange)
-        }
-        return Data(output.prefix(written))
+        return Data(signature)
     }
 
     // MARK: - Helpers
@@ -273,11 +257,9 @@ public actor PKCS11Module: PKCS11Backend {
         return Data(buffer.prefix(valid))
     }
 
-    /// Logs and throws for a failed call (no token flags available here).
+    /// Logs (inside `check`) and throws for a failed call.
     private static func fail(_ function: String, _ rv: CK_RV) throws {
-        guard rv != CKR_OK else { return }
-        log.info("\(function, privacy: .public) failed rv=\(hex(rv), privacy: .public)")
-        throw PKCS11ErrorMapping.error(rv: UInt(rv), function: function, tokenFlags: nil)
+        try PKCS11Calls.check(function, rv)
     }
 
     private static func hex(_ rv: CK_RV) -> String { "0x" + String(UInt(rv), radix: 16, uppercase: true) }

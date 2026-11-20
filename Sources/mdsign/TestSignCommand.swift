@@ -20,7 +20,10 @@ struct TestSignCommand: AsyncParsableCommand {
     func run() async throws {
         try await reportingFailures {
             let path = try resolveLibraryPath(lib)
-            let slots = try await PKCS11Module(libraryPath: path).slotsWithTokens()
+            // One module for the whole run: the driver is initialized once and finalized at the end.
+            let module = try PKCS11Module(libraryPath: path)
+            defer { withExtendedLifetime(module) {} }
+            let slots = try await module.slotsWithTokens()
             guard !slots.isEmpty else {
                 throw CLIFailure(message: "no token present; insert the card and check the reader")
             }

@@ -62,4 +62,59 @@ import Testing
             _ = try PKCS11Calls.attributeLength(CK_ULONG.max - 1)
         }
     }
+
+    @Test func signNeedsOneCallWhen1024BytesSuffice() throws {
+        var capacities: [CK_ULONG] = []
+        let signature = try PKCS11Calls.sign { buffer, length in
+            capacities.append(length.pointee)
+            for i in 0..<256 { buffer[i] = UInt8(truncatingIfNeeded: i) }
+            length.pointee = 256
+            return CK_RV(CKR_OK)
+        }
+        #expect(capacities == [1024])
+        #expect(signature.count == 256)
+        #expect(signature[255] == 255)
+    }
+
+    @Test func signRetriesOnceWithReportedSizeOnBufferTooSmall() throws {
+        var capacities: [CK_ULONG] = []
+        let signature = try PKCS11Calls.sign { buffer, length in
+            capacities.append(length.pointee)
+            if capacities.count == 1 { length.pointee = 2048; return self.bufferTooSmall }
+            for i in 0..<2048 { buffer[i] = 7 }
+            length.pointee = 2048
+            return CK_RV(CKR_OK)
+        }
+        #expect(capacities == [1024, 2048])
+        #expect(signature == [UInt8](repeating: 7, count: 2048))
+    }
+
+    @Test func signDoesNotRetryTwiceOrOnImplausibleSizes() {
+        var calls = 0
+        #expect(throws: SigningProviderError.pkcs11(function: "C_Sign", rv: UInt(CKR_BUFFER_TOO_SMALL))) {
+            _ = try PKCS11Calls.sign { _, length in calls += 1; length.pointee = 2048; return self.bufferTooSmall }
+        }
+        #expect(calls == 2)
+
+        var hugeCalls = 0
+        #expect(throws: SigningProviderError.self) {
+            _ = try PKCS11Calls.sign { _, length in hugeCalls += 1; length.pointee = CK_ULONG.max; return self.bufferTooSmall }
+        }
+        #expect(hugeCalls == 1)
+    }
+
+    @Test func signRejectsWrittenLengthBeyondBuffer() {
+        #expect(throws: SigningProviderError.self) {
+            _ = try PKCS11Calls.sign { _, length in length.pointee = 5000; return CK_RV(CKR_OK) }
+        }
+    }
+
+    @Test func nullFunctionListEntryThrowsNotSupported() throws {
+        let list = PKCS11LibraryRegistry.Functions.allocate(capacity: 1)
+        defer { list.deallocate() }
+        list.initialize(to: CK_FUNCTION_LIST())
+        #expect(throws: SigningProviderError.pkcs11(function: "C_Login", rv: UInt(CKR_FUNCTION_NOT_SUPPORTED))) {
+            _ = try PKCS11LibraryRegistry.function(list, "C_Login", \.C_Login)
+        }
+    }
 }

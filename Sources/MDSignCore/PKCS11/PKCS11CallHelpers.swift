@@ -1,5 +1,10 @@
 import CPKCS11
 import Foundation
+import os
+
+let pkcs11Log = Logger(subsystem: "md.mdsign", category: "pkcs11")
+
+func pkcs11Hex(_ rv: CK_RV) -> String { "0x" + String(UInt(rv), radix: 16, uppercase: true) }
 
 /// The parts of C-call handling that vendor drivers get wrong most often, kept free of
 /// module state so they can be tested with scripted fakes.
@@ -12,6 +17,7 @@ enum PKCS11Calls {
 
     static func check(_ function: String, _ rv: CK_RV) throws {
         guard rv != CKR_OK else { return }
+        pkcs11Log.info("\(function, privacy: .public) failed rv=\(pkcs11Hex(rv), privacy: .public)")
         throw PKCS11ErrorMapping.error(rv: UInt(rv), function: function, tokenFlags: nil)
     }
 
@@ -54,8 +60,42 @@ enum PKCS11Calls {
     /// (all ones) and lengths that do not fit an Int are rejected without trapping.
     static func attributeLength(_ reported: CK_ULONG) throws -> Int {
         guard reported != CK_ULONG.max, let length = Int(exactly: reported), length <= maxAttributeLength else {
+            pkcs11Log.info("C_GetAttributeValue reported an unusable length")
             throw SigningProviderError.pkcs11(function: "C_GetAttributeValue", rv: UInt(CKR_ATTRIBUTE_TYPE_INVALID))
         }
         return length
+    }
+
+    static let initialSignatureCapacity = 1024
+    static let maxSignatureCapacity = 1 << 16
+
+    typealias SignCall = (UnsafeMutablePointer<UInt8>, UnsafeMutablePointer<CK_ULONG>) -> CK_RV
+
+    /// One C_Sign call into a 1024-byte buffer. Only if the driver answers
+    /// CKR_BUFFER_TOO_SMALL (the operation stays active) is it called once more, with the
+    /// size the driver reported. No NULL size query: it is the least-exercised driver path
+    /// and may consume the authorization of a CKA_ALWAYS_AUTHENTICATE key.
+    static func sign(_ call: SignCall) throws -> [UInt8] {
+        var capacity = initialSignatureCapacity
+        var buffer = [UInt8](repeating: 0, count: capacity)
+        var length = CK_ULONG(capacity)
+        var rv = buffer.withUnsafeMutableBufferPointer { call($0.baseAddress!, &length) }
+        pkcs11Log.info("C_Sign rv=\(pkcs11Hex(rv), privacy: .public)")
+        if rv == CKR_BUFFER_TOO_SMALL {
+            guard let needed = Int(exactly: length), needed > 0, needed <= maxSignatureCapacity else {
+                pkcs11Log.info("C_Sign reported an implausible signature length")
+                throw SigningProviderError.pkcs11(function: "C_Sign", rv: PKCS11ErrorMapping.signatureLenRange)
+            }
+            capacity = needed
+            buffer = [UInt8](repeating: 0, count: capacity)
+            length = CK_ULONG(capacity)
+            rv = buffer.withUnsafeMutableBufferPointer { call($0.baseAddress!, &length) }
+            pkcs11Log.info("C_Sign (retry, capacity \(capacity)) rv=\(pkcs11Hex(rv), privacy: .public)")
+        }
+        try check("C_Sign", rv)
+        guard let written = Int(exactly: length), written <= capacity else {
+            throw SigningProviderError.pkcs11(function: "C_Sign", rv: PKCS11ErrorMapping.signatureLenRange)
+        }
+        return Array(buffer.prefix(written))
     }
 }

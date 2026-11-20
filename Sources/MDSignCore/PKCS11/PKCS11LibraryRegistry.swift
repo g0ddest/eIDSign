@@ -91,6 +91,7 @@ final class PKCS11LibraryRegistry: @unchecked Sendable {
         let rv = withUnsafeMutablePointer(to: &args) { pointer in
             initialize(UnsafeMutableRawPointer(pointer))
         }
+        pkcs11Log.info("C_Initialize rv=\(pkcs11Hex(rv), privacy: .public)")
         // No dlclose after a failed C_Initialize: the library may have started threads.
         guard rv == CKR_OK || rv == CKR_CRYPTOKI_ALREADY_INITIALIZED else {
             throw SigningProviderError.pkcs11(function: "C_Initialize", rv: UInt(rv))
@@ -99,7 +100,8 @@ final class PKCS11LibraryRegistry: @unchecked Sendable {
     }
 
     private static func finalizeLibrary(_ functions: Functions) {
-        _ = functions.pointee.C_Finalize?(nil)
+        let rv = functions.pointee.C_Finalize?(nil)
+        pkcs11Log.info("C_Finalize rv=\(rv.map { pkcs11Hex($0) } ?? "not provided", privacy: .public)")
     }
 
     /// Reads a CK_FUNCTION_LIST entry; a NULL entry (some vendor drivers leave
@@ -108,6 +110,7 @@ final class PKCS11LibraryRegistry: @unchecked Sendable {
         _ list: Functions, _ name: String, _ entry: KeyPath<CK_FUNCTION_LIST, T?>
     ) throws -> T {
         guard let function = list.pointee[keyPath: entry] else {
+            pkcs11Log.info("\(name, privacy: .public) is not provided by the driver (NULL entry)")
             throw SigningProviderError.pkcs11(function: name, rv: UInt(CKR_FUNCTION_NOT_SUPPORTED))
         }
         return function
