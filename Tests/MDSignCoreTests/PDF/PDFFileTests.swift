@@ -1,0 +1,152 @@
+import Foundation
+import Testing
+@testable import MDSignCore
+
+@Suite struct PDFFileTests {
+    private func catalog(_ f: PDFFile) throws -> PDFDict {
+        let rootRef = try #require(f.trailer["Root"])
+        return try #require(try f.resolve(rootRef).dictValue)
+    }
+
+    @Test(arguments: ["classic", "multipage", "objstm", "linearized", "rotated", "cropbox", "form",
+                      "annots-indirect", "already-signed", "pdfa1", "docmdp-p1"])
+    func loadsCorpus(name: String) throws {
+        let f = try PDFFile(data: TestEnv.pdf(name))
+        let root = try catalog(f)
+        #expect(root["Type"] == .name("Catalog"))
+        #expect(!f.wasReconstructed)
+        #expect(f.size > 0)
+        #expect(!f.objectRefs.isEmpty)
+    }
+
+    @Test func xrefKinds() throws {
+        #expect(try !PDFFile(data: TestEnv.pdf("classic")).lastXRefIsStream)
+        #expect(try PDFFile(data: TestEnv.pdf("objstm")).lastXRefIsStream)
+    }
+
+    @Test(arguments: ["encrypted-user", "encrypted-owner"])
+    func rejectsEncrypted(name: String) {
+        #expect(throws: PDFError.encrypted) { _ = try PDFFile(data: TestEnv.pdf(name)) }
+    }
+
+    @Test func reconstructsBrokenXRef() throws {
+        let f = try PDFFile(data: TestEnv.pdf("broken-xref"))
+        #expect(f.wasReconstructed)
+        let root = try catalog(f)
+        #expect(root["Type"] == .name("Catalog"))
+        let good = try PDFFile(data: TestEnv.pdf("classic"))
+        #expect(Set(f.objectRefs).isSuperset(of: good.objectRefs))
+        #expect(f.size >= good.size)
+    }
+
+    @Test func notAPDF() {
+        #expect(throws: PDFError.notAPDF) { _ = try PDFFile(data: Data("hello".utf8)) }
+    }
+
+    @Test func followsPrevChainNewestWins() throws {
+        let f = try PDFFile(data: TestEnv.pdf("already-signed"))
+        let root = try catalog(f)
+        #expect(root["AcroForm"] != nil)
+        // The catalog object lives in the first revision; startxref points at a later one.
+        let rootRef = try #require(f.trailer["Root"]?.refValue)
+        let first = try #require(f.objectOffset(rootRef))
+        #expect(first > 0)
+        #expect(f.startXRef > first)
+    }
+
+    @Test func resolvesObjectsInsideObjectStreams() throws {
+        let f = try PDFFile(data: TestEnv.pdf("objstm"))
+        let compressed = f.objectRefs.filter { f.objectOffset($0) == nil }
+        #expect(!compressed.isEmpty)
+        for ref in compressed { _ = try f.object(ref) }
+        let types = try compressed.compactMap { try f.object($0).dictValue?["Type"]?.nameValue }
+        #expect(types.contains("Page"))
+    }
+
+    @Test func resolveLeavesNonReferencesAlone() throws {
+        let f = try PDFFile(data: TestEnv.pdf("classic"))
+        #expect(try f.resolve(.int(5)) == .int(5))
+        #expect(throws: PDFError.objectNotFound(ObjRef(num: 9999, gen: 0))) {
+            _ = try f.object(ObjRef(num: 9999, gen: 0))
+        }
+    }
+
+    @Test func concurrentObjectAccessIsSafe() throws {
+        let f = try PDFFile(data: TestEnv.pdf("objstm"))
+        let refs = f.objectRefs
+        nonisolated(unsafe) var failures = 0
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: 200) { i in
+            do { _ = try f.object(refs[i % refs.count]) } catch { lock.withLock { failures += 1 } }
+        }
+        #expect(failures == 0)
+    }
+
+    // MARK: - Hostile input
+
+    /// Minimal two-object PDF with a classic xref whose trailer carries `extraTrailer`.
+    private func miniPDF(prev: ((Int) -> Int)? = nil, size: Int = 3) -> Data {
+        var pdf = Data("%PDF-1.4\n".utf8)
+        let o1 = pdf.count
+        pdf += Data("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".utf8)
+        let o2 = pdf.count
+        pdf += Data("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n".utf8)
+        let xref = pdf.count
+        func line(_ o: Int) -> String { String(format: "%010d 00000 n \n", o) }
+        var table = "xref\n0 3\n0000000000 65535 f \n" + line(o1) + line(o2)
+        table += "trailer\n<< /Size \(size) /Root 1 0 R"
+        if let prev { table += " /Prev \(prev(xref))" }
+        table += " >>\nstartxref\n\(xref)\n%%EOF\n"
+        pdf += Data(table.utf8)
+        return pdf
+    }
+
+    @Test func wellFormedMiniPDFLoadsWithoutReconstruction() throws {
+        let f = try PDFFile(data: miniPDF())
+        #expect(!f.wasReconstructed)
+        #expect(f.objectRefs == [ObjRef(num: 1, gen: 0), ObjRef(num: 2, gen: 0)])
+    }
+
+    @Test func prevLoopTriggersReconstruction() throws {
+        let f = try PDFFile(data: miniPDF(prev: { $0 }))
+        #expect(f.wasReconstructed)
+        let root = try catalog(f)
+        #expect(root["Type"] == .name("Catalog"))
+    }
+
+    @Test func prevOutOfRangeTriggersReconstruction() throws {
+        let f = try PDFFile(data: miniPDF(prev: { _ in 99_999_999 }))
+        #expect(f.wasReconstructed)
+    }
+
+    @Test func absurdSizeDoesNotCrash() throws {
+        let f = try PDFFile(data: miniPDF(size: Int.max))
+        #expect(f.size < 1000)
+        _ = try f.object(ObjRef(num: 1, gen: 0))
+    }
+
+    @Test(arguments: ["/W [1 100 1]", "/W [1 2]", "/W [-1 2 1]", "/W [4 8 8 8]", "/Size 2000000000000 /W [1 2 1]",
+                      "/Index [0 2000000000000] /W [1 2 1]", "/Index [-5 3] /W [1 2 1]",
+                      "/Index [9223372036854775807 5] /W [1 2 1]"])
+    func hostileXRefStreamFallsBackToReconstruction(entry: String) throws {
+        var pdf = Data("%PDF-1.5\n".utf8)
+        pdf += Data("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".utf8)
+        pdf += Data("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n".utf8)
+        let xref = pdf.count
+        let body = Data([0, 0, 0, 1, 0, 9, 0])
+        var dict = "<< /Type /XRef /Root 1 0 R /Length \(body.count) "
+        if !entry.contains("/Size") { dict += "/Size 3 " }
+        dict += entry + " >>"
+        pdf += Data("3 0 obj\n\(dict)\nstream\n".utf8) + body + Data("\nendstream\nendobj\nstartxref\n\(xref)\n%%EOF\n".utf8)
+        let f = try PDFFile(data: pdf)
+        #expect(f.wasReconstructed)
+        #expect(f.size < 1000)
+        let root = try catalog(f)
+        #expect(root["Type"] == .name("Catalog"))
+    }
+
+    @Test func garbageAfterHeaderThrowsMalformedNotCrash() {
+        let data = Data("%PDF-1.4\nthis is not a pdf body at all\n".utf8)
+        #expect(throws: PDFError.self) { _ = try PDFFile(data: data) }
+    }
+}

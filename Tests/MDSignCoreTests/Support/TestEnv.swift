@@ -28,7 +28,7 @@ enum TestEnv {
     }
 
     static func pdf(_ name: String) throws -> Data {
-        try Data(contentsOf: fixtures.appendingPathComponent("pdf/\(name)"))
+        try Data(contentsOf: fixtures.appendingPathComponent("pdf/\(name).pdf"))
     }
 
     static func der(_ name: String) throws -> Data {
