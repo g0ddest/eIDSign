@@ -1,0 +1,5 @@
+brew "softhsm"
+brew "opensc"
+brew "openssl@3"
+brew "qpdf"
+brew "poppler"

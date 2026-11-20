@@ -1,0 +1,8 @@
+module CPKCS11 {
+    header "cpkcs11.h"
+    header "pkcs11.h"
+    header "pkcs11t.h"
+    // pkcs11f.h is an X-macro list that pkcs11.h includes inside a struct body.
+    textual header "pkcs11f.h"
+    export *
+}
