@@ -8,7 +8,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKI="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
-STATE="$ROOT/.build/test-env"
+STATE="${MDSIGN_TEST_ENV_STATE:-$ROOT/.build/test-env}"   # pid files and logs (overridable for the script's own tests)
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 SERVICES=(pki ocsp tsa)
@@ -16,10 +16,28 @@ SERVICES=(pki ocsp tsa)
 port_of() { case "$1" in pki) echo 18081 ;; ocsp) echo 18082 ;; tsa) echo 18083 ;; esac; }
 pidfile() { echo "$STATE/$1.pid"; }
 
-is_running() {
-    local pf; pf="$(pidfile "$1")"
-    [[ -f "$pf" ]] && kill -0 "$(cat "$pf")" 2>/dev/null
+# Part of the command line each server of ours runs with; it identifies the process behind a PID.
+signature() {
+    case "$1" in
+        pki) echo "$ROOT/scripts/static_server.py --port 18081" ;;
+        ocsp) echo "$ROOT/scripts/ocsp_server.py --port 18082" ;;
+        tsa) echo "$ROOT/scripts/tsa_server.py --port 18083" ;;
+    esac
 }
+
+# Prints the PID from the pid file only if that process is alive AND is the server we started: a stale pid file may
+# name a PID the system has since given to an unrelated process, which must never be signalled.
+our_pid() {
+    local pf pid cmd; pf="$(pidfile "$1")"
+    [[ -f "$pf" ]] || return 1
+    pid="$(tr -cd '0-9' < "$pf")"
+    [[ -n "$pid" ]] || return 1
+    cmd="$(ps -p "$pid" -o command= 2>/dev/null)" || return 1
+    [[ "$cmd" == *"$(signature "$1")"* ]] || return 1
+    echo "$pid"
+}
+
+is_running() { our_pid "$1" >/dev/null; }
 
 # Readiness = a REAL request per service (an empty TCP connect is not a valid probe).
 probe() {
@@ -72,17 +90,22 @@ cmd_up() {
 
 cmd_down() {
     for name in "${SERVICES[@]}"; do
-        local pf; pf="$(pidfile "$name")"
-        if [[ -f "$pf" ]]; then
-            kill "$(cat "$pf")" 2>/dev/null || true
-            rm -f "$pf"
+        local pf pid; pf="$(pidfile "$name")"
+        [[ -f "$pf" ]] || continue
+        if pid="$(our_pid "$name")"; then
+            kill "$pid" 2>/dev/null || true
+            for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done   # wait for the exit
+        else
+            echo "$name: stale pid file (process gone or not ours); nothing killed" >&2
         fi
+        rm -f "$pf"
     done
 }
 
 cmd_status() {
     for name in "${SERVICES[@]}"; do
-        if is_running "$name"; then echo "$name: running (port $(port_of "$name"), pid $(cat "$(pidfile "$name")"))"
+        local pid
+        if pid="$(our_pid "$name")"; then echo "$name: running (port $(port_of "$name"), pid $pid)"
         else echo "$name: stopped"; fi
     done
 }
