@@ -83,3 +83,104 @@ enum CertificateInfo {
         }
     }
 }
+
+/// Raw structural facts about a certificate, read from the original DER (not re-encoded), for chain building
+/// and revocation lookups. Parsing throws on malformed input; nothing here traps.
+struct CertificateFacts {
+    let der: Data
+    let certificate: Certificate
+    /// DER of the subject / issuer `Name`, byte for byte as encoded in the certificate.
+    let subjectDER: Data
+    let issuerDER: Data
+    /// Content octets of the serial number INTEGER (as encoded, including a leading zero if present).
+    let serialBytes: Data
+    /// Contents of the subjectPublicKey BIT STRING without the unused-bits octet (OCSP issuerKeyHash input).
+    let publicKeyBits: Data
+    let caIssuerURLs: [URL]
+    let ocspURLs: [URL]
+    let crlURLs: [URL]
+
+    private static let crlDistributionPoints: ASN1ObjectIdentifier = [2, 5, 29, 31]
+
+    init(der: Data) throws {
+        let bytes = [UInt8](der)
+        let certificate = try Certificate(derEncoded: bytes)
+        let root = try DER.parse(bytes)
+        guard case .constructed(let top) = root.content, let tbs = Array(top).first,
+              case .constructed(let tbsNodes) = tbs.content else { throw CertificateFactsError.malformed }
+        var fields = Array(tbsNodes)
+        if fields.first?.identifier == ASN1Identifier(tagWithNumber: 0, tagClass: .contextSpecific) { fields.removeFirst() }
+        // serial, signature, issuer, validity, subject, subjectPublicKeyInfo
+        guard fields.count >= 6, case .primitive(let serial) = fields[0].content,
+              case .constructed(let spkiNodes) = fields[5].content else { throw CertificateFactsError.malformed }
+        let spki = Array(spkiNodes)
+        guard spki.count == 2, case .primitive(let bits) = spki[1].content, spki[1].identifier == .bitString,
+              bits.count >= 1 else { throw CertificateFactsError.malformed }
+
+        self.der = der
+        self.certificate = certificate
+        self.issuerDER = Data(fields[2].encodedBytes)
+        self.subjectDER = Data(fields[4].encodedBytes)
+        self.serialBytes = Data(serial)
+        self.publicKeyBits = Data(bits.dropFirst())
+
+        var caIssuers: [URL] = [], ocsp: [URL] = []
+        if let aia = (try? certificate.extensions.authorityInformationAccess) ?? nil {
+            for description in aia {
+                guard case .uniformResourceIdentifier(let text) = description.location,
+                      let url = Self.webURL(text) else { continue }
+                if description.method == .issuingCA { caIssuers.append(url) }
+                if description.method == .ocspServer { ocsp.append(url) }
+            }
+        }
+        self.caIssuerURLs = caIssuers
+        self.ocspURLs = ocsp
+        self.crlURLs = Self.crlURLs(certificate)
+    }
+
+    /// Only http(s) URLs are ever fetched (ldap and others are skipped).
+    private static func webURL(_ text: String) -> URL? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespaces)),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil else { return nil }
+        return url
+    }
+
+    /// CRLDistributionPoints ::= SEQUENCE OF DistributionPoint { [0] DistributionPointName { [0] fullName GeneralNames } ... }
+    private static func crlURLs(_ certificate: Certificate) -> [URL] {
+        guard let ext = certificate.extensions[oid: crlDistributionPoints],
+              let root = try? DER.parse(Array(ext.value)), case .constructed(let points) = root.content else { return [] }
+        let context0 = ASN1Identifier(tagWithNumber: 0, tagClass: .contextSpecific)
+        let uriTag = ASN1Identifier(tagWithNumber: 6, tagClass: .contextSpecific)
+        var urls: [URL] = []
+        for point in points {
+            guard case .constructed(let parts) = point.content,
+                  let name = parts.first(where: { $0.identifier == context0 }), case .constructed(let choices) = name.content,
+                  let full = choices.first(where: { $0.identifier == context0 }), case .constructed(let generalNames) = full.content
+            else { continue }
+            for general in generalNames where general.identifier == uriTag {
+                guard case .primitive(let text) = general.content,
+                      let url = webURL(String(decoding: text, as: UTF8.self)) else { continue }
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    /// issuer == subject and the certificate verifies under its own key; when the signature cannot be verified
+    /// (unsupported algorithm), AKI/SKI consistency decides.
+    var isSelfSigned: Bool {
+        guard issuerDER == subjectDER else { return false }
+        if certificate.publicKey.isValidSignature(certificate.signature, for: certificate) { return true }
+        let aki = (try? certificate.extensions.authorityKeyIdentifier) ?? nil
+        let ski = (try? certificate.extensions.subjectKeyIdentifier) ?? nil
+        guard let akiID = aki?.keyIdentifier, let skiID = ski?.keyIdentifier else { return aki?.keyIdentifier == nil }
+        return akiID == skiID
+    }
+
+    /// True when `issuer`'s key verifies this certificate's signature.
+    func isSigned(by issuer: CertificateFacts) -> Bool {
+        issuer.certificate.publicKey.isValidSignature(certificate.signature, for: certificate)
+    }
+}
+
+enum CertificateFactsError: Error { case malformed }

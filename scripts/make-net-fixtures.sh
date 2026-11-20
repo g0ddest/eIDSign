@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates TSA test fixtures from the EXISTING test PKI (read-only; never touches Fixtures/pki).
-# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der,ocsp-request.der}
+# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der,ocsp-request.der,ocsp-signer-rsa.der}
 set -euo pipefail
 
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
@@ -45,4 +45,8 @@ head -c 32 /dev/urandom > "$OUT/tsa-data.bin"
 "$OPENSSL" ts -reply -in "$OUT/tsa-response.tsr" -token_out -out "$OUT/tsa-token.der"
 # OCSP request for signer-rsa (issuer sub-ca), used by the local-responder integration test.
 "$OPENSSL" ocsp -issuer "$PKI/sub-ca.pem" -cert "$PKI/signer-rsa.pem" -reqout "$OUT/ocsp-request.der"
+# Full OCSPResponse (status good) for signer-rsa, issued by sub-ca, signed by the `ocsp` responder cert.
+"$OPENSSL" ocsp -issuer "$PKI/sub-ca.pem" -cert "$PKI/signer-rsa.pem" -no_nonce -reqout "$WORK/ocsp-signer-rsa.req"
+"$OPENSSL" ocsp -index "$PKI/db/sub/index.txt" -rsigner "$PKI/ocsp.pem" -rkey "$PKI/ocsp.key.pem" \
+    -CA "$PKI/sub-ca.pem" -reqin "$WORK/ocsp-signer-rsa.req" -respout "$OUT/ocsp-signer-rsa.der" -ndays 36500
 echo "Wrote $OUT"

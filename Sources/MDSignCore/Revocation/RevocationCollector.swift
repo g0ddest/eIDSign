@@ -1,0 +1,86 @@
+import Foundation
+
+public struct RevocationData: Sendable, Equatable {
+    public var certificates: [Data]
+    public var ocsps: [Data]
+    public var crls: [Data]
+    /// Diagnostics for fetches that failed (English, for logs; not user-facing).
+    public var failures: [String]
+
+    public init(certificates: [Data] = [], ocsps: [Data] = [], crls: [Data] = [], failures: [String] = []) {
+        self.certificates = certificates
+        self.ocsps = ocsps
+        self.crls = crls
+        self.failures = failures
+    }
+}
+
+/// Collects certificates, OCSP responses and CRLs for chains (signer, TSA). Failures are recorded, never thrown.
+public struct RevocationCollector: Sendable {
+    private let ocsp: OCSPClient
+    private let crl: CRLFetcher
+
+    public init(http: HTTPClient) {
+        ocsp = OCSPClient(http: http)
+        crl = CRLFetcher(http: http)
+    }
+
+    public func collect(chains: [[Data]]) async -> RevocationData {
+        var data = RevocationData()
+        // Parsed once; entries that are not X.509 certificates are dropped.
+        let parsedChains = chains.map { chain in chain.compactMap { der in (try? CertificateFacts(der: der)) } }
+        let pool = parsedChains.flatMap { $0 }
+        var seen = Set<Data>()
+
+        for chain in parsedChains {
+            for (index, cert) in chain.enumerated() {
+                guard seen.insert(cert.der).inserted else { continue }
+                data.certificates.append(cert.der)
+                guard !cert.isSelfSigned else { continue }
+                let issuer = index + 1 < chain.count ? chain[index + 1] : pool.first { $0.subjectDER == cert.issuerDER }
+                await collectOCSP(for: cert, issuer: issuer, into: &data)
+                await collectCRLs(for: cert, into: &data)
+            }
+        }
+        return data
+    }
+
+    private func collectOCSP(for cert: CertificateFacts, issuer: CertificateFacts?, into data: inout RevocationData) async {
+        guard !cert.ocspURLs.isEmpty else { return }
+        var failures: [String] = []
+        for url in cert.ocspURLs {
+            guard let issuer else { failures.append("ocsp \(url.absoluteString): issuer not in chain"); continue }
+            do {
+                let response = try await ocsp.fetch(certDER: cert.der, issuerDER: issuer.der, url: url)
+                if !data.ocsps.contains(response) { data.ocsps.append(response) }
+                return                                                        // alternates: one answer is enough
+            } catch {
+                failures.append("ocsp \(url.absoluteString): \(describe(error))")
+            }
+        }
+        record(failures, in: &data)
+    }
+
+    private func collectCRLs(for cert: CertificateFacts, into data: inout RevocationData) async {
+        guard !cert.crlURLs.isEmpty else { return }
+        var failures: [String] = []
+        for url in cert.crlURLs {
+            do {
+                for fetched in try await crl.fetch(url: url) where !data.crls.contains(fetched) { data.crls.append(fetched) }
+                return
+            } catch {
+                failures.append("crl \(url.absoluteString): \(describe(error))")
+            }
+        }
+        record(failures, in: &data)
+    }
+
+    private func record(_ failures: [String], in data: inout RevocationData) {
+        for failure in failures where !data.failures.contains(failure) { data.failures.append(failure) }
+    }
+
+    private func describe(_ error: Error) -> String {
+        if let error = error as? RevocationError { return String(describing: error) }
+        return error.localizedDescription
+    }
+}

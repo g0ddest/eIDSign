@@ -29,6 +29,22 @@ final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
         return journal
     }
 
+    /// The local test PKI as served by `scripts/test-env.sh`: http://127.0.0.1:18081/<file> for every file in
+    /// Fixtures/pki, and any request to the OCSP responder 127.0.0.1:18082 answered with the signer-rsa "good" response.
+    /// The instance is mutable (`setRoute`) so a test can override a single route.
+    static func pki() throws -> FakeHTTPClient {
+        let directory = TestEnv.fixtures.appendingPathComponent("pki")
+        var routes: [String: Route] = [:]
+        for file in try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted() {
+            var isDirectory: ObjCBool = false
+            let url = directory.appendingPathComponent(file)
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { continue }
+            routes["http://127.0.0.1:18081/\(file)"] = (200, try Data(contentsOf: url))
+        }
+        routes["127.0.0.1:18082"] = (200, try TestEnv.net("ocsp-signer-rsa.der"))
+        return FakeHTTPClient(routes)
+    }
+
     func setRoute(_ key: String, _ route: Route) {
         lock.lock(); defer { lock.unlock() }
         routes[key] = route
