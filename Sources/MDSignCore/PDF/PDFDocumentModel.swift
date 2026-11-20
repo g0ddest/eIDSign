@@ -137,7 +137,7 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
         guard let sig = reader.dict(reader.dict(catalog["Perms"])?["DocMDP"]) else { return nil }
         let references = (reader.array(sig["Reference"]) ?? []).compactMap { reader.dict($0) }
         let docMDP = references.first { reader.resolve($0["TransformMethod"]).nameValue == "DocMDP" } ?? references.first
-        guard let p = reader.dict(docMDP?["TransformParams"])?["P"].flatMap({ reader.resolve($0).intValue }),
+        guard let p = reader.dict(docMDP?["TransformParams"])?["P"].flatMap({ reader.wholeNumber($0) }),
               (1...3).contains(p) else { return 2 }
         return p
     }
@@ -159,6 +159,15 @@ private struct Reader {
     /// The object holding the value `obj` refers to (last reference of a chain); nil for direct and dangling values.
     func holder(_ obj: PDFObject?) -> ObjRef? {
         (try? PDFContainerUpdate.locate(file, obj))?.ref
+    }
+
+    /// An integer, or a real with a whole-number value (writers emit `90.0` or `1.0` too); nil otherwise.
+    func wholeNumber(_ obj: PDFObject?) -> Int? {
+        switch resolve(obj) {
+        case .int(let i): i
+        case .real(let r) where r.isFinite && r == r.rounded() && abs(r) <= 1e15: Int(r)
+        default: nil
+        }
     }
 
     func number(_ obj: PDFObject) -> Double? {
@@ -206,7 +215,7 @@ private struct PageTreeWalker {
         var attrs = inherited
         if let box = reader.rect(node["MediaBox"]) { attrs.mediaBox = box }
         if let box = reader.rect(node["CropBox"]) { attrs.cropBox = box }
-        if case .int(let r) = reader.resolve(node["Rotate"]) {
+        if let r = reader.wholeNumber(node["Rotate"]) {
             let normalized = ((r % 360) + 360) % 360
             attrs.rotate = normalized % 90 == 0 ? normalized : 0
         }

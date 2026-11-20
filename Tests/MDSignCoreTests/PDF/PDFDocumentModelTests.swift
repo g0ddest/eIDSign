@@ -293,6 +293,20 @@ import Testing
         ])
     }
 
+    /// Whole-number reals are numbers too: `/Rotate 90.0` rotates, and DocMDP `/P 1.0` forbids changes (misreading it
+    /// as the default 2 would let us sign a no-changes certified document and break the certification).
+    @Test func wholeNumberRealsAreAccepted() throws {
+        #expect(try pageModel("/Rotate 90.0").rotate == 90)
+        #expect(try pageModel("/Rotate -90.0").rotate == 270)
+        #expect(try pageModel("/Rotate 90.5").rotate == 0)          // not a whole number: ignored, as before
+        #expect(try pageModel("", pagesEntries: "/Rotate 180.0").rotate == 180)
+        let certified = try permsModel("<< /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1.0 >> >>] >>")
+        #expect(certified.docMDPPermission == 1)
+        #expect(throws: PDFError.certifiedNoChangesAllowed) { _ = try SignaturePreparer.prepare(document: certified, spec: .fixture()) }
+        #expect(try permsModel("<< /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 3.0 >> >>] >>")
+            .docMDPPermission == 3)
+    }
+
     @Test func docMDPParameters() throws {
         #expect(try permsModel("<< /Type /Sig /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 3 >> >>] >>")
             .docMDPPermission == 3)
