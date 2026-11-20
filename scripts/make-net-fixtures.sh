@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Generates TSA test fixtures from the EXISTING test PKI (read-only; never touches Fixtures/pki).
+# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der}
+set -euo pipefail
+
+OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PKI="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
+OUT="$ROOT/Tests/MDSignCoreTests/Fixtures/net"
+mkdir -p "$OUT"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+# Chain for the reply: TSA signer's issuer chain (sub-ca, root-ca).
+cat "$PKI/sub-ca.pem" "$PKI/root-ca.pem" > "$WORK/chain.pem"
+echo 01 > "$WORK/serial"
+
+cat > "$WORK/ts.cnf" <<CNF
+[ tsa ]
+default_tsa = tsa_config
+
+[ tsa_config ]
+dir = $WORK
+serial = \$dir/serial
+crypto_device = builtin
+signer_cert = $PKI/tsa.pem
+certs = \$dir/chain.pem
+signer_key = $PKI/tsa.key.pem
+signer_digest = sha256
+default_policy = 1.2.3.4.1
+other_policies = 1.2.3.4.1
+digests = sha256
+accuracy = secs:1
+ordering = no
+tsa_name = no
+ess_cert_id_chain = no
+ess_cert_id_alg = sha256
+CNF
+
+head -c 32 /dev/urandom > "$OUT/tsa-data.bin"
+"$OPENSSL" ts -query -data "$OUT/tsa-data.bin" -sha256 -no_nonce -cert -out "$OUT/tsa-request.tsq"
+"$OPENSSL" ts -reply -config "$WORK/ts.cnf" -section tsa_config \
+    -queryfile "$OUT/tsa-request.tsq" -out "$OUT/tsa-response.tsr"
+echo 02 > "$WORK/serial"
+"$OPENSSL" ts -reply -config "$WORK/ts.cnf" -section tsa_config \
+    -queryfile "$OUT/tsa-request.tsq" -token_out -out "$OUT/tsa-token.der"
+echo "Wrote $OUT"

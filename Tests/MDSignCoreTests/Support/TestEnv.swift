@@ -1,4 +1,6 @@
 import Foundation
+import Security
+@testable import MDSignCore
 
 enum TestEnv {
     static let integration = ProcessInfo.processInfo.environment["MDSIGN_INTEGRATION"] == "1"
@@ -37,5 +39,30 @@ enum TestEnv {
 
     static func net(_ name: String) throws -> Data {
         try Data(contentsOf: fixtures.appendingPathComponent("net/\(name)"))
+    }
+
+    // MARK: Signing helpers
+
+    /// A `SigningIdentity` for a Fixtures/pki key (`signer-rsa`, `signer-ec`, ...); chain left empty.
+    static func identity(_ name: String) throws -> SigningIdentity {
+        let der = try der(name)
+        let fields = try CertificateInfo.identityFields(der: der)
+        return SigningIdentity(
+            providerID: "software", tokenLabel: "test", slotID: 0, keyID: Data(name.utf8),
+            certificateDER: der, chainDER: [], keyAlgorithm: fields.keyAlgorithm,
+            subjectCommonName: fields.cn, isNonRepudiation: fields.nonRepudiation, notAfter: fields.notAfter)
+    }
+
+    /// A PIN source returning a fixed test PIN (a fresh buffer on every call).
+    static let pin: PinSource = { _ in userPIN }
+
+    /// SecKeyVerifySignature over the *message* (the key hashes it with SHA-256).
+    static func verify(signature: Data, over message: Data, cert: Data) throws -> Bool {
+        guard let certificate = SecCertificateCreateWithData(nil, cert as CFData),
+              let key = SecCertificateCopyKey(certificate) else { throw SigningProviderError.unsupportedKey }
+        let isRSA = (SecKeyCopyAttributes(key) as? [String: Any])?[kSecAttrKeyType as String] as? String
+            == (kSecAttrKeyTypeRSA as String)
+        let algorithm: SecKeyAlgorithm = isRSA ? .rsaSignatureMessagePKCS1v15SHA256 : .ecdsaSignatureMessageX962SHA256
+        return SecKeyVerifySignature(key, algorithm, message as CFData, signature as CFData, nil)
     }
 }
