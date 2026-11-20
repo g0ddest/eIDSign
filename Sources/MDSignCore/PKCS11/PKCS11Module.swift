@@ -124,8 +124,10 @@ public actor PKCS11Module: PKCS11Backend {
         let logout = functions.pointee.C_Logout
 
         var session: CK_SESSION_HANDLE = 0
-        let openRV = openSession(CK_SLOT_ID(slot), CK_FLAGS(CKF_SERIAL_SESSION | CKF_RW_SESSION), nil, nil, &session)
-        log.info("C_OpenSession(RW) rv=\(Self.hex(openRV), privacy: .public)")
+        let openRV = openSession(CK_SLOT_ID(slot), CK_FLAGS(CKF_SERIAL_SESSION), nil, nil, &session)
+        // Read-only on purpose: login, key search and signing are all valid in an R/O
+        // session, while R/W sessions can be refused by write-protected eID tokens.
+        log.info("C_OpenSession flags=CKF_SERIAL_SESSION (read-only) rv=\(Self.hex(openRV), privacy: .public)")
         try Self.fail("C_OpenSession", openRV)
 
         var weLoggedIn = false
