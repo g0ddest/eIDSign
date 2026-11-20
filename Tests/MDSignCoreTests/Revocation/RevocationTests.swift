@@ -454,6 +454,33 @@ struct RevocationTests {
         #expect(r.ocsps.count == 1)
     }
 
+    @Test func collectorFindsIssuerRegardlessOfChainOrder() async throws {
+        let (signer, sub, root) = (try TestEnv.der("signer-rsa"), try TestEnv.der("sub-ca"), try TestEnv.der("root-ca"))
+        for chain in [[signer, root, sub], [sub, root, signer], [root, sub, signer]] {
+            let r = await RevocationCollector(http: try FakeHTTPClient.pki()).collect(chains: [chain])
+            #expect(r.failures.isEmpty, "\(r.failures)")
+            #expect(r.ocsps.count == 1)
+            #expect(r.crls.count == 2)
+            #expect(r.certificates.count == 3)
+        }
+    }
+
+    @Test func collectorFindsIssuerInAnotherChain() async throws {
+        let (signer, sub, root) = (try TestEnv.der("signer-rsa"), try TestEnv.der("sub-ca"), try TestEnv.der("root-ca"))
+        let r = await RevocationCollector(http: try FakeHTTPClient.pki()).collect(chains: [[signer], [sub, root]])
+        #expect(r.failures.isEmpty, "\(r.failures)")
+        #expect(r.ocsps.count == 1)
+    }
+
+    @Test func collectorRecordsMissingIssuerAndStillFetchesCRLs() async throws {
+        let http = try FakeHTTPClient.pki()
+        let r = await RevocationCollector(http: http).collect(chains: [[try TestEnv.der("signer-rsa")]])
+        #expect(r.failures == ["ocsp http://127.0.0.1:18082: issuer not found"])
+        #expect(r.ocsps.isEmpty)
+        #expect(r.crls.count == 1)
+        #expect(!http.requests.contains { $0.method == "POST" })
+    }
+
     @Test func collectorRecordsFailures() async throws {
         let http = try FakeHTTPClient.pki()
         http.setRoute("127.0.0.1:18082", (500, Data()))

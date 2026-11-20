@@ -37,11 +37,11 @@ public struct RevocationCollector: Sendable {
         var seen = Set<Data>()
 
         for chain in parsedChains {
-            for (index, cert) in chain.enumerated() {
+            for cert in chain {
                 guard seen.insert(cert.der).inserted else { continue }
                 data.certificates.append(cert.der)
                 guard !cert.isSelfSigned else { continue }
-                let issuer = index + 1 < chain.count ? chain[index + 1] : pool.first { $0.subjectDER == cert.issuerDER }
+                let issuer = Self.issuer(of: cert, in: chain, pool: pool)
                 await collectOCSP(for: cert, issuer: issuer, into: &data)
                 await collectCRLs(for: cert, into: &data)
             }
@@ -49,11 +49,22 @@ public struct RevocationCollector: Sendable {
         return data
     }
 
+    /// The issuer is found by name (and signature), never by position: the same chain first, then every certificate
+    /// passed to `collect`; a candidate whose key verifies the child's signature wins.
+    private static func issuer(of cert: CertificateFacts, in chain: [CertificateFacts], pool: [CertificateFacts]) -> CertificateFacts? {
+        let candidates = (chain + pool).filter { $0.subjectDER == cert.issuerDER && $0.der != cert.der }
+        return candidates.first { cert.isSigned(by: $0) } ?? candidates.first
+    }
+
     private func collectOCSP(for cert: CertificateFacts, issuer: CertificateFacts?, into data: inout RevocationData) async {
         guard !cert.ocspURLs.isEmpty else { return }
+        guard let issuer else {
+            record(["ocsp \(cert.ocspURLs[0].absoluteString): issuer not found"], in: &data)
+            return
+        }
+        // Policy: the first answering URL wins; failures of alternates it superseded are not recorded.
         var failures: [String] = []
         for url in cert.ocspURLs {
-            guard let issuer else { failures.append("ocsp \(url.absoluteString): issuer not in chain"); continue }
             do {
                 let result = try await ocsp.query(certDER: cert.der, issuerDER: issuer.der, url: url)
                 if !data.ocsps.contains(result.response) { data.ocsps.append(result.response) }
@@ -68,6 +79,7 @@ public struct RevocationCollector: Sendable {
 
     private func collectCRLs(for cert: CertificateFacts, into data: inout RevocationData) async {
         guard !cert.crlURLs.isEmpty else { return }
+        // Same policy as OCSP: the first answering distribution point wins.
         var failures: [String] = []
         for url in cert.crlURLs {
             do {
