@@ -23,6 +23,9 @@ public final class PDFFile: @unchecked Sendable {   // immutable after init; the
             throw PDFError.notAPDF
         }
         try self.init(data: data, table: PDFFile.loadTable(data: data))
+        guard let root = trailer["Root"], (try? resolve(root).dictValue) != nil else {
+            throw PDFError.malformed("missing or invalid /Root")
+        }
     }
 
     private init(data: Data, table: XRefTable) throws {
@@ -64,9 +67,11 @@ public final class PDFFile: @unchecked Sendable {   // immutable after init; the
     }
 
     public func object(_ ref: ObjRef) throws -> PDFObject {
+        // ISO 32000: a reference to an undefined object (absent, free, or wrong generation) is the null object.
         switch entries[ref.num] {
-        case nil: throw PDFError.objectNotFound(ref)
-        case .free?: return .null
+        case nil, .free?: return .null
+        case .inUse(_, let gen)? where gen != ref.gen: return .null
+        case .compressed? where ref.gen != 0: return .null
         case .inUse(let offset, _)?:
             var parser = PDFParser(data: data, offset: offset)
             let (parsed, obj) = try parser.parseIndirectObject(length: { [self] lengthRef in

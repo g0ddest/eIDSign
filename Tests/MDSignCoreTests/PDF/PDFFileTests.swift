@@ -66,9 +66,34 @@ import Testing
     @Test func resolveLeavesNonReferencesAlone() throws {
         let f = try PDFFile(data: TestEnv.pdf("classic"))
         #expect(try f.resolve(.int(5)) == .int(5))
-        #expect(throws: PDFError.objectNotFound(ObjRef(num: 9999, gen: 0))) {
-            _ = try f.object(ObjRef(num: 9999, gen: 0))
-        }
+    }
+
+    @Test func danglingReferenceIsNull() throws {
+        let f = try PDFFile(data: TestEnv.pdf("classic"))
+        #expect(try f.object(ObjRef(num: 9999, gen: 0)) == .null)
+        #expect(try f.resolve(.ref(ObjRef(num: 9999, gen: 0))) == .null)
+    }
+
+    @Test func freeEntryIsNull() throws {
+        let f = try PDFFile(data: TestEnv.pdf("classic"))
+        #expect(try f.object(ObjRef(num: 0, gen: 65535)) == .null)
+    }
+
+    @Test func generationMismatchIsNull() throws {
+        let f = try PDFFile(data: TestEnv.pdf("classic"))
+        let rootRef = try #require(f.trailer["Root"]?.refValue)
+        #expect(try f.object(ObjRef(num: rootRef.num, gen: 3)) == .null)
+        #expect(try f.object(rootRef).dictValue != nil)
+    }
+
+    @Test func nonDictionaryRootFailsAtLoad() {
+        var pdf = Data("%PDF-1.4\n".utf8)
+        let o1 = pdf.count
+        pdf += Data("1 0 obj\n42\nendobj\n".utf8)
+        let xref = pdf.count
+        pdf += Data(("xref\n0 2\n0000000000 65535 f \n" + String(format: "%010d 00000 n \n", o1)
+            + "trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n").utf8)
+        #expect(throws: PDFError.self) { _ = try PDFFile(data: pdf) }
     }
 
     @Test func concurrentObjectAccessIsSafe() throws {
