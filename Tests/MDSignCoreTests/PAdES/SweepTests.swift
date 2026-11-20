@@ -3,9 +3,15 @@ import Foundation
 import Testing
 @testable import MDSignCore
 
-/// Signs every PDF below `MDSIGN_SWEEP_DIR` (recursively) with the software test key, B-B, a visible stamp on the
-/// last page, and checks the result with pdfsig and qpdf. The input files are only read, never copied.
+/// Signs every PDF below `MDSIGN_SWEEP_DIR` (recursively) with the software test key and a visible stamp on the last
+/// page, and checks the result with pdfsig and qpdf. Default B-B (no network); `MDSIGN_SWEEP_LTV=1` signs B-LT against
+/// the local servers (`scripts/test-env.sh up`: TSA, OCSP, CRL/AIA on 127.0.0.1) and also requires pyHanko's AdES
+/// validation to judge our signature VALID. Input files are only read in place, never copied; files are reported by
+/// 1-based index in the sorted list, never by name.
 @Suite struct SweepTests {
+    enum Mode: String { case bb = "B-B", blt = "B-LT" }
+    static var mode: Mode { ProcessInfo.processInfo.environment["MDSIGN_SWEEP_LTV"] == "1" ? .blt : .bb }
+
     /// 600x210 px opaque stamp: dark border, light body.
     private static func stampImage() -> CGImage {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -80,21 +86,43 @@ import Testing
         return ("qpdf status \(output.status) (input \(input.status))", false)
     }
 
-    private static func sweepOne(_ url: URL, signer: PAdESSigner, identity: SigningIdentity, image: CGImage) async -> (result: String, failed: Bool) {
+    /// pyHanko's verdict for one field of `adesverify --pretty-print` output, which prints one block per signature:
+    /// a `Field N: <name>` header framed by `=` lines, ending in "The signature is judged VALID." (or "INVALID.").
+    static func adesVerdict(_ output: String, field: String) -> String? {
+        let lines = output.components(separatedBy: "\n")
+        guard let start = lines.firstIndex(where: { $0.hasPrefix("Field ") && $0.hasSuffix(": \(field)") }) else { return nil }
+        var end = lines.count
+        for index in (start + 1)..<lines.count where lines[index].hasPrefix("Field ") {
+            let frame = lines[index - 1]
+            if !frame.isEmpty, frame.allSatisfy({ $0 == "=" }) { end = index - 1; break }
+        }
+        let block = lines[start..<end]
+        if block.contains("The signature is judged VALID.") { return "VALID" }
+        if block.contains("The signature is judged INVALID.") { return "INVALID" }
+        return "no verdict"
+    }
+
+    private static func sweepOne(_ url: URL, mode: Mode, signer: PAdESSigner, identity: SigningIdentity,
+                                 image: CGImage) async -> (result: String, failed: Bool) {
         do {
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             let model: PDFDocumentModel
             do { model = try PDFDocumentModel(data: data) } catch PDFError.encrypted { return ("skipped(encrypted)", false) }
             guard let last = model.pages.last else { return ("FAILED(no pages)", true) }
+            let fieldName = model.uniqueSignatureFieldName()   // the name the signer gives our field
             let field = SignatureFieldSpec(
                 pageIndex: last.index, rect: stampRect(for: last), appearance: StampAppearance(image: image),
                 signerName: "Ion Popescu", reason: "Sweep", location: "Chisinau")
-            var options = SigningOptions(); options.tsaURL = nil
+            var options = SigningOptions.test                     // local TSA; LTV on
+            if mode == .bb { options.tsaURL = nil }
             let signed: SigningResult
             do {
                 signed = try await signer.sign(pdf: data, field: field, identity: identity, options: options, pin: TestEnv.pin)
             } catch PDFError.encrypted { return ("skipped(encrypted)", false)
             } catch PDFError.certifiedNoChangesAllowed { return ("skipped(certified, no changes allowed)", false) }
+            guard signed.level.rawValue == mode.rawValue, signed.warnings.isEmpty else {
+                return ("FAILED(level \(signed.level.rawValue), warnings \(signed.warnings))", true)
+            }
 
             let catalog = try model.file.resolve(.ref(model.catalogRef)).dictValue
             let hasAcroForm = catalog?["AcroForm"] != nil
@@ -108,10 +136,17 @@ import Testing
             guard listed - unsignedFields == expected, valid == expected else {
                 return ("FAILED(pdfsig: \(valid) valid of \(listed - unsignedFields) signatures, expected \(expected))", true)
             }
+            if mode == .blt {
+                // Only our field's verdict counts: earlier signatures chain to roots other than the test root.
+                let root = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
+                let ades = try await ExternalTools.pyhankoAdESVerify(signed.pdf, trust: root)
+                let verdict = adesVerdict(ades.stdout, field: fieldName) ?? "field not found (status \(ades.status))"
+                guard verdict == "VALID" else { return ("FAILED(pyHanko adesverify: \(verdict))", true) }
+            }
             let qIn = try await qpdfCheckInPlace(url), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
             let q = qpdfSummary(input: qIn, output: qOut, inputHasAcroForm: hasAcroForm)
             if q.failure { return ("FAILED(\(q.text))", true) }
-            return ("signed+valid (\(valid) sig, \(q.text))", false)
+            return ("signed+valid (\(signed.level.rawValue), \(valid) sig, \(q.text))", false)
         } catch {
             return ("FAILED(\(error))", true)
         }
@@ -120,24 +155,49 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["MDSIGN_SWEEP_DIR"] != nil)) func sweep() async throws {
         let dir = try #require(ProcessInfo.processInfo.environment["MDSIGN_SWEEP_DIR"])
         let files = Self.pdfFiles(in: URL(fileURLWithPath: dir))
-        let signer = try TestEnv.signer(http: FakeHTTPClient.pki())
+        let mode = Self.mode
+        let signer = try TestEnv.signer(http: mode == .blt ? URLSessionHTTPClient() : FakeHTTPClient.pki())
         let identity = try TestEnv.identity("signer-rsa")
         let image = Self.stampImage()
 
         var rows: [String] = [], failures: [String] = []
-        for url in files {
-            let name = url.path.replacingOccurrences(of: dir, with: "")
-            let (result, failed) = await Self.sweepOne(url, signer: signer, identity: identity, image: image)
-            rows.append("\(name)\t\(result)")
-            if failed { failures.append("\(name): \(result)") }
+        for (offset, url) in files.enumerated() {
+            let (result, failed) = await Self.sweepOne(url, mode: mode, signer: signer, identity: identity, image: image)
+            rows.append("#\(offset + 1)\t\(result)")
+            if failed { failures.append("#\(offset + 1): \(result)") }
         }
-        print("=== SWEEP (\(files.count) files) ===")
+        print("=== SWEEP \(mode.rawValue) (\(files.count) files, by 1-based index in the sorted list) ===")
         rows.forEach { print($0) }
         let signedCount = rows.filter { $0.contains("\tsigned+valid") }.count
         let skipped = rows.filter { $0.contains("\tskipped") }.count
-        print("=== signed \(signedCount), skipped \(skipped), failed \(failures.count) ===")
+        print("=== \(mode.rawValue): signed \(signedCount), skipped \(skipped), failed \(failures.count) ===")
         #expect(!files.isEmpty)
         #expect(failures.isEmpty, Comment(rawValue: failures.joined(separator: "\n")))
+    }
+
+    @Test func adesVerdictReadsOnlyTheNamedField() {
+        let output = """
+            ===================
+            Field 1: Signature1
+            ===================
+
+
+            Bottom line
+            -----------
+            The signature is judged INVALID.
+
+            ===================
+            Field 2: Signature2
+            ===================
+
+
+            Bottom line
+            -----------
+            The signature is judged VALID.
+            """
+        #expect(Self.adesVerdict(output, field: "Signature2") == "VALID")
+        #expect(Self.adesVerdict(output, field: "Signature1") == "INVALID")
+        #expect(Self.adesVerdict(output, field: "Signature3") == nil)
     }
 
     @Test func stampRectStaysInsideCropBox() {
