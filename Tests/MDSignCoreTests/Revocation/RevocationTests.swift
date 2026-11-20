@@ -19,7 +19,7 @@ private func chainOfFixtures() throws -> [Data] {
 }
 
 /// Builds OCSPResponse DER by hand (the signature is a dummy: the client never verifies it).
-private enum OCSPFake {
+enum OCSPFake {
     enum Status { case good, revoked, unknown }
     enum Hash { case sha1, sha256 }
 

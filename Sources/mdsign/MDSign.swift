@@ -6,7 +6,7 @@ import MDSignCore
 struct MDSign: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mdsign",
-        subcommands: [TokensCommand.self, TestSignCommand.self]
+        subcommands: [TokensCommand.self, TestSignCommand.self, SignCommand.self]
     )
 }
 
@@ -48,12 +48,45 @@ func describe(_ error: SigningProviderError) -> String {
     }
 }
 
+func describe(_ error: PDFError) -> String {
+    switch error {
+    case .notAPDF: return "the input is not a PDF file"
+    case .malformed(let detail): return "the PDF is damaged or unsupported (\(detail))"
+    case .encrypted: return "encrypted PDFs are not supported"
+    case .unsupportedFilter(let name): return "the PDF uses an unsupported stream filter (\(name))"
+    case .objectNotFound: return "the PDF is damaged (a referenced object is missing)"
+    case .certifiedNoChangesAllowed: return "the document is certified and does not allow further signatures"
+    case .pageOutOfRange(let index): return "the document has no page \(index + 1)"
+    case .contentsOverflow: return "the signature does not fit in the reserved space"
+    }
+}
+
+func describe(_ error: TSAError) -> String {
+    switch error {
+    case .network(let detail): return "cannot reach the timestamp server (\(detail))"
+    case .http(let status): return "the timestamp server answered HTTP \(status)"
+    case .rejected(let status): return "the timestamp server rejected the request (status \(status))"
+    case .malformed: return "the timestamp server sent a malformed response"
+    case .nonceMismatch: return "the timestamp response does not match the request (nonce)"
+    case .imprintMismatch: return "the timestamp response does not match the request (imprint)"
+    }
+}
+
 /// Runs a command body, turning known failures into a message on stderr and a non-zero exit.
 func reportingFailures(_ body: () async throws -> Void) async throws {
     do {
         try await body()
     } catch let error as SigningProviderError {
         printError(describe(error))
+        throw ExitCode.failure
+    } catch let error as PDFError {
+        printError(describe(error))
+        throw ExitCode.failure
+    } catch PAdESError.signerCertificateRevoked {
+        printError("the signing certificate is revoked; nothing was signed")
+        throw ExitCode.failure
+    } catch PAdESError.timestampFailed(let recovery) {
+        printError(describe(recovery.underlying))
         throw ExitCode.failure
     } catch let error as CLIFailure {
         printError(error.message)
@@ -66,4 +99,51 @@ func resolveLibraryPath(_ explicit: String?) throws -> String {
     if let found = DriverLocator.firstAvailable() { return found }
     throw CLIFailure(message: "no PKCS#11 driver found; pass --lib PATH (looked in: "
         + DriverLocator.knownPaths.joined(separator: ", ") + ")")
+}
+
+func parseHex(_ text: String) throws -> Data {
+    let digits = Array(text.utf8)
+    guard !digits.isEmpty, digits.count % 2 == 0 else {
+        throw CLIFailure(message: "--cert-id must be an even number of hex digits, e.g. 02")
+    }
+    var bytes: [UInt8] = []
+    for index in stride(from: 0, to: digits.count, by: 2) {
+        guard let byte = UInt8(String(decoding: digits[index..<index + 2], as: UTF8.self), radix: 16) else {
+            throw CLIFailure(message: "--cert-id must be hex digits, e.g. 02")
+        }
+        bytes.append(byte)
+    }
+    return Data(bytes)
+}
+
+func selectIdentity(from identities: [SigningIdentity], certID: String?) throws -> SigningIdentity {
+    if let certID {
+        let wanted = try parseHex(certID)
+        guard let match = SigningIdentity.preferred(identities.filter { $0.keyID == wanted }) else {
+            throw CLIFailure(message: "no identity with --cert-id \(certID) on the card")
+        }
+        return match
+    }
+    guard let preferred = SigningIdentity.preferred(identities) else {
+        throw CLIFailure(message: "no signing identity found on the card")
+    }
+    return preferred
+}
+
+/// The PIN prompt shared by the signing commands: attempt hints on stderr, the PIN read without echo (or from stdin).
+func makePinSource(fromStdin: Bool) -> PinSource {
+    { request in
+        FileHandle.standardError.write(Data("Token: \(request.tokenLabel)\n".utf8))
+        switch request.hint {
+        case .finalTry: printWarning("final PIN attempt: one more wrong PIN will block the card")
+        case .countLow: printWarning("only a few PIN attempts remain before the card is blocked")
+        case .normal: break
+        }
+        do {
+            return try PINInput.read(prompt: "PIN: ", fromStdin: fromStdin)
+        } catch let failure as CLIFailure {
+            printError(failure.message)
+            throw CancellationError()
+        }
+    }
 }

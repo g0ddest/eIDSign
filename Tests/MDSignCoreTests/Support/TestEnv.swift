@@ -65,4 +65,18 @@ enum TestEnv {
         let algorithm: SecKeyAlgorithm = isRSA ? .rsaSignatureMessagePKCS1v15SHA256 : .ecdsaSignatureMessageX962SHA256
         return SecKeyVerifySignature(key, algorithm, message as CFData, signature as CFData, nil)
     }
+
+    /// A signer using the Fixtures/pki `signer-rsa` key over the given HTTP client.
+    static func signer(http: HTTPClient, provider: SoftwareSigningProvider? = nil) throws -> PAdESSigner {
+        PAdESSigner(provider: try provider ?? SoftwareSigningProvider(name: "signer-rsa"), http: http)
+    }
+}
+
+extension SigningOptions {
+    /// Points at the local test TSA (`scripts/test-env.sh up`).
+    static var test: SigningOptions {
+        var options = SigningOptions()
+        options.tsaURL = TestEnv.tsaURL
+        return options
+    }
 }
