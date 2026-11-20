@@ -48,6 +48,15 @@ import Testing
             })
     }
 
+    /// `qpdf --check` on the input where it lies (never a copy of it); its path is replaced by the placeholder the
+    /// temporary-file checks use, so input and output messages compare equal and no file name is printed.
+    private static func qpdfCheckInPlace(_ url: URL) async throws -> ExternalTools.Result {
+        var r = try await ExternalTools.run("qpdf", ["--check", url.path])
+        r.stdout = r.stdout.replacingOccurrences(of: url.path, with: "/tmp/in.pdf")
+        r.stderr = r.stderr.replacingOccurrences(of: url.path, with: "/tmp/in.pdf")
+        return r
+    }
+
     /// Exit statuses ranked by severity: 0 (clean) < 3 (warnings) < 2 (errors).
     private static func qpdfRank(_ status: Int32) -> Int { status == 0 ? 0 : status == 3 ? 1 : 2 }
 
@@ -99,11 +108,8 @@ import Testing
             guard listed - unsignedFields == expected, valid == expected else {
                 return ("FAILED(pdfsig: \(valid) valid of \(listed - unsignedFields) signatures, expected \(expected))", true)
             }
-            let qIn = try await ExternalTools.qpdfCheck(data), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
+            let qIn = try await qpdfCheckInPlace(url), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
             let q = qpdfSummary(input: qIn, output: qOut, inputHasAcroForm: hasAcroForm)
-            if q.failure, let dump = ProcessInfo.processInfo.environment["MDSIGN_SWEEP_DUMP"] {   // diagnostics only
-                try? signed.pdf.write(to: URL(fileURLWithPath: dump).appendingPathComponent("\(url.lastPathComponent).out.pdf"))
-            }
             if q.failure { return ("FAILED(\(q.text))", true) }
             return ("signed+valid (\(valid) sig, \(q.text))", false)
         } catch {
