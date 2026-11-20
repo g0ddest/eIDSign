@@ -4,11 +4,32 @@ import Testing
 
 /// Drives the real `mdsign` executable (built alongside the tests by `swift test`).
 private enum CLI {
-    static var binary: String { TestEnv.repoRoot.appendingPathComponent(".build/debug/mdsign").path }
+    /// The executable built next to the test bundle (the same products directory), never a guessed path.
+    static var binary: String {
+        var directory = Bundle.module.bundleURL
+        while directory.path != "/" {
+            directory = directory.deletingLastPathComponent()
+            let candidate = directory.appendingPathComponent("mdsign")
+            if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate.path }
+        }
+        return "/nonexistent/mdsign"
+    }
     static var softHSMConf: String { TestEnv.repoRoot.appendingPathComponent(".build/softhsm/softhsm2.conf").path }
+    static let nowhere = "/nonexistent/mdsign-test/libnone.dylib"
 
+    /// Card safety: every launch names its PKCS#11 library explicitly (SoftHSM, or a path that cannot load), and a real
+    /// card driver is never accepted, so a validation regression can never reach an inserted eID card.
     static func run(_ args: [String], stdin: String? = nil) async throws -> ExternalTools.Result {
-        try await ExternalTools.run(binary, args, stdin: stdin.map { Data($0.utf8) }, env: ["SOFTHSM2_CONF": softHSMConf])
+        guard let index = args.firstIndex(of: "--lib"), args.indices.contains(index + 1) else {
+            throw ExternalTools.ToolError(description: "refusing to launch mdsign without an explicit --lib")
+        }
+        guard !args[index + 1].lowercased().contains("bit4xpki") else {
+            throw ExternalTools.ToolError(description: "refusing to launch mdsign against the real card driver")
+        }
+        guard FileManager.default.isExecutableFile(atPath: binary) else {
+            throw ExternalTools.ToolError(description: "mdsign is not built at \(binary)")
+        }
+        return try await ExternalTools.run(binary, args, stdin: stdin.map { Data($0.utf8) }, env: ["SOFTHSM2_CONF": softHSMConf])
     }
 
     static func temporaryDirectory() throws -> URL {
@@ -69,29 +90,109 @@ private enum CLI {
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)   // no temporary leftovers
     }
 
-    @Test func cliRefusesOutputEqualToInput() async throws {
-        let dir = try CLI.temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let original = try TestEnv.pdf("classic")
-        let file = dir.appendingPathComponent("a.pdf")
-        try original.write(to: file)
-        // The same file through a different spelling.
-        let alias = dir.appendingPathComponent("../\(dir.lastPathComponent)/./a.pdf")
+    // MARK: Validation that must happen before the driver is loaded or a PIN is read.
+    // Always run (no integration flag): `--lib` points nowhere and no PIN is sent, so the card is never reachable.
 
-        for target in [file.path, alias.path] {
-            let r = try await CLI.run(["sign", file.path, "--invisible", "--no-tsa", "--pin-stdin", "-o", target], stdin: "1234\n")
-            #expect(r.status != 0)
-            #expect(r.stderr.contains("same as the input"), Comment(rawValue: r.stderr))
-            #expect(try Data(contentsOf: file) == original)
+    private func sandbox(_ body: (URL, URL) async throws -> Void) async throws {
+        let dir = try CLI.temporaryDirectory()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let file = dir.appendingPathComponent("a.pdf")
+        try TestEnv.pdf("classic").write(to: file)
+        try await body(dir, file)
+    }
+
+    private func listing(_ dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted()
+    }
+
+    /// Runs `sign` expecting a pre-card refusal with `message`; nothing may be created or modified in `dir`.
+    private func expectRefusal(_ args: [String], message: String, in dir: URL, input: URL) async throws {
+        let before = try listing(dir)
+        let original = try Data(contentsOf: input)
+        let r = try await CLI.run(["sign"] + args + ["--lib", CLI.nowhere])
+        #expect(r.status != 0, Comment(rawValue: r.stdout + r.stderr))
+        #expect(r.stderr.contains(message), Comment(rawValue: "expected \"\(message)\" in: \(r.stderr)"))
+        #expect(!r.stderr.contains("PKCS#11 driver"), "the driver must not even be loaded: \(r.stderr)")
+        #expect(try listing(dir) == before)
+        #expect(try Data(contentsOf: input) == original)
+    }
+
+    @Test func cliRefusesOutputEqualToInput() async throws {
+        try await sandbox { dir, file in
+            let same = "the output file is the same file as the input"
+            let common = ["--invisible", "--no-tsa"]
+            try await expectRefusal([file.path] + common + ["-o", file.path], message: same, in: dir, input: file)
+            let alias = dir.appendingPathComponent("../\(dir.lastPathComponent)/./a.pdf").path
+            try await expectRefusal([file.path] + common + ["-o", alias], message: same, in: dir, input: file)
+
+            // Case variant: the same file on a case-insensitive volume.
+            let upper = dir.appendingPathComponent("A.pdf")
+            if FileManager.default.fileExists(atPath: upper.path) {
+                try await expectRefusal([file.path] + common + ["-o", upper.path], message: same, in: dir, input: file)
+            }
+
+            // Symlinked input: link.pdf -> a.pdf, output a.pdf.
+            let link = dir.appendingPathComponent("link.pdf")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+            try await expectRefusal([link.path] + common + ["-o", file.path], message: same, in: dir, input: file)
+            // Symlinked output pointing at the input.
+            try await expectRefusal([file.path] + common + ["-o", link.path], message: "symbolic link", in: dir, input: file)
+            try FileManager.default.removeItem(at: link)
+
+            // Hard link to the input.
+            let hard = dir.appendingPathComponent("hard.pdf")
+            try FileManager.default.linkItem(at: file, to: hard)
+            try await expectRefusal([file.path] + common + ["-o", hard.path], message: same, in: dir, input: file)
+        }
+    }
+
+    @Test func cliRefusesToReplaceADirectory() async throws {
+        try await sandbox { dir, file in
+            let target = dir.appendingPathComponent("out-dir")
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+            try Data("keep".utf8).write(to: target.appendingPathComponent("keep.txt"))
+            try await expectRefusal([file.path, "--invisible", "--no-tsa", "-o", target.path],
+                                    message: "exists and is not a regular file", in: dir, input: file)
+            #expect(try listing(target) == ["keep.txt"])
+        }
+    }
+
+    @Test func cliRefusesBadOutputDirectories() async throws {
+        try await sandbox { dir, file in
+            try await expectRefusal([file.path, "--invisible", "--no-tsa", "-o", dir.appendingPathComponent("missing/out.pdf").path],
+                                    message: "output directory does not exist", in: dir, input: file)
+            let locked = dir.appendingPathComponent("locked")
+            try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
+            try await expectRefusal([file.path, "--invisible", "--no-tsa", "-o", locked.appendingPathComponent("out.pdf").path],
+                                    message: "output directory is not writable", in: dir, input: file)
+            #expect(try listing(locked).isEmpty)
         }
     }
 
     @Test func cliRejectsInconsistentVisibilityArguments() async throws {
-        let input = TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf").path
-        for args in [["--invisible", "--rect", "1,2,3,4"], ["--invisible", "--image", "x.png"], ["--rect", "1,2,3,4"], []] {
-            let r = try await CLI.run(["sign", input, "-o", "/nonexistent-dir/out.pdf"] + args)
-            #expect(r.status != 0)
-            #expect(r.stderr.contains("error:"), Comment(rawValue: r.stderr))
+        try await sandbox { dir, file in
+            let out = ["-o", dir.appendingPathComponent("out.pdf").path]
+            let cases: [([String], String)] = [
+                (["--invisible", "--rect", "1,2,3,4"], "--invisible cannot be combined"),
+                (["--invisible", "--image", "x.png"], "--invisible cannot be combined"),
+                (["--rect", "1,2,3,4"], "--rect requires --image"),
+                ([], "specify either --invisible or a visible signature"),
+                (["--rect", "1,2,0,4", "--image", "x.png"], "--rect must be x,y,w,h"),
+            ]
+            for (args, message) in cases {
+                try await expectRefusal([file.path] + out + args, message: message, in: dir, input: file)
+            }
+        }
+    }
+
+    @Test func cliTestHelperRefusesUnsafeLaunches() async throws {
+        await #expect(throws: ExternalTools.ToolError.self) { _ = try await CLI.run(["sign", "x.pdf"]) }
+        await #expect(throws: ExternalTools.ToolError.self) {
+            _ = try await CLI.run(["sign", "x.pdf", "--lib", "/Users/me/Library/MDSign/drivers/libbit4xpki.dylib"])
         }
     }
 }

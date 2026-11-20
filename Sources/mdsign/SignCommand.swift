@@ -1,4 +1,5 @@
 import ArgumentParser
+import Darwin
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -55,9 +56,7 @@ struct SignCommand: AsyncParsableCommand {
             // Everything that can be checked without the card is checked first.
             let inputURL = URL(fileURLWithPath: input)
             let outputURL = output.map { URL(fileURLWithPath: $0) } ?? OutputNaming.signedURL(for: inputURL)
-            guard Self.canonical(inputURL) != Self.canonical(outputURL) else {
-                throw CLIFailure(message: "the output file is the same as the input file; the original is never overwritten")
-            }
+            try Self.validateOutput(outputURL, input: inputURL)
             let layout = try parseLayout()
             let options = try makeOptions()
             guard let original = try? Data(contentsOf: inputURL) else {
@@ -200,10 +199,37 @@ struct SignCommand: AsyncParsableCommand {
         }
     }
 
-    /// The path with symlinks resolved in its directory (the file itself may not exist yet).
-    private static func canonical(_ url: URL) -> String {
-        let directory = url.deletingLastPathComponent().resolvingSymlinksInPath()
-        return directory.appendingPathComponent(url.lastPathComponent).standardizedFileURL.path
+    /// Output checks that must pass before the driver is loaded or a PIN is read: the output may be a new file in a
+    /// writable directory, or an existing regular file other than the input (compared by device and inode, so case
+    /// variants, symlinks and hard links of the input are all caught). Nothing else is ever replaced.
+    private static func validateOutput(_ output: URL, input: URL) throws {
+        var inputInfo = stat()
+        guard stat(input.path, &inputInfo) == 0, (inputInfo.st_mode & S_IFMT) == S_IFREG else {
+            throw CLIFailure(message: "cannot read \(input.path)")
+        }
+        var linkInfo = stat()
+        if lstat(output.path, &linkInfo) == 0 {
+            guard (linkInfo.st_mode & S_IFMT) != S_IFLNK else {
+                throw CLIFailure(message: "the output path is a symbolic link; refusing to replace it")
+            }
+            guard (linkInfo.st_mode & S_IFMT) == S_IFREG else {
+                throw CLIFailure(message: "the output path exists and is not a regular file; refusing to replace it")
+            }
+            guard linkInfo.st_dev != inputInfo.st_dev || linkInfo.st_ino != inputInfo.st_ino else {
+                throw CLIFailure(message: "the output file is the same file as the input; the original is never overwritten")
+            }
+            guard access(output.path, W_OK) == 0 else {
+                throw CLIFailure(message: "the output file is not writable")
+            }
+        }
+        let directory = output.deletingLastPathComponent()
+        var directoryInfo = stat()
+        guard stat(directory.path, &directoryInfo) == 0, (directoryInfo.st_mode & S_IFMT) == S_IFDIR else {
+            throw CLIFailure(message: "the output directory does not exist")
+        }
+        guard access(directory.path, W_OK | X_OK) == 0 else {
+            throw CLIFailure(message: "the output directory is not writable")
+        }
     }
 
     /// Writes next to the target and replaces it only when the whole file is on disk.
