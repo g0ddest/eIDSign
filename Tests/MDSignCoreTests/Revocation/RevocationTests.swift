@@ -259,9 +259,8 @@ struct RevocationTests {
 
     @Test func ocspRequestMatchesOpenSSLRequestStructure() async throws {
         // openssl's own request (with a nonce) differs only by the nonce extension; compare the CertID bytes.
-        let http = try FakeHTTPClient.pki()
-        _ = try await OCSPClient(http: http).fetch(certDER: try TestEnv.der("signer-rsa"), issuerDER: try TestEnv.der("sub-ca"))
-        let ours = try #require(http.requests.first?.body)
+        let cert = try CertificateFacts(der: try TestEnv.der("signer-rsa")), issuer = try CertificateFacts(der: try TestEnv.der("sub-ca"))
+        let ours = try OCSPClient.encodeRequest(cert: cert, issuer: issuer, hash: .sha1)
         let reference = try TestEnv.net("ocsp-request.der")
         func certID(_ der: Data) throws -> [UInt8] {
             // OCSPRequest > tbsRequest > requestList > Request > reqCert
@@ -281,7 +280,7 @@ struct RevocationTests {
         let cert = try TestEnv.der("signer-rsa"), issuer = try TestEnv.der("sub-ca")
         let http = try FakeHTTPClient.pki()
         http.setRoute("127.0.0.1:18082", (200, try OCSPFake.response(responseStatus: 1, cert: cert, issuer: issuer)))
-        await #expect(throws: RevocationError.badResponse) {
+        await #expect(throws: RevocationError.responderStatus(1)) {
             try await OCSPClient(http: http).fetch(certDER: cert, issuerDER: issuer)
         }
     }
@@ -336,10 +335,10 @@ struct RevocationTests {
         #expect(r.crls.contains(foreign))
     }
 
-    @Test func ocspUnknownStatusIsBadResponse() async throws {
+    @Test func ocspUnknownStatusIsUnknownStatus() async throws {
         let cert = try TestEnv.der("signer-rsa"), issuer = try TestEnv.der("sub-ca")
         let http = FakeHTTPClient(["127.0.0.1:18082": (200, try OCSPFake.response(certStatus: .unknown, cert: cert, issuer: issuer))])
-        await #expect(throws: RevocationError.badResponse) {
+        await #expect(throws: RevocationError.unknownStatus) {
             try await OCSPClient(http: http).fetch(certDER: cert, issuerDER: issuer)
         }
     }
