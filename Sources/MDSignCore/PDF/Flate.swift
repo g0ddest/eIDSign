@@ -79,7 +79,8 @@ enum Flate {
         let src = [UInt8](data)
         var out = [UInt8]()
         out.reserveCapacity(src.count)
-        var prev = [UInt8](repeating: 0, count: rowBytes)
+        // No row is longer than the input; /Colors · /BitsPerComponent · /Columns alone may ask for 2 GiB.
+        var prev = [UInt8](repeating: 0, count: min(rowBytes, src.count))
         var pos = 0
         while pos < src.count {
             let filter = src[pos]

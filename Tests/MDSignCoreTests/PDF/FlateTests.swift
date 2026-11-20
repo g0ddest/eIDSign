@@ -41,6 +41,18 @@ struct FlateTests {
         #expect(try s.decodedData() == Data([5, 11, 18, 6, 12, 19]))
     }
 
+    /// The predictor's row buffer is bounded by the input: /Colors 64 · /BitsPerComponent 16 · /Columns 2^24 asks for a
+    /// 2 GiB row, which must not be allocated for a few bytes of data. The partial row still decodes as before.
+    @Test func predictorRowBufferIsBoundedByTheInput() throws {
+        let parms = PDFDict([("Predictor", .int(12)), ("Colors", .int(64)), ("BitsPerComponent", .int(16)),
+                             ("Columns", .int(1 << 24))])
+        let start = ContinuousClock.now
+        for _ in 0..<8 {
+            #expect(try Flate.applyPredictor(Data([2, 1, 2, 3]), parms: parms) == Data([1, 2, 3]))
+        }
+        #expect(ContinuousClock.now - start < .seconds(1))
+    }
+
     @Test func noFilterAndUnsupportedFilter() throws {
         #expect(try PDFStream(dict: PDFDict(), rawData: Data([1, 2])).decodedData() == Data([1, 2]))
         let lzw = PDFStream(dict: PDFDict([("Filter", .array([.name("LZWDecode")]))]), rawData: Data())
