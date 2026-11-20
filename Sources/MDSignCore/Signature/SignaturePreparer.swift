@@ -96,27 +96,19 @@ public enum SignaturePreparer {
 
         // Page /Annots.
         guard var pageDict = try file.object(page.ref).dictValue else { throw PDFError.malformed("page is not a dictionary") }
-        pageDict["Annots"] = try appended(&update, file: file, entry: pageDict["Annots"], item: .ref(widgetRef))
+        pageDict["Annots"] = try PDFContainerUpdate.appended(&update, file: file, entry: pageDict["Annots"], items: [.ref(widgetRef)])
         update.set(page.ref, .dict(pageDict))
 
         // Catalog: AcroForm, Extensions.
         guard var catalog = try file.object(document.catalogRef).dictValue else { throw PDFError.malformed("catalog") }
-        catalog["AcroForm"] = try updatedDict(&update, file: file, entry: catalog["AcroForm"]) { update, acro in
+        catalog["AcroForm"] = try PDFContainerUpdate.updatedDict(&update, file: file, entry: catalog["AcroForm"]) { update, acro in
             var acro = acro
-            acro["Fields"] = try appended(&update, file: file, entry: acro["Fields"], item: .ref(widgetRef))
+            acro["Fields"] = try PDFContainerUpdate.appended(&update, file: file, entry: acro["Fields"], items: [.ref(widgetRef)])
             acro["SigFlags"] = .int(3)
             return acro
         }
-        catalog["Extensions"] = try updatedDict(&update, file: file, entry: catalog["Extensions"]) { _, ext in
-            var ext = ext
-            let existing = try file.resolve(ext["ESIC"] ?? .null).dictValue
-            let level = try file.resolve(existing?["ExtensionLevel"] ?? .null).intValue ?? 0
-            var esic = existing ?? PDFDict()
-            esic["BaseVersion"] = .name("1.7")
-            esic["ExtensionLevel"] = .int(max(level, 2))
-            ext["ESIC"] = .dict(esic)
-            return ext
-        }
+        catalog["Extensions"] = try PDFContainerUpdate.extensions(&update, file: file, entry: catalog["Extensions"],
+                                                                  minimumESICLevel: 2)
         update.set(document.catalogRef, .dict(catalog))
 
         return try finish(update: update, sigRef: sigRef, reservedBytes: reservedBytes)
@@ -154,40 +146,6 @@ public enum SignaturePreparer {
         text += String(repeating: " ", count: width - text.utf8.count)
         data.replaceSubrange(arrayStart..<arrayEnd, with: Data(text.utf8))
         return PreparedSignature(data: data, byteRange: byteRange, contentsHexRange: hexStart..<hexEnd)
-    }
-
-    // MARK: - Container updates
-
-    /// Follows references from `entry` to the object that actually holds the value; returns its ref (if any) and value.
-    private static func locate(_ file: PDFFile, _ entry: PDFObject?) throws -> (ref: ObjRef?, value: PDFObject) {
-        var ref: ObjRef?
-        var current = entry ?? .null
-        var hops = 0
-        while case .ref(let r) = current {
-            hops += 1
-            guard hops <= 32 else { throw PDFError.malformed("reference chain too long") }
-            ref = r
-            current = try file.object(r)
-        }
-        // A dangling / free / wrong-generation reference reads as null: never write over that object number.
-        if case .null = current { return (nil, .null) }
-        return (ref, current)
-    }
-
-    /// An array with `item` appended, replaced where it lives (indirect arrays stay indirect).
-    private static func appended(_ update: inout IncrementalUpdate, file: PDFFile, entry: PDFObject?, item: PDFObject) throws -> PDFObject {
-        let (ref, value) = try locate(file, entry)
-        let array = (value.arrayValue ?? []) + [item]
-        if let ref { update.set(ref, .array(array)); return entry ?? .ref(ref) }
-        return .array(array)
-    }
-
-    private static func updatedDict(_ update: inout IncrementalUpdate, file: PDFFile, entry: PDFObject?,
-                                    _ transform: (inout IncrementalUpdate, PDFDict) throws -> PDFDict) throws -> PDFObject {
-        let (ref, value) = try locate(file, entry)
-        let dict = try transform(&update, value.dictValue ?? PDFDict())
-        if let ref { update.set(ref, .dict(dict)); return entry ?? .ref(ref) }
-        return .dict(dict)
     }
 
     // MARK: - Appearance

@@ -60,11 +60,20 @@ enum ExternalTools {
     }
 
     /// `trust`: PEM or DER certificate (or nil for no explicit trust anchor).
-    static func pyhankoValidate(_ pdf: Data, trust: Data? = nil) throws -> Result {
+    static func pyhankoValidate(_ pdf: Data, trust: Data? = nil, extraArgs: [String] = []) throws -> Result {
         try withTempFile(pdf) { path in
-            guard let trust else { return try run("pyhanko", ["sign", "validate", "--pretty-print", path]) }
+            guard let trust else { return try run("pyhanko", ["sign", "validate", "--pretty-print"] + extraArgs + [path]) }
             return try withTempFile(trust) { trustPath in
-                try run("pyhanko", ["sign", "validate", "--pretty-print", "--trust", trustPath, path])
+                try run("pyhanko", ["sign", "validate", "--pretty-print", "--trust", trustPath] + extraArgs + [path])
+            }
+        }
+    }
+
+    /// AdES-style validation (`pyhanko sign adesverify`): revocation evidence comes from the file's own /DSS.
+    static func pyhankoAdESVerify(_ pdf: Data, trust: Data) throws -> Result {
+        try withTempFile(pdf) { path in
+            try withTempFile(trust) { trustPath in
+                try run("pyhanko", ["sign", "adesverify", "--pretty-print", "--trust", trustPath, path])
             }
         }
     }
