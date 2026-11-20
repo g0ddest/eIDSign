@@ -183,7 +183,14 @@ private func identity(
                 Array("0000".utf8)
             }
             Issue.record("expected pinIncorrect")
-        } catch SigningProviderError.pinIncorrect {
+        } catch SigningProviderError.pinIncorrect(let hint) {
+            // SoftHSM sets CKF_USER_PIN_COUNT_LOW after a wrong PIN; the token flags are re-read after the failure.
+            #expect(hint == .countLow)
+        }
+        // A correct login clears the flag again, so the shared token is left as it was found.
+        _ = try await provider.sign(digest: digest, algorithm: .ecdsaSHA256, identity: identity) { request in
+            #expect(request.hint == .countLow)
+            return TestEnv.userPIN
         }
     }
 

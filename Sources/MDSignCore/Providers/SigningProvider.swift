@@ -34,6 +34,11 @@ public typealias PinSource = @Sendable (PinRequest) async throws -> [UInt8]
 public enum SigningProviderError: Error, Equatable {
     case driverLoadFailed(String)   // library path
     case pinIncorrect(PinAttemptsHint)
+    /// CKR_PIN_INVALID: the PIN contains characters the token does not accept. The hint is read after the failure.
+    case pinInvalid(PinAttemptsHint)
+    /// CKR_PIN_LEN_RANGE: the PIN is shorter or longer than the token accepts. The hint is read after the failure.
+    case pinLengthOutOfRange(PinAttemptsHint)
+    /// The PIN is blocked, including a wrong PIN that used up the last attempt (unblocking needs the PUK).
     case pinLocked
     case tokenRemoved
     case keyNotFound

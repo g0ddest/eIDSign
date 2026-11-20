@@ -11,6 +11,8 @@ enum PKCS11ErrorMapping {
     // CK_RV values (PKCS#11 v2.40 section 5.1.3)
     static let deviceRemoved: UInt = 0x32
     static let pinIncorrect: UInt = 0xA0
+    static let pinInvalid: UInt = 0xA1
+    static let pinLenRange: UInt = 0xA2
     static let pinLocked: UInt = 0xA4
     static let sessionHandleInvalid: UInt = 0xB3
     static let signatureLenRange: UInt = 0xC1
@@ -23,8 +25,16 @@ enum PKCS11ErrorMapping {
         switch rv {
         case deviceRemoved, tokenNotPresent, sessionHandleInvalid:
             return .tokenRemoved
-        case pinIncorrect:
-            return .pinIncorrect(tokenFlags.map { PinAttemptsHint(tokenFlags: $0) } ?? .normal)
+        case pinIncorrect, pinInvalid, pinLenRange:
+            // Many drivers answer the attempt that uses up the last try with CKR_PIN_INCORRECT and set the locked
+            // flag: that attempt blocked the card, and saying "incorrect PIN" would invite another try.
+            if let tokenFlags, tokenFlags & PKCS11TokenFlag.userPINLocked != 0 { return .pinLocked }
+            let hint = tokenFlags.map { PinAttemptsHint(tokenFlags: $0) } ?? .normal
+            switch rv {
+            case pinIncorrect: return .pinIncorrect(hint)
+            case pinInvalid: return .pinInvalid(hint)
+            default: return .pinLengthOutOfRange(hint)
+            }
         case pinLocked:
             return .pinLocked
         default:

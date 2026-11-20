@@ -37,6 +37,20 @@ private final class ReaderLog: @unchecked Sendable {
         #expect(log.count == 1)
     }
 
+    // MARK: Messages for PIN errors
+
+    @Test func pinFormatErrorsHaveClearMessages() {
+        let invalid = describe(.pinInvalid(.normal))
+        #expect(invalid.contains("characters"), Comment(rawValue: invalid))
+        let length = describe(.pinLengthOutOfRange(.normal))
+        #expect(length.contains("too short or too long"), Comment(rawValue: length))
+        // The remaining-attempts state is part of every PIN rejection message.
+        #expect(describe(.pinInvalid(.finalTry)).contains("the next wrong PIN will block the card"))
+        #expect(describe(.pinLengthOutOfRange(.countLow)).contains("only a few attempts remain"))
+        #expect(!describe(.pinInvalid(.normal)).contains("attempt"))
+        #expect(describe(.pinLocked).contains("blocked"))
+    }
+
     /// Interactive entry stays possible at low attempts: the warning is printed before the prompt.
     @Test(arguments: [PinAttemptsHint.countLow, .finalTry])
     func interactivePromptStillAsksWhenAttemptsAreLow(hint: PinAttemptsHint) async throws {

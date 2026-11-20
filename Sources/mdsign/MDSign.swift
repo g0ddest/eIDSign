@@ -33,6 +33,10 @@ func describe(_ error: SigningProviderError) -> String {
         return "incorrect PIN; only a few attempts remain before the card is blocked"
     case .pinIncorrect(.normal):
         return "incorrect PIN"
+    case .pinInvalid(let hint):
+        return "the card rejected the PIN: it contains characters the card does not accept" + attemptsNote(hint)
+    case .pinLengthOutOfRange(let hint):
+        return "the card rejected the PIN: it is too short or too long" + attemptsNote(hint)
     case .pinLocked:
         return "the PIN is blocked; unblock the card (PUK) before signing"
     case .tokenRemoved:
@@ -45,6 +49,15 @@ func describe(_ error: SigningProviderError) -> String {
         return "unsupported key type or signature algorithm"
     case .pkcs11(let function, let rv):
         return "PKCS#11 call \(function) failed (rv=0x\(String(rv, radix: 16, uppercase: true)))"
+    }
+}
+
+/// The remaining-attempts state after a rejected PIN ("" when attempts are normal).
+private func attemptsNote(_ hint: PinAttemptsHint) -> String {
+    switch hint {
+    case .normal: ""
+    case .countLow: "; only a few attempts remain before the card is blocked"
+    case .finalTry: "; the next wrong PIN will block the card"
     }
 }
 
