@@ -76,6 +76,7 @@ struct SignCommand: AsyncParsableCommand {
             }
             let provider = try PKCS11Provider.load(libraryPath: path)
             let identity = try selectIdentity(from: try await provider.identities(), certID: certID)
+            try requireValidCertificate(identity)   // before the PIN prompt
 
             let spec = SignatureFieldSpec(
                 pageIndex: layout.map { $0.page - 1 } ?? 0, rect: layout?.rect, appearance: stamp,

@@ -143,6 +143,29 @@ func selectIdentity(from identities: [SigningIdentity], certID: String?) throws 
     return preferred
 }
 
+/// Refuses a certificate outside its validity period at `now`. Called before any PIN prompt: every validator rejects
+/// such a signature, so the PIN attempt would be spent for nothing.
+func requireValidCertificate(_ identity: SigningIdentity, now: Date = Date()) throws {
+    guard let summary = CertificateSummary(der: identity.certificateDER) else {
+        throw CLIFailure(message: "the selected certificate cannot be read; nothing was sent to the card")
+    }
+    let period = "valid from \(utcTimestamp(summary.notBefore)) to \(utcTimestamp(summary.notAfter))"
+    if now < summary.notBefore {
+        throw CLIFailure(message: "the certificate is not valid yet (\(period)); nothing was sent to the card")
+    }
+    if now > summary.notAfter {
+        throw CLIFailure(message: "the certificate has expired (\(period)); nothing was sent to the card")
+    }
+}
+
+private func utcTimestamp(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss 'UTC'"
+    return formatter.string(from: date)
+}
+
 /// Reads the PIN: `(prompt, fromStdin)`; `PINInput.read` outside of tests.
 typealias PINReader = @Sendable (_ prompt: String, _ fromStdin: Bool) throws -> [UInt8]
 

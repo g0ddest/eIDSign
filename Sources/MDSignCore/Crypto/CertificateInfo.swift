@@ -6,6 +6,7 @@ import X509
 public struct CertificateSummary: Sendable {
     public let subjectCommonName: String?
     public let issuerCommonName: String?
+    public let notBefore: Date
     public let notAfter: Date
     public let keyUsage: [String]
     /// nil when the key type is not RSA / P-256 / P-384.
@@ -16,6 +17,7 @@ public struct CertificateSummary: Sendable {
         guard let certificate = try? Certificate(derEncoded: [UInt8](der)) else { return nil }
         subjectCommonName = CertificateInfo.commonName(certificate.subject)
         issuerCommonName = CertificateInfo.commonName(certificate.issuer)
+        notBefore = certificate.notValidBefore
         notAfter = certificate.notValidAfter
         keyUsage = CertificateInfo.keyUsageNames(certificate)
         keyAlgorithm = try? CertificateInfo.keyAlgorithm(certificate)

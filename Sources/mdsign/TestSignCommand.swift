@@ -33,6 +33,7 @@ struct TestSignCommand: AsyncParsableCommand {
             let provider = try PKCS11Provider.load(libraryPath: path)
             let identities = try await provider.identities()
             let identity = try selectIdentity(from: identities, certID: certID)
+            try requireValidCertificate(identity)   // before the PIN prompt
 
             let algorithm: SignatureAlgorithm
             if case .rsa = identity.keyAlgorithm { algorithm = .rsaPKCS1v15SHA256 } else { algorithm = .ecdsaSHA256 }

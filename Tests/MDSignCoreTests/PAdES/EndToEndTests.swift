@@ -78,6 +78,57 @@ import Testing
         #expect(try await token.pinCountLow, "a PIN reached the token: a login cleared the count-low flag")
     }
 
+    // MARK: Certificate validity is checked before the PIN prompt
+
+    /// A certificate for the signer-rsa key, issued by the test sub-CA with the given validity (never written to Fixtures).
+    private func issueSignerCertificate(in dir: URL, name: String, notBefore: String, notAfter: String) async throws -> URL {
+        let openssl = "/opt/homebrew/opt/openssl@3/bin/openssl"
+        let csr = dir.appendingPathComponent("\(name).csr").path, ext = dir.appendingPathComponent("\(name).ext")
+        let der = dir.appendingPathComponent("\(name).der")
+        try Data("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n".utf8).write(to: ext)
+        let request = try await ExternalTools.run(openssl, ["req", "-new", "-key", PrivateSoftHSMToken.pki("signer-rsa.key.pem").path,
+                                                            "-subj", "/CN=Validity Test \(name)", "-out", csr])
+        guard request.status == 0 else { throw ExternalTools.ToolError(description: request.stderr) }
+        let issue = try await ExternalTools.run(openssl, [
+            "x509", "-req", "-in", csr, "-CA", PrivateSoftHSMToken.pki("sub-ca.pem").path,
+            "-CAkey", PrivateSoftHSMToken.pki("sub-ca.key.pem").path, "-set_serial", "\(Int.random(in: 1000...999_999))",
+            "-not_before", notBefore, "-not_after", notAfter, "-extfile", ext.path, "-outform", "DER", "-out", der.path,
+        ])
+        guard issue.status == 0 else { throw ExternalTools.ToolError(description: issue.stderr) }
+        return der
+    }
+
+    /// Expired and not-yet-valid certificates are refused before the PIN prompt: stderr never shows the "Token:" line
+    /// the PIN prompt starts with, so nothing reached the card.
+    @Test(.enabled(if: TestEnv.integration)) func certificateOutsideItsValidityIsRefusedBeforeThePIN() async throws {
+        let dir = try CLI.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let expired = try await issueSignerCertificate(in: dir, name: "expired", notBefore: "20200101000000Z", notAfter: "20210101000000Z")
+        let future = try await issueSignerCertificate(in: dir, name: "future", notBefore: "20990101000000Z", notAfter: "21000101000000Z")
+        let token = try await PrivateSoftHSMToken.make(
+            keys: [.init(name: "signer-rsa", id: "01"), .init(name: "signer-rsa", id: "02")],
+            certificates: [.init(der: expired, id: "01", label: "expired"), .init(der: future, id: "02", label: "future")])
+        defer { token.remove() }
+        let input = TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf")
+
+        for (id, word, period) in [("01", "expired", "valid from 2020-01-01 00:00:00 UTC to 2021-01-01 00:00:00 UTC"),
+                                   ("02", "not valid yet", "valid from 2099-01-01 00:00:00 UTC to 2100-01-01 00:00:00 UTC")] {
+            let out = dir.appendingPathComponent("out-\(id).pdf")
+            let sign = try await CLI.run(["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", id, "--invisible",
+                                          "--no-tsa", "--pin-stdin", "-o", out.path], stdin: "1234\n", token: token)
+            #expect(sign.status != 0, Comment(rawValue: sign.stdout + sign.stderr))
+            #expect(sign.stderr.contains(word) && sign.stderr.contains(period), Comment(rawValue: sign.stderr))
+            #expect(!sign.stderr.contains("Token:"), Comment(rawValue: "the PIN was requested: \(sign.stderr)"))
+            #expect(!FileManager.default.fileExists(atPath: out.path))
+
+            let test = try await CLI.run(["test-sign", "--lib", TestEnv.softHSMLibrary, "--cert-id", id, "--pin-stdin"],
+                                         stdin: "1234\n", token: token)
+            #expect(test.status != 0, Comment(rawValue: test.stdout + test.stderr))
+            #expect(test.stderr.contains(word), Comment(rawValue: test.stderr))
+            #expect(!test.stderr.contains("Token:"), Comment(rawValue: "the PIN was requested: \(test.stderr)"))
+        }
+    }
+
     /// `tokens` shows the PIN length range the token reports (display only, never enforced).
     @Test(.enabled(if: TestEnv.integration)) func tokensShowsThePINLengthRangeTheTokenReports() async throws {
         let token = try await PrivateSoftHSMToken.make()

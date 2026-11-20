@@ -37,6 +37,26 @@ private final class ReaderLog: @unchecked Sendable {
         #expect(log.count == 1)
     }
 
+    // MARK: Certificate validity (checked before any PIN prompt)
+
+    private static func date(_ iso: String) throws -> Date { try #require(ISO8601DateFormatter().date(from: iso)) }
+
+    /// signer-rsa is valid from 2026-11-20 11:53:11 UTC to 2046-11-15 11:53:11 UTC.
+    @Test func certificateOutsideItsValidityIsRefused() throws {
+        let identity = try TestEnv.identity("signer-rsa")
+        try requireValidCertificate(identity, now: Self.date("2030-01-01T00:00:00Z"))
+        for (now, word) in [("2026-11-20T11:53:10Z", "not valid yet"), ("2046-11-15T11:53:12Z", "expired")] {
+            do {
+                try requireValidCertificate(identity, now: Self.date(now))
+                Issue.record("expected a refusal at \(now)")
+            } catch let failure as CLIFailure {
+                #expect(failure.message.contains(word), Comment(rawValue: failure.message))
+                #expect(failure.message.contains("valid from 2026-11-20 11:53:11 UTC to 2046-11-15 11:53:11 UTC"),
+                        Comment(rawValue: failure.message))
+            }
+        }
+    }
+
     // MARK: Messages for PIN errors
 
     @Test func pinFormatErrorsHaveClearMessages() {
