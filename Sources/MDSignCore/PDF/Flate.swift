@@ -5,7 +5,10 @@ import Foundation
 enum Flate {
     private static let chunkSize = 64 * 1024
 
-    static func decode(_ data: Data) throws -> Data {
+    /// Предел размера результата одной стадии распаковки (защита от «бомб»).
+    static let maxOutput = 128 * 1024 * 1024
+
+    static func decode(_ data: Data, limit: Int = maxOutput) throws -> Data {
         var strm = z_stream()
         guard inflateInit_(&strm, zlibVersion(), Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
             throw PDFError.malformed("inflateInit")
@@ -15,22 +18,29 @@ enum Flate {
         var out = Data()
         var chunk = [UInt8](repeating: 0, count: chunkSize)
         var finished = false
-        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+        try data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             guard let base = raw.bindMemory(to: Bytef.self).baseAddress else { return }
-            strm.next_in = UnsafeMutablePointer(mutating: base)
-            strm.avail_in = uInt(raw.count)
+            let total = raw.count
+            var inPos = 0
             while true {
+                if strm.avail_in == 0 && inPos < total {
+                    let n = min(total - inPos, Int(UInt32.max))
+                    strm.next_in = UnsafeMutablePointer(mutating: base + inPos)
+                    strm.avail_in = uInt(n)
+                    inPos += n
+                }
                 let status: Int32 = chunk.withUnsafeMutableBufferPointer { buf in
                     strm.next_out = buf.baseAddress
                     strm.avail_out = uInt(buf.count)
                     return inflate(&strm, Z_NO_FLUSH)
                 }
                 let produced = chunkSize - Int(strm.avail_out)
+                if produced > limit - out.count { throw PDFError.malformed("Flate output too large") }
                 out.append(contentsOf: chunk[0..<produced])
                 if status == Z_STREAM_END { finished = true; return }
                 // Z_OK: продолжаем; всё остальное (Z_BUF_ERROR на исчерпанном входе, Z_DATA_ERROR…) — конец.
                 if status != Z_OK { return }
-                if strm.avail_in == 0 && strm.avail_out != 0 { return }
+                if strm.avail_in == 0 && inPos >= total && strm.avail_out != 0 { return }
             }
         }
         // Усечённые/битые хвосты (Adler-32) в реальных PDF обычны: отдаём то, что удалось распаковать.

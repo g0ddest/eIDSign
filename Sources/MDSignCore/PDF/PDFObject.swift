@@ -15,6 +15,7 @@ public struct ObjRef: Hashable, Sendable, Comparable {
 }
 
 public indirect enum PDFObject: Equatable, Sendable {
+    /// `name`: по одному Unicode-скаляру на байт (U+0000–U+00FF, Latin-1) после декодирования #xx.
     case null, bool(Bool), int(Int), real(Double), name(String), string(Data), hexString(Data),
          array([PDFObject]), dict(PDFDict), ref(ObjRef), stream(PDFStream)
 
@@ -76,6 +77,10 @@ public struct PDFStream: Equatable, Sendable {
 
     /// FlateDecode (+ /DecodeParms Predictor 10–15) или без фильтра; иначе `.unsupportedFilter`.
     public func decodedData() throws -> Data {
+        try decodedData(stageLimit: Flate.maxOutput)
+    }
+
+    func decodedData(stageLimit: Int) throws -> Data {
         let filters: [PDFObject]
         switch dict["Filter"] {
         case nil, .null?: filters = []
@@ -92,7 +97,7 @@ public struct PDFStream: Equatable, Sendable {
         for (i, filter) in filters.enumerated() {
             guard let name = filter.nameValue else { throw PDFError.malformed("Filter") }
             guard name == "FlateDecode" else { throw PDFError.unsupportedFilter(name) }
-            data = try Flate.decode(data)
+            data = try Flate.decode(data, limit: stageLimit)
             if i < parms.count, let p = parms[i]?.dictValue {
                 data = try Flate.applyPredictor(data, parms: p)
             }

@@ -7,7 +7,7 @@ struct PDFParser {
     private let count: Int
     private(set) var offset: Int
 
-    private static let maxDepth = 256
+    private static let maxDepth = 100
     private static let endstream = Data("endstream".utf8)
 
     init(data: Data, offset: Int) {
@@ -136,7 +136,7 @@ struct PDFParser {
                 offset += 1
             }
         }
-        return String(decoding: bytes, as: UTF8.self)
+        return String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0) }))
     }
 
     private mutating func parseHexString() throws -> PDFObject {
@@ -274,7 +274,7 @@ struct PDFParser {
         case .ref(let r)?: declared = (try? length(r)) ?? nil
         default: break
         }
-        if let n = declared, n >= 0, start + n <= count {
+        if let n = declared, n >= 0, n <= count - start {
             var p = start + n
             if peek(p) == 13 { p += peek(p + 1) == 10 ? 2 : 1 } else if peek(p) == 10 { p += 1 }
             if matches("endstream", at: p) {

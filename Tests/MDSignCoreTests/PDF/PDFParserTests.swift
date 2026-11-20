@@ -66,4 +66,32 @@ struct PDFParserTests {
         #expect(try parse("\u{0}\t\u{C}/Na#6De#2f") == .name("Name/"))
         #expect(try parse("/") == .name(""))
     }
+
+    @Test func hugeLengthDoesNotTrap() throws {
+        var p = PDFParser(data: Data("1 0 obj << /Length 9223372036854775807 >> stream\nABC\nendstream endobj".utf8), offset: 0)
+        guard case .stream(let s) = try p.parseIndirectObject(length: { _ in nil }).1 else { Issue.record("x"); return }
+        #expect(s.rawData == Data("ABC".utf8))
+        var q = PDFParser(data: Data("1 0 obj << /Length 2 0 R >> stream\nABC\nendstream endobj".utf8), offset: 0)
+        guard case .stream(let t) = try q.parseIndirectObject(length: { _ in Int.max }).1 else { Issue.record("x"); return }
+        #expect(t.rawData == Data("ABC".utf8))
+    }
+
+    @Test func namesKeepBytesAsLatin1Scalars() throws {
+        let d = try #require(try parse("<< /A#E9 1 /A#E8 2 >>").dictValue)
+        #expect(d.keys.count == 2)
+        #expect(d["A\u{E9}"] == .int(1)); #expect(d["A\u{E8}"] == .int(2))
+        #expect(try parse("/#FF#80z") == .name("\u{FF}\u{80}z"))
+    }
+
+    @Test func deepNestingThrowsInsteadOfCrashing() async {
+        let dicts = String(repeating: "<< /A ", count: 1000)
+        let arrays = String(repeating: "[", count: 1000)
+        for input in [dicts, arrays] {
+            let result: PDFError? = await Task {
+                var p = PDFParser(data: Data(input.utf8), offset: 0)
+                do { _ = try p.parseObject(); return nil } catch let e as PDFError { return e } catch { return nil }
+            }.value
+            guard case .malformed? = result else { Issue.record("expected malformed, got \(String(describing: result))"); continue }
+        }
+    }
 }

@@ -46,4 +46,13 @@ struct FlateTests {
         let lzw = PDFStream(dict: PDFDict([("Filter", .array([.name("LZWDecode")]))]), rawData: Data())
         #expect(throws: PDFError.unsupportedFilter("LZWDecode")) { try lzw.decodedData() }
     }
+
+    @Test func inflateBombIsCapped() throws {
+        let twice = Flate.encode(Flate.encode(Data(count: 4_000_000)))
+        #expect(twice.count < 10_000)
+        #expect(throws: PDFError.self) { try Flate.decode(Flate.encode(Data(count: 4_000_000)), limit: 1_000_000) }
+        let s = PDFStream(dict: PDFDict([("Filter", .array([.name("FlateDecode"), .name("FlateDecode")]))]), rawData: twice)
+        #expect(throws: PDFError.self) { try s.decodedData(stageLimit: 1_000_000) }
+        #expect(try s.decodedData(stageLimit: 5_000_000).count == 4_000_000)
+    }
 }
