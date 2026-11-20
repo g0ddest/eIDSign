@@ -79,8 +79,9 @@ enum TestCMS {
             certs = try children(sd[index]).map { try der($0) }
             index += 1
         }
+        if sd[index].identifier == ASN1Identifier(tagWithNumber: 1, tagClass: .contextSpecific) { index += 1 }   // crls
         let signerInfos = try children(sd[index])
-        guard signerInfos.count == 1 else { throw ASN1Error.invalidASN1Object(reason: "signerInfos") }
+        guard !signerInfos.isEmpty else { throw ASN1Error.invalidASN1Object(reason: "signerInfos") }
         return SignedDataParts(version: version, digestAlgorithms: digestAlgs, encapContentInfo: encap,
                                certificates: certs, signerInfo: try children(signerInfos[0]))
     }
@@ -104,5 +105,55 @@ enum TestCMS {
         guard let value else { throw ASN1Error.invalidASN1Object(reason: "missing element") }
         return value
     }
+
+    struct PaddingError: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// DER ContentInfo from the first `/Contents <hex>` of a PDF. The placeholder is fixed-size, so the
+    /// CMS is followed by zero padding: only the first definite-length element is returned and every
+    /// remaining byte must be 0x00.
+    static func contentsCMS(_ pdf: Data) throws -> Data {
+        let text = String(decoding: pdf, as: UTF8.self)
+        guard let marker = text.range(of: "/Contents <") ?? text.range(of: "/Contents<") else {
+            throw PaddingError(description: "no /Contents hex string found")
+        }
+        let rest = text[marker.upperBound...]
+        guard let end = rest.firstIndex(of: ">") else { throw PaddingError(description: "unterminated /Contents") }
+        let digits = Array(rest[..<end].utf8).filter { !$0.isASCIIWhitespace }
+        guard digits.count % 2 == 0 else { throw PaddingError(description: "odd number of hex digits") }
+        var bytes: [UInt8] = []
+        var index = 0
+        while index < digits.count {
+            guard let value = UInt8(String(decoding: digits[index..<index + 2], as: UTF8.self), radix: 16) else {
+                throw PaddingError(description: "non-hex digit in /Contents")
+            }
+            bytes.append(value)
+            index += 2
+        }
+        // Header: tag byte, then short or long form length.
+        guard bytes.count >= 2, bytes[0] & 0x1F != 0x1F, bytes[1] != 0x80 else {
+            throw PaddingError(description: "/Contents does not start with a definite-length DER element")
+        }
+        var length = 0
+        var headerSize = 2
+        if bytes[1] < 0x80 {
+            length = Int(bytes[1])
+        } else {
+            let count = Int(bytes[1] & 0x7F)
+            guard count <= 4, bytes.count >= 2 + count else { throw PaddingError(description: "bad DER length") }
+            for b in bytes[2..<2 + count] { length = length << 8 | Int(b) }
+            headerSize = 2 + count
+        }
+        let total = headerSize + length
+        guard total <= bytes.count else { throw PaddingError(description: "DER element longer than /Contents") }
+        guard bytes[total...].allSatisfy({ $0 == 0 }) else {
+            throw PaddingError(description: "non-zero bytes after the DER element in /Contents")
+        }
+        return Data(bytes[..<total])
+    }
 }
 
+private extension UInt8 {
+    var isASCIIWhitespace: Bool { self == 0x20 || self == 0x0A || self == 0x0D || self == 0x09 }
+}

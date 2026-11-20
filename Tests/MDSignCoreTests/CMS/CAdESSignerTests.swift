@@ -110,12 +110,13 @@ struct CAdESSignerTests {
     func referenceHasSameMandatoryShape() async throws {
         let path = try #require(ProcessInfo.processInfo.environment["MDSIGN_REFERENCE_PDF"])
         let pdf = try Data(contentsOf: URL(fileURLWithPath: path))
-        let reference = try Self.contentsCMS(pdf)
+        let reference = try TestCMS.contentsCMS(pdf)
         let ours = try await Self.makeDraft("signer-rsa").encodedContentInfo(timestampToken: nil)
         for cms in [reference, ours] {
             let sd = try TestCMS.signedData(cms)
-            let sha256Alg = Data([0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01])
-            #expect(sd.digestAlgorithms.contains(sha256Alg))
+            // Compare by OID: other signers encode the sha256 parameters as NULL, we omit them.
+            let digestOIDs = try sd.digestAlgorithms.map { try TestCMS.oid(TestCMS.children(DER.parse([UInt8]($0)))[0]) }
+            #expect(digestOIDs.contains("2.16.840.1.101.3.4.2.1"))
             let signed = try #require(sd.signerInfo.first {
                 $0.identifier == ASN1Identifier(tagWithNumber: 0, tagClass: .contextSpecific)
             })
@@ -124,20 +125,5 @@ struct CAdESSignerTests {
             #expect(oids.contains("1.2.840.113549.1.9.4"))
             #expect(oids.contains("1.2.840.113549.1.9.16.2.47") || oids.contains("1.2.840.113549.1.9.16.2.12"))
         }
-    }
-
-    /// DER ContentInfo from the first /Contents <hex> of a PDF (trailing zero padding stripped by the parser).
-    static func contentsCMS(_ pdf: Data) throws -> Data {
-        let text = String(decoding: pdf, as: UTF8.self)
-        let marker = try #require(text.range(of: "/Contents <"))
-        let rest = text[marker.upperBound...]
-        let hex = try #require(rest.firstIndex(of: ">")).self
-        var bytes: [UInt8] = []
-        var chars = rest[..<hex].makeIterator()
-        while let a = chars.next(), let b = chars.next() { bytes.append(UInt8(String([a, b]), radix: 16) ?? 0) }
-        let node = try DER.parse(bytes)   // parses the first element; trailing padding is ignored by length
-        var serializer = DER.Serializer()
-        serializer.serialize(node)
-        return Data(serializer.serializedBytes)
     }
 }
