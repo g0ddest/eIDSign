@@ -30,6 +30,35 @@ import Testing
         }
     }
 
+    /// A PDF embedded in a larger container (bytes before `%PDF-`) without a usable startxref: the rebuilt table of
+    /// the update counts offsets from the header, as qpdf and other readers expect.
+    @Test func fullTableIsHeaderRelativeWhenBytesPrecedeTheHeader() throws {
+        let junk = Data((0..<71).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 0x80) })
+        let body = Data(("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+            + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>endobj\n"
+            + "trailer<</Size 4/Root 1 0 R>>\n").utf8)       // no startxref: forces reconstruction
+        let src = junk + body
+        let f = try PDFFile(data: src)
+        #expect(f.wasReconstructed); #expect(f.headerOffset == 71)
+        var u = IncrementalUpdate(file: f)
+        let r = u.allocate()
+        u.set(r, .dict(PDFDict([("Marker", .int(42))])))
+        let (out, offsets) = u.write()
+        #expect(out.prefix(src.count) == src)
+        #expect(offsets[r] != nil)
+
+        let text = String(decoding: out, as: UTF8.self)
+        let xrefAbsolute = try #require(out.range(of: Data("\nxref\n".utf8), options: .backwards)).lowerBound + 1
+        let startxref = try #require(Int(text.components(separatedBy: "startxref\n").last!.split(separator: "\n").first!))
+        #expect(startxref == xrefAbsolute - 71)
+        // Entry for object 3 is header-relative.
+        let entry3 = out[(xrefAbsolute + "xref\n0 5\n".utf8.count + 3 * 20)...].prefix(20)
+        let relative = try #require(Int(String(decoding: entry3.prefix(10), as: UTF8.self)))
+        #expect(out[(71 + relative)...].starts(with: Data("3 0 obj".utf8)))
+        #expect(try PDFFile(data: out).object(r).dictValue?["Marker"] == .int(42))   // still readable (via rebuild)
+    }
+
     @Test func allocationStartsAtFileSize() throws {
         let f = try PDFFile(data: TestEnv.pdf("classic"))
         var u = IncrementalUpdate(file: f)

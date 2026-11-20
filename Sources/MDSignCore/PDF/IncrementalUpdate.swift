@@ -36,6 +36,17 @@ public struct IncrementalUpdate {
         var offsets: [ObjRef: Int] = [:]
         var entries: [Int: Entry] = [:]
         let full = file.wasReconstructed
+        // Offsets in a PDF count from the `%PDF-` header. Reconstructed files get a complete new table whose offsets
+        // we choose, so write them header-relative (what qpdf and other readers expect when bytes precede the
+        // header, e.g. a PDF inside a CMS envelope). An incremental section continues the convention of the table it
+        // extends, which the loader only accepted when its offsets were absolute.
+        let shift = full ? file.headerOffset : 0
+        func wire(_ rows: [(num: Int, entry: Entry)]) -> [(num: Int, entry: Entry)] {
+            rows.map { row in
+                if case .inUse(let offset, let gen) = row.entry { return (row.num, .inUse(offset: offset - shift, gen: gen)) }
+                return row
+            }
+        }
 
         if full {
             for ref in file.objectRefs {
@@ -73,7 +84,7 @@ public struct IncrementalUpdate {
             let xrefNum = max(highest + 1, nextNumber)
             entries[xrefNum] = .inUse(offset: xrefOffset, gen: 0)
             highest = xrefNum
-            let rows = Self.rows(entries, highest: highest, full: full)
+            let rows = wire(Self.rows(entries, highest: highest, full: full))
             var maxField = 0
             for (_, e) in rows {
                 switch e {
@@ -105,7 +116,7 @@ public struct IncrementalUpdate {
             PDFSerializer.write(.stream(PDFStream(dict: trailer, rawData: body)), to: &out)
             out.append(contentsOf: Array("\nendobj\n".utf8))
         } else {
-            var rows = Self.rows(entries, highest: highest, full: full)
+            var rows = wire(Self.rows(entries, highest: highest, full: full))
             if rows.isEmpty { rows = [(0, .free(next: 0))] }   // an update that writes nothing still needs a valid section
             out.append(contentsOf: Array("xref\n".utf8))
             var cursor = 0
@@ -129,7 +140,7 @@ public struct IncrementalUpdate {
             PDFSerializer.write(.dict(trailer), to: &out)
             out.append(0x0A)
         }
-        out.append(contentsOf: Array("startxref\n\(xrefOffset)\n%%EOF\n".utf8))
+        out.append(contentsOf: Array("startxref\n\(xrefOffset - shift)\n%%EOF\n".utf8))
         return (out, offsets)
     }
 

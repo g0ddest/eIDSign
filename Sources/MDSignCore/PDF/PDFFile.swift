@@ -13,6 +13,12 @@ public final class PDFFile: @unchecked Sendable {   // immutable after init; the
     /// Every used object; for reconstructed files, every object found (newest occurrence wins).
     public let objectRefs: [ObjRef]
 
+    /// Number of bytes before the `%PDF-` header (0 for a normal file).
+    var headerOffset: Int {
+        data.range(of: Data("%PDF-".utf8), options: [], in: data.startIndex..<min(data.endIndex, data.startIndex + 1024))
+            .map { $0.lowerBound - data.startIndex } ?? 0
+    }
+
     private let entries: [Int: XRefEntry]
     private let lock = NSLock()
     private var objectStreams: [Int: ObjectStream] = [:]
