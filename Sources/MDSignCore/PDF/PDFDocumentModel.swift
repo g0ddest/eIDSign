@@ -23,6 +23,8 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
     public let signedFieldCount: Int
 
     private let allFieldNames: Set<String>
+    /// Per page (same order as `pages`): the object holding the page's /Annots array when it is indirect.
+    let annotsArrayRefs: [ObjRef?]
 
     static let maxDepth = 64
     static let defaultMediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
@@ -51,6 +53,7 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
         self.file = file
         self.catalogRef = rootRef
         self.pages = tree.pages
+        self.annotsArrayRefs = tree.annotsArrayRefs
         self.isPDFA1 = Self.detectPDFA1(catalog: catalog, reader: reader)
         self.docMDPPermission = Self.docMDP(catalog: catalog, reader: reader)
         self.signatureFieldNames = fields.signatureNames
@@ -63,6 +66,16 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
         var n = 1
         while allFieldNames.contains("Signature\(n)") { n += 1 }
         return "Signature\(n)"
+    }
+
+    /// The indirect /Annots arrays of all pages except `pageIndex`. Signing that page must not modify them: every page
+    /// listing such an array would show the new widget (a shared /Annots array, or one reused as /AcroForm /Fields).
+    func annotsArrays(otherThan pageIndex: Int) -> Set<ObjRef> {
+        var refs = Set<ObjRef>()
+        for (index, ref) in annotsArrayRefs.enumerated() where index != pageIndex {
+            if let ref { refs.insert(ref) }
+        }
+        return refs
     }
 
     // MARK: - Flags
@@ -143,6 +156,11 @@ private struct Reader {
     func dict(_ obj: PDFObject?) -> PDFDict? { resolve(obj).dictValue }
     func array(_ obj: PDFObject?) -> [PDFObject]? { resolve(obj).arrayValue }
 
+    /// The object holding the value `obj` refers to (last reference of a chain); nil for direct and dangling values.
+    func holder(_ obj: PDFObject?) -> ObjRef? {
+        (try? PDFContainerUpdate.locate(file, obj))?.ref
+    }
+
     func number(_ obj: PDFObject) -> Double? {
         switch resolve(obj) {
         case .int(let i): Double(i)
@@ -173,6 +191,8 @@ private struct PageTreeWalker {
     let reader: Reader
     let pageLimit: Int
     var pages: [PDFPageInfo] = []
+    /// Parallel to `pages`: where each page's /Annots array lives, when indirect.
+    var annotsArrayRefs: [ObjRef?] = []
     private var visited: Set<ObjRef> = []
 
     init(reader: Reader, pageLimit: Int) {
@@ -202,6 +222,7 @@ private struct PageTreeWalker {
         var crop = (attrs.cropBox ?? media).intersection(media)
         if crop.isNull || crop.width <= 0 || crop.height <= 0 { crop = media }
         pages.append(PDFPageInfo(index: pages.count, ref: ref, mediaBox: media, cropBox: crop, rotate: attrs.rotate ?? 0))
+        annotsArrayRefs.append(reader.holder(node["Annots"]))
     }
 }
 

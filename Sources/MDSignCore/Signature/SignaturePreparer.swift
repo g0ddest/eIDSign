@@ -94,16 +94,21 @@ public enum SignaturePreparer {
         }
         update.set(widgetRef, .dict(widget))
 
-        // Page /Annots.
+        // Page /Annots. Arrays other pages list as their /Annots (an array shared by several pages, or one reused as
+        // /AcroForm /Fields) are never modified, or those pages would list the widget and show the stamp too: this
+        // page then gets a direct copy with the widget added, and /Fields likewise.
+        let otherPagesAnnots = document.annotsArrays(otherThan: spec.pageIndex)
         guard var pageDict = try file.object(page.ref).dictValue else { throw PDFError.malformed("page is not a dictionary") }
-        pageDict["Annots"] = try PDFContainerUpdate.appended(&update, file: file, entry: pageDict["Annots"], items: [.ref(widgetRef)])
+        pageDict["Annots"] = try PDFContainerUpdate.appended(&update, file: file, entry: pageDict["Annots"], items: [.ref(widgetRef)],
+                                                             protected: otherPagesAnnots)
         update.set(page.ref, .dict(pageDict))
 
         // Catalog: AcroForm, Extensions.
         guard var catalog = try file.object(document.catalogRef).dictValue else { throw PDFError.malformed("catalog") }
         catalog["AcroForm"] = try PDFContainerUpdate.updatedDict(&update, file: file, entry: catalog["AcroForm"]) { update, acro in
             var acro = acro
-            acro["Fields"] = try PDFContainerUpdate.appended(&update, file: file, entry: acro["Fields"], items: [.ref(widgetRef)])
+            acro["Fields"] = try PDFContainerUpdate.appended(&update, file: file, entry: acro["Fields"], items: [.ref(widgetRef)],
+                                                             protected: otherPagesAnnots)
             acro["SigFlags"] = .int(3)
             return acro
         }

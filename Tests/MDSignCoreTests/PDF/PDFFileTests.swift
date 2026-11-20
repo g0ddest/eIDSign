@@ -9,7 +9,7 @@ import Testing
     }
 
     @Test(arguments: ["classic", "multipage", "objstm", "linearized", "rotated", "cropbox", "form",
-                      "annots-indirect", "already-signed", "pdfa1", "docmdp-p1"])
+                      "annots-indirect", "annots-shared-empty", "annots-shared", "already-signed", "pdfa1", "docmdp-p1"])
     func loadsCorpus(name: String) throws {
         let f = try PDFFile(data: TestEnv.pdf(name))
         let root = try catalog(f)

@@ -19,12 +19,13 @@ enum PDFContainerUpdate {
         return (ref, current)
     }
 
-    /// An array with `items` appended, replaced where it lives (indirect arrays stay indirect).
+    /// An array with `items` appended, replaced where it lives (indirect arrays stay indirect). An array living in one of
+    /// the `protected` objects is never rewritten: a direct copy with the items appended is returned instead.
     static func appended(_ update: inout IncrementalUpdate, file: PDFFile, entry: PDFObject?,
-                         items: [PDFObject]) throws -> PDFObject {
+                         items: [PDFObject], protected: Set<ObjRef> = []) throws -> PDFObject {
         let (ref, value) = try locate(file, entry)
         let array = (value.arrayValue ?? []) + items
-        if let ref { update.set(ref, .array(array)); return entry ?? .ref(ref) }
+        if let ref, !protected.contains(ref) { update.set(ref, .array(array)); return entry ?? .ref(ref) }
         return .array(array)
     }
 

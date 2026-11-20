@@ -103,6 +103,100 @@ import Testing
         #expect(Array(newAnnots.prefix(oldAnnots.count)) == oldAnnots)
     }
 
+    // MARK: Arrays other pages list as /Annots are never modified
+
+    /// Pages 1 and 2 list one indirect /Annots array. Signing page 1 must leave that array as it is (page 2 would list
+    /// the widget and show the stamp too): page 1 gets its own direct array with the old items plus the widget.
+    @Test(arguments: ["annots-shared-empty", "annots-shared"]) func sharedAnnotsArrayIsLeftUntouched(name: String) async throws {
+        let src = try TestEnv.pdf(name)
+        let before = try PDFFile(data: src)
+        let model = try PDFDocumentModel(file: before)
+        let shared = try #require(try before.object(model.pages[0].ref).dictValue?["Annots"]?.refValue)
+        #expect(try before.object(model.pages[1].ref).dictValue?["Annots"]?.refValue == shared)
+        let sharedItems = try #require(try before.object(shared).arrayValue)
+
+        var options = SigningOptions(); options.tsaURL = nil   // a real (software key) signature, B-B, for pdfsig
+        let signed = try await TestEnv.signer(http: FakeHTTPClient.pki()).sign(
+            pdf: src, field: .fixture(page: 0, rect: rect), identity: TestEnv.identity("signer-rsa"), options: options,
+            pin: TestEnv.pin).pdf
+
+        let after = try PDFFile(data: signed)
+        let annots1 = try annotsOf(after, model.pages[0].ref), annots2 = try annotsOf(after, model.pages[1].ref)
+        #expect(annots1.count == sharedItems.count + 1)
+        #expect(Array(annots1.prefix(sharedItems.count)) == sharedItems)
+        let widget = try #require(annots1.last)
+        #expect(!annots2.contains(widget))
+        #expect(annots2 == sharedItems)
+        #expect(try after.object(model.pages[1].ref).dictValue?["Annots"]?.refValue == shared)
+        // The shared object was not rewritten: same value, still served from its original offset.
+        #expect(try after.object(shared) == .array(sharedItems))
+        #expect(after.objectOffset(shared) == before.objectOffset(shared))
+        #expect(try PDFDocumentModel(data: signed).signatureFieldNames == ["Signature1"])
+
+        if TestEnv.integration {
+            let q = try await ExternalTools.qpdfCheck(signed)
+            #expect(q.status == 0, Comment(rawValue: q.stdout + q.stderr))
+            #expect(q.stdout.contains("No syntax or stream encoding errors found"), Comment(rawValue: q.stdout))
+            let s = try await ExternalTools.pdfsig(signed)
+            #expect(s.stdout.contains("Signature is Valid."), Comment(rawValue: s.stdout))
+            #expect(s.stdout.contains("Total document signed"), Comment(rawValue: s.stdout))
+        }
+    }
+
+    /// Some generators reuse one array object as a page's /Annots and as /AcroForm /Fields. Signing another page must
+    /// not touch it either: the new field goes into a fresh /Fields array, and the first page keeps only its own field.
+    @Test func fieldsArrayThatIsAnotherPagesAnnotsIsLeftUntouched() throws {
+        let base = try PDFFile(data: TestEnv.pdf("multipage"))
+        let model = try PDFDocumentModel(file: base)
+        var u = IncrementalUpdate(file: base)
+        let fieldRef = u.allocate(), arrayRef = u.allocate()
+        u.set(fieldRef, .dict(PDFDict([
+            ("Type", .name("Annot")), ("Subtype", .name("Widget")), ("FT", .name("Tx")), ("T", .string(Data("name".utf8))),
+            ("Rect", .array([100, 600, 300, 630].map { PDFObject.int($0) })), ("P", .ref(model.pages[0].ref)),
+        ])))
+        u.set(arrayRef, .array([.ref(fieldRef)]))
+        var page1 = try #require(try base.object(model.pages[0].ref).dictValue)
+        page1["Annots"] = .ref(arrayRef)
+        u.set(model.pages[0].ref, .dict(page1))
+        var catalog = try #require(try base.object(model.catalogRef).dictValue)
+        catalog["AcroForm"] = .dict(PDFDict([("Fields", .ref(arrayRef))]))
+        u.set(model.catalogRef, .dict(catalog))
+        let input = u.write().data
+
+        let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: input), spec: .fixture(page: 1, rect: rect))
+        let before = try PDFFile(data: input), after = try PDFFile(data: prepared.data)
+        #expect(try after.object(arrayRef) == .array([.ref(fieldRef)]))
+        #expect(after.objectOffset(arrayRef) == before.objectOffset(arrayRef))
+        #expect(try annotsOf(after, model.pages[0].ref) == [.ref(fieldRef)])
+        let widget = try #require(try annotsOf(after, model.pages[1].ref).last)
+        let acro = try #require(try after.resolve(TestPDF.catalog(prepared.data)["AcroForm"] ?? .null).dictValue)
+        #expect(try after.resolve(acro["Fields"] ?? .null).arrayValue == [.ref(fieldRef), widget])
+    }
+
+    /// The same reuse on the signed page itself is fine: one array, updated once, lists the new widget for both roles.
+    @Test func fieldsArrayThatIsTheSignedPagesAnnotsIsUpdatedInPlace() throws {
+        let base = try PDFFile(data: TestEnv.pdf("classic"))
+        let model = try PDFDocumentModel(file: base)
+        var u = IncrementalUpdate(file: base)
+        let arrayRef = u.allocate()
+        u.set(arrayRef, .array([]))
+        var page = try #require(try base.object(model.pages[0].ref).dictValue)
+        page["Annots"] = .ref(arrayRef)
+        u.set(model.pages[0].ref, .dict(page))
+        var catalog = try #require(try base.object(model.catalogRef).dictValue)
+        catalog["AcroForm"] = .dict(PDFDict([("Fields", .ref(arrayRef))]))
+        u.set(model.catalogRef, .dict(catalog))
+        let input = u.write().data
+
+        let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: input), spec: .fixture(rect: rect))
+        let after = try PDFFile(data: prepared.data)
+        let annots = try #require(try after.object(arrayRef).arrayValue)
+        #expect(annots.count == 1)
+        #expect(try after.object(model.pages[0].ref).dictValue?["Annots"] == .ref(arrayRef))
+        let acro = try #require(try after.resolve(TestPDF.catalog(prepared.data)["AcroForm"] ?? .null).dictValue)
+        #expect(acro["Fields"] == .ref(arrayRef))
+    }
+
     @Test func existingFormFieldsKept() throws {
         let data = try prepare("form", .fixture(rect: rect)).data
         let names = try PDFDocumentModel(data: data).signatureFieldNames

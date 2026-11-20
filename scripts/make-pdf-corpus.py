@@ -138,6 +138,25 @@ def annots_indirect():
     save(pdf, "annots-indirect.pdf")
 
 
+def annots_shared():
+    """Two pages listing one indirect /Annots array, as page-duplicating tools and object-merging optimizers write
+    them: an empty array, and one holding a text annotation."""
+    for name, with_note in (("annots-shared-empty", False), ("annots-shared", True)):
+        pdf = flat_pdf([(f"{name} 1", 612, 792), (f"{name} 2", 612, 792)])
+        items = Array()
+        if with_note:
+            items.append(pdf.make_indirect(
+                Dictionary(
+                    Type=Name.Annot, Subtype=Name.Text, Rect=Array([100, 600, 120, 620]),
+                    Contents=String("shared note"), F=4,
+                )
+            ))
+        shared = pdf.make_indirect(items)
+        for page in pdf.pages:
+            page.obj.Annots = shared
+        save(pdf, f"{name}.pdf")
+
+
 def pdfa1():
     pdf = flat_pdf([("pdfa1", 612, 792)])
     with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
@@ -210,6 +229,7 @@ def main():
     cropbox()
     form()
     annots_indirect()
+    annots_shared()
     pdfa1()
     encrypted()
     broken_xref()
