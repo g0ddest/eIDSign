@@ -14,6 +14,7 @@ enum PKCS11ErrorMapping {
     static let pinInvalid: UInt = 0xA1
     static let pinLenRange: UInt = 0xA2
     static let pinLocked: UInt = 0xA4
+    static let sessionClosed: UInt = 0xB0
     static let sessionHandleInvalid: UInt = 0xB3
     static let signatureLenRange: UInt = 0xC1
     static let tokenNotPresent: UInt = 0xE0
@@ -23,7 +24,7 @@ enum PKCS11ErrorMapping {
     /// after the failure; they decide how many PIN attempts are left.
     static func error(rv: UInt, function: String, tokenFlags: UInt?) -> SigningProviderError {
         switch rv {
-        case deviceRemoved, tokenNotPresent, sessionHandleInvalid:
+        case deviceRemoved, tokenNotPresent, sessionClosed, sessionHandleInvalid:
             return .tokenRemoved
         case pinIncorrect, pinInvalid, pinLenRange:
             // Many drivers answer the attempt that uses up the last try with CKR_PIN_INCORRECT and set the locked
@@ -44,8 +45,8 @@ enum PKCS11ErrorMapping {
 }
 
 extension PinAttemptsHint {
-    /// The final-try flag wins over the count-low flag.
-    init(tokenFlags: UInt) {
+    /// The hint for CK_TOKEN_INFO flags (`PKCS11TokenInfo.flags`); the final-try flag wins over the count-low flag.
+    public init(tokenFlags: UInt) {
         if tokenFlags & PKCS11TokenFlag.userPINFinalTry != 0 {
             self = .finalTry
         } else if tokenFlags & PKCS11TokenFlag.userPINCountLow != 0 {

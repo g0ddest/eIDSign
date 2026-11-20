@@ -35,6 +35,12 @@ import Testing
             == .pkcs11(function: "C_Sign", rv: 0x05))
     }
 
+    /// The session ends when the card leaves the reader; CKR_DEVICE_ERROR stays raw (it has other causes too).
+    @Test func sessionClosedMeansTheTokenWasRemoved() {
+        #expect(PKCS11ErrorMapping.error(rv: 0xB0, function: "C_Sign", tokenFlags: nil) == .tokenRemoved)
+        #expect(PKCS11ErrorMapping.error(rv: 0x30, function: "C_Sign", tokenFlags: nil) == .pkcs11(function: "C_Sign", rv: 0x30))
+    }
+
     @Test func pinHintFromTokenFlags() {
         #expect(PinAttemptsHint(tokenFlags: 0) == .normal)
         #expect(PinAttemptsHint(tokenFlags: 0x10000) == .countLow)
