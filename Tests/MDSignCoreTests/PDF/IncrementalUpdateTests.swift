@@ -59,6 +59,51 @@ import Testing
         #expect(try PDFFile(data: out).object(r).dictValue?["Marker"] == .int(42))   // still readable (via rebuild)
     }
 
+    /// An object found only before `%PDF-` (inside the bytes a container put in front) would get a negative
+    /// header-relative offset in the rebuilt table; it is left out (listed as free) instead.
+    @Test func objectFoundOnlyBeforeTheHeaderIsNotListed() throws {
+        let junk = Data("envelope\n9 0 obj<</Junk 1>>endobj\n".utf8)
+        let body = Data(("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+            + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]>>endobj\n"
+            + "trailer<</Size 4/Root 1 0 R>>\n").utf8)       // no startxref: forces reconstruction
+        let src = junk + body
+        let f = try PDFFile(data: src)
+        #expect(f.wasReconstructed); #expect(f.headerOffset == junk.count)
+        #expect(f.objectRefs.contains(ObjRef(num: 9, gen: 0)))   // the scan from byte 0 does find it
+        var u = IncrementalUpdate(file: f)
+        let r = u.allocate()
+        u.set(r, .dict(PDFDict([("Marker", .int(42))])))
+        let out = u.write().data
+        #expect(out.prefix(src.count) == src)
+
+        // Rows of the new classic table: (number, offset text, kind). Rows end in CR LF, one Swift Character.
+        let xref = try #require(out.range(of: Data("\nxref\n".utf8), options: .backwards)).upperBound
+        let lines = String(decoding: out[xref...], as: UTF8.self).components(separatedBy: "trailer")[0]
+            .split(whereSeparator: { $0.isNewline }).map(String.init)
+        var rows: [(num: Int, offset: String, kind: String)] = [], index = 0
+        while index < lines.count {
+            let header = lines[index].split(separator: " ").compactMap { Int($0) }
+            guard header.count == 2, index + header[1] < lines.count else { break }
+            for k in 0..<header[1] {
+                let parts = lines[index + 1 + k].split(separator: " ").map(String.init)
+                guard parts.count == 3 else { Issue.record("bad row \(lines[index + 1 + k])"); continue }
+                rows.append((header[0] + k, parts[0], parts[2]))
+            }
+            index += 1 + header[1]
+        }
+        #expect(!rows.isEmpty)
+        for row in rows where row.kind == "n" {
+            let digitsOnly = row.offset.allSatisfy { $0.isNumber }
+            #expect(digitsOnly, Comment(rawValue: "row \(row.num): \(row.offset)"))
+            if let offset = Int(row.offset) {
+                #expect(out[(junk.count + offset)...].starts(with: Data("\(row.num) 0 obj".utf8)), "row \(row.num)")
+            }
+        }
+        #expect(rows.first { $0.num == 9 }?.kind != "n")
+        #expect(try PDFFile(data: out).object(r).dictValue?["Marker"] == .int(42))
+    }
+
     @Test func allocationStartsAtFileSize() throws {
         let f = try PDFFile(data: TestEnv.pdf("classic"))
         var u = IncrementalUpdate(file: f)

@@ -51,7 +51,8 @@ public struct IncrementalUpdate {
         if full {
             for ref in file.objectRefs {
                 switch file.xrefEntry(ref.num) {
-                case .inUse(let offset, let gen)?: entries[ref.num] = .inUse(offset: offset, gen: gen)
+                // An object found only before the header has no header-relative offset: it is left out (free).
+                case .inUse(let offset, let gen)? where offset >= shift: entries[ref.num] = .inUse(offset: offset, gen: gen)
                 case .compressed(let stream, let index)?: entries[ref.num] = .compressed(stream: stream, index: index)
                 default: break
                 }
