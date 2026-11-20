@@ -21,10 +21,13 @@ import Testing
     @Test(.enabled(if: TestEnv.integration)) func secondModuleSurvivesFirstBeingReleased() async throws {
         TestEnv.configureSoftHSM()
         let second = try PKCS11Module(libraryPath: TestEnv.softHSMLibrary)
+        weak var weakFirst: PKCS11Module?
         do {
             let first = try PKCS11Module(libraryPath: TestEnv.softHSMLibrary)
+            weakFirst = first
             _ = try await first.slotsWithTokens()
         }
+        #expect(weakFirst == nil)   // the first lease really was released
         let slot = try #require(try await second.slotsWithTokens().first { $0.token.label == "MDSignTest" })
         let certs = try await second.certificates(slot: slot.slotID)
         #expect(certs.count == 4)

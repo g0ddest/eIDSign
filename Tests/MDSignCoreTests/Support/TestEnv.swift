@@ -16,9 +16,15 @@ enum TestEnv {
         Bundle.module.resourceURL!.appendingPathComponent("Fixtures")
     }
 
-    static func configureSoftHSM() {
+    /// setenv runs exactly once per process: tests run in parallel, and a second setenv
+    /// could race with SoftHSM's getenv inside C_Initialize.
+    private static let softHSMConfigured: Void = {
         let conf = repoRoot.appendingPathComponent(".build/softhsm/softhsm2.conf").path
         setenv("SOFTHSM2_CONF", conf, 1)
+    }()
+
+    static func configureSoftHSM() {
+        _ = softHSMConfigured
     }
 
     static func pdf(_ name: String) throws -> Data {

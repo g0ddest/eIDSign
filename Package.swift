@@ -33,7 +33,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MDSignCoreTests",
-            dependencies: ["MDSignCore"],
+            dependencies: ["MDSignCore", "CPKCS11"],
             resources: [.copy("Fixtures")]
         ),
     ],
