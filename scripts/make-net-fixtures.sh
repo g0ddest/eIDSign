@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates TSA test fixtures from the EXISTING test PKI (read-only; never touches Fixtures/pki).
-# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der}
+# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der,ocsp-request.der}
 set -euo pipefail
 
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
@@ -43,4 +43,6 @@ head -c 32 /dev/urandom > "$OUT/tsa-data.bin"
 "$OPENSSL" ts -reply -config "$WORK/ts.cnf" -section tsa_config \
     -queryfile "$OUT/tsa-request.tsq" -out "$OUT/tsa-response.tsr"
 "$OPENSSL" ts -reply -in "$OUT/tsa-response.tsr" -token_out -out "$OUT/tsa-token.der"
+# OCSP request for signer-rsa (issuer sub-ca), used by the local-responder integration test.
+"$OPENSSL" ocsp -issuer "$PKI/sub-ca.pem" -cert "$PKI/signer-rsa.pem" -reqout "$OUT/ocsp-request.der"
 echo "Wrote $OUT"

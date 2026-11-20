@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local test servers for integration tests (MDSIGN_INTEGRATION=1):
 #   18081  static HTTP server over Tests/MDSignCoreTests/Fixtures/pki   (AIA caIssuers, CRLs)
-#   18082  OCSP responder (openssl ocsp, sub-ca database)
+#   18082  OCSP responder (scripts/ocsp_server.py, sub-ca database)
 #   18083  RFC 3161 TSA (scripts/tsa_server.py)
 # Usage: scripts/test-env.sh up|down|status
 set -euo pipefail
@@ -21,15 +21,28 @@ is_running() {
     [[ -f "$pf" ]] && kill -0 "$(cat "$pf")" 2>/dev/null
 }
 
+# Readiness = a REAL request per service (an empty TCP connect is not a valid probe).
+probe() {
+    case "$1" in
+        pki) curl -sf -m 3 -o /dev/null "http://127.0.0.1:18081/root-ca.der" ;;
+        ocsp) "$OPENSSL" ocsp -issuer "$PKI/sub-ca.pem" -cert "$PKI/signer-rsa.pem" -url http://127.0.0.1:18082 \
+                  -no_cert_verify -timeout 3 2>/dev/null | grep -q ": good" ;;
+        tsa) local q; q="$(mktemp)"
+             echo probe | "$OPENSSL" ts -query -data /dev/stdin -sha256 -cert -out "$q" 2>/dev/null
+             curl -sf -m 5 -o /dev/null -H 'Content-Type: application/timestamp-query' --data-binary "@$q" \
+                  http://127.0.0.1:18083/
+             local rc=$?; rm -f "$q"; return $rc ;;
+    esac
+}
+
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 start() {
     local name="$1" log="$STATE/$1.log"
     case "$name" in
         pki) nohup "$PYTHON" -I -m http.server 18081 --bind 127.0.0.1 --directory "$PKI" >"$log" 2>&1 & ;;
-        # openssl ocsp -port takes only a port number (no host), so it listens on all interfaces.
-        ocsp) nohup "$OPENSSL" ocsp -index "$PKI/db/sub/index.txt" -port 18082 -rsigner "$PKI/ocsp.pem" \
-                  -rkey "$PKI/ocsp.key.pem" -CA "$PKI/sub-ca.pem" -text >"$log" 2>&1 & ;;
+        ocsp) nohup "$PYTHON" -I "$ROOT/scripts/ocsp_server.py" --port 18082 --pki "$PKI" \
+                  --openssl "$OPENSSL" >"$log" 2>&1 & ;;
         tsa) nohup "$PYTHON" -I "$ROOT/scripts/tsa_server.py" --port 18083 --pki "$PKI" --workdir "$STATE" \
                   --openssl "$OPENSSL" >"$log" 2>&1 & ;;
     esac
@@ -48,7 +61,7 @@ cmd_up() {
     done
     for _ in $(seq 1 100); do
         local ready=1
-        for name in "${SERVICES[@]}"; do port_open "$(port_of "$name")" || ready=0; done
+        for name in "${SERVICES[@]}"; do probe "$name" || ready=0; done
         if [[ $ready == 1 ]]; then cmd_status; return 0; fi
         sleep 0.1
     done

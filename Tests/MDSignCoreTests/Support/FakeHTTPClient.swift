@@ -12,15 +12,15 @@ final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
     private let passthrough: HTTPClient?
 
     /// Routes are keyed by the full URL string or by "host:port/path" (path may be empty).
-    init(_ routes: [String: Route] = [:], failures: [String: Int] = [:], passthrough: HTTPClient? = nil) {
+    init(_ routes: [String: Route] = [:], passthrough: HTTPClient? = nil, failures: [String: Int] = [:]) {
         self.routes = routes
         self.remainingFailures = failures
         self.passthrough = passthrough
     }
 
-    convenience init(_ routes: [URL: Route], failures: [String: Int] = [:], passthrough: HTTPClient? = nil) {
+    convenience init(_ routes: [URL: Route], passthrough: HTTPClient? = nil, failures: [String: Int] = [:]) {
         self.init(Dictionary(uniqueKeysWithValues: routes.map { ($0.key.absoluteString, $0.value) }),
-                  failures: failures, passthrough: passthrough)
+                  passthrough: passthrough, failures: failures)
     }
 
     /// Every request received so far, in order (including failed and passed-through ones).

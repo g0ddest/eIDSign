@@ -53,6 +53,7 @@ public struct URLSessionHTTPClient: HTTPClient {
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForResource = 60     // hard upper bound; request.timeout is the per-call total
         session = URLSession(configuration: configuration)
     }
 
@@ -62,6 +63,21 @@ public struct URLSessionHTTPClient: HTTPClient {
         urlRequest.httpBody = request.body
         if let contentType = request.contentType { urlRequest.setValue(contentType, forHTTPHeaderField: "Content-Type") }
 
+        // `timeoutInterval` is only an idle timeout, so the total time per call is enforced by racing a deadline.
+        let timeout = request.timeout
+        let prepared = urlRequest
+        return try await withThrowingTaskGroup(of: HTTPResponse.self) { group in
+            group.addTask { try await self.fetch(prepared) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(timeout))
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
+    }
+
+    private func fetch(_ urlRequest: URLRequest) async throws -> HTTPResponse {
         let (bytes, response) = try await session.bytes(for: urlRequest)
         guard let http = response as? HTTPURLResponse else { throw HTTPClientError.invalidResponse }
         if http.expectedContentLength > Int64(Self.maxBodySize) { throw HTTPClientError.responseTooLarge }

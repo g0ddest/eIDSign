@@ -121,7 +121,7 @@ struct TSAClientTests {
 
     @Test func fakeFailuresThenPassThrough() async throws {
         let backend = FakeHTTPClient(["127.0.0.1:18083/x": (200, Data("ok".utf8))])
-        let http = FakeHTTPClient(failures: ["127.0.0.1:18083": 2], passthrough: backend)
+        let http = FakeHTTPClient(passthrough: backend, failures: ["127.0.0.1:18083": 2])
         let request = HTTPRequest(url: URL(string: "http://127.0.0.1:18083/x")!)
         for _ in 0..<2 { await #expect(throws: URLError.self) { try await http.send(request) } }
         #expect(try await http.send(request).body == Data("ok".utf8))
