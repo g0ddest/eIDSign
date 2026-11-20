@@ -258,6 +258,32 @@ import Testing
         #expect(try !metadataModel("/Type /Metadata /Filter /DCTDecode", "pdfaid:part=\"1\"").isPDFA1)
     }
 
+    @Test(arguments: [
+        "<rdf:Description pdfaid:part=\"10\"/>",
+        "<pdfaid:part>1x</pdfaid:part>",
+        "<pdfaid:part>10</pdfaid:part>",
+        "<pdfaid:partner>1</pdfaid:partner>",
+        "<pdfaid:part>1",
+    ])
+    func pdfa1Rejections(xmp: String) throws {
+        #expect(try !metadataModel("/Type /Metadata", xmp).isPDFA1)
+    }
+
+    @Test func pdfa1DetectionIsLinearOnHostileXMP() throws {
+        let xmp = String(repeating: "<pdfaid:part ", count: 16_000)
+        let start = ContinuousClock.now
+        #expect(try !metadataModel("/Type /Metadata", xmp).isPDFA1)
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
+    @Test func selfListingFieldKidsAreLinear() throws {
+        let kids = String(repeating: "4 0 R ", count: 8000)
+        let start = ContinuousClock.now
+        let m = try formModel("4 0 R", extra: ["<< /T (a) /FT /Sig /Kids [\(kids)] >>"])
+        #expect(m.signatureFieldNames == ["a"])
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
     private func permsModel(_ sigDict: String) throws -> PDFDocumentModel {
         try model([
             "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP 4 0 R >> >>",

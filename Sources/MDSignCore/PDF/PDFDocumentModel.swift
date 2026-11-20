@@ -43,7 +43,9 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
 
         var fields = FieldWalker(reader: reader, limit: file.objectRefs.count)
         if let fieldArray = reader.dict(catalog["AcroForm"])?["Fields"] {
-            for entry in reader.array(fieldArray) ?? [] { fields.visit(entry, parentName: nil, inheritedType: nil, depth: 0) }
+            for (_, node) in fields.claim(reader.array(fieldArray) ?? []) {
+                fields.visit(node, parentName: nil, inheritedType: nil, depth: 0)
+            }
         }
 
         self.file = file
@@ -67,10 +69,55 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
 
     private static func detectPDFA1(catalog: PDFDict, reader: Reader) -> Bool {
         guard case .stream(let s) = reader.resolve(catalog["Metadata"]), let xmp = try? s.decodedData() else { return false }
-        let text = String(decoding: xmp, as: UTF8.self)
-        // Attribute form, or element form (possibly carrying its own xmlns:pdfaid declaration).
-        let pattern = #"pdfaid:part\s*=\s*(?:"1"|'1')|<pdfaid:part(?:\s[^>]*)?>\s*1\s*</pdfaid:part>"#
-        return text.range(of: pattern, options: .regularExpression) != nil
+        return hasPDFA1Part(xmp.prefix(maxXMPBytes))
+    }
+
+    private static let maxXMPBytes = 1 << 20
+    private static let xmpWindow = 256
+
+    /// Linear scan for `pdfaid:part` with value 1: attribute form (either quote) or element form
+    /// (optional attributes such as xmlns:pdfaid). Each hit inspects at most `xmpWindow` bytes.
+    static func hasPDFA1Part(_ xmp: some Collection<UInt8>) -> Bool {
+        let bytes = [UInt8](xmp)
+        let needle = Array("pdfaid:part".utf8)
+        guard bytes.count >= needle.count else { return false }
+        func isSpace(_ b: UInt8) -> Bool { b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D }
+        var i = 0
+        while i <= bytes.count - needle.count {
+            guard bytes[i] == needle[0], bytes[i..<(i + needle.count)].elementsEqual(needle) else { i += 1; continue }
+            defer { i += needle.count }
+            let end = min(bytes.count, i + needle.count + xmpWindow)
+            var j = i + needle.count
+            func skipSpaces() { while j < end, isSpace(bytes[j]) { j += 1 } }
+            func take(_ b: UInt8) -> Bool { if j < end, bytes[j] == b { j += 1; return true }; return false }
+            if j < end, bytes[j] == UInt8(ascii: "=") || isSpace(bytes[j]) {
+                // Attribute form.
+                skipSpaces()
+                if take(UInt8(ascii: "=")) {
+                    skipSpaces()
+                    if j < end, bytes[j] == 0x22 || bytes[j] == 0x27 {
+                        let quote = bytes[j]
+                        j += 1
+                        if take(UInt8(ascii: "1")), take(quote) { return true }
+                    }
+                }
+            }
+            // Element form: `<pdfaid:part` + (ws attrs)? + `>` 1 `</pdfaid:part`.
+            guard i > 0, bytes[i - 1] == UInt8(ascii: "<") else { continue }
+            j = i + needle.count
+            if j < end, isSpace(bytes[j]) {
+                while j < end, bytes[j] != UInt8(ascii: ">") { j += 1 }
+            }
+            guard take(UInt8(ascii: ">")) else { continue }
+            skipSpaces()
+            guard take(UInt8(ascii: "1")) else { continue }
+            skipSpaces()
+            if take(UInt8(ascii: "<")), take(UInt8(ascii: "/")) {
+                let close = Array("pdfaid:part".utf8)
+                if j + close.count <= bytes.count, bytes[j..<(j + close.count)].elementsEqual(close) { return true }
+            }
+        }
+        return false
     }
 
     private static func docMDP(catalog: PDFDict, reader: Reader) -> Int? {
@@ -174,14 +221,24 @@ private struct FieldWalker {
         self.limit = limit
     }
 
-    mutating func visit(_ entry: PDFObject, parentName: String?, inheritedType: String?, depth: Int) {
+    /// Resolves each entry once, dropping duplicates, already-visited refs and non-dictionaries
+    /// before any parsing of repeated entries; claimed refs are marked visited.
+    mutating func claim(_ entries: [PDFObject]) -> [(ref: ObjRef?, node: PDFDict)] {
+        var result: [(ref: ObjRef?, node: PDFDict)] = []
+        for entry in entries {
+            if count + result.count >= limit { break }
+            if let ref = entry.refValue, !visited.insert(ref).inserted { continue }
+            if let node = reader.dict(entry) { result.append((entry.refValue, node)) }
+        }
+        return result
+    }
+
+    mutating func visit(_ node: PDFDict, parentName: String?, inheritedType: String?, depth: Int) {
         guard depth <= PDFDocumentModel.maxDepth, count < limit else { return }
-        if let ref = entry.refValue, !visited.insert(ref).inserted { return }
-        guard let node = reader.dict(entry) else { return }
         count += 1
 
         let type = reader.resolve(node["FT"]).nameValue ?? inheritedType
-        let kids = (reader.array(node["Kids"]) ?? []).filter { reader.dict($0) != nil }
+        let kids = claim(reader.array(node["Kids"]) ?? [])
         var name = parentName
         var hasPartialName = false
         if let t = reader.resolve(node["T"]).stringBytes {
@@ -190,15 +247,14 @@ private struct FieldWalker {
             hasPartialName = true
         }
 
-        let childFields = kids.filter { reader.dict($0)?["T"] != nil }
         if hasPartialName, let name {
             allNames.insert(name)
-            if type == "Sig", childFields.isEmpty {
+            if type == "Sig", !kids.contains(where: { $0.node["T"] != nil }) {
                 signatureNames.append(name)
                 if reader.dict(node["V"]) != nil { signedCount += 1 }
             }
         }
-        for kid in kids { visit(kid, parentName: name, inheritedType: type, depth: depth + 1) }
+        for kid in kids { visit(kid.node, parentName: name, inheritedType: type, depth: depth + 1) }
     }
 }
 
