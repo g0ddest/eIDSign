@@ -79,6 +79,11 @@ def make_handler(openssl, config):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128   # default 5 overflows under parallel tests (connection resets)
+    daemon_threads = True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18083)
@@ -88,7 +93,7 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.workdir, exist_ok=True)
     config = write_config(args.workdir, os.path.abspath(args.pki))
-    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(args.openssl, config)).serve_forever()
+    Server(("127.0.0.1", args.port), make_handler(args.openssl, config)).serve_forever()
 
 
 if __name__ == "__main__":

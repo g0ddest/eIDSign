@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import MDSignCore
 
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); defer { lock.unlock() }; value = true }
+}
+
 struct HTTPClientTests {
     typealias Step = ScriptedServer.Step
 
@@ -100,6 +107,59 @@ struct HTTPClientTests {
             let server = try await ScriptedServer { _, _ in [.send(Data(body.utf8)), .close] }
             defer { server.stop() }
             await #expect(throws: HTTPClientError.malformedResponse) { try await URLSessionHTTPClient().send(Self.get(server.url)) }
+        }
+    }
+
+    @Test func negativeOrSignedChunkSizeIsMalformedNotATrap() async throws {
+        for size in ["-1", "-FFFFFFF", "+5", "0x5", ""] {
+            let server = try await ScriptedServer { _, _ in
+                [.send(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\(size)\r\nhello\r\n0\r\n\r\n".utf8)), .close]
+            }
+            defer { server.stop() }
+            await #expect(throws: HTTPClientError.malformedResponse) { try await URLSessionHTTPClient().send(Self.get(server.url)) }
+        }
+    }
+
+    @Test func signedContentLengthIsMalformed() async throws {
+        for length in ["+2", "-1", " 2x", "0x2"] {
+            let server = try await ScriptedServer { _, _ in [.send(Data("HTTP/1.1 200 OK\r\nContent-Length: \(length)\r\n\r\nab".utf8)), .close] }
+            defer { server.stop() }
+            await #expect(throws: HTTPClientError.malformedResponse) { try await URLSessionHTTPClient().send(Self.get(server.url)) }
+        }
+    }
+
+    @Test func interimResponsesAreSkipped() async throws {
+        let server = try await ScriptedServer { _, _ in
+            [.send(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))] + ScriptedServer.response(body: Data("ok".utf8))
+        }
+        defer { server.stop() }
+        let response = try await URLSessionHTTPClient().send(Self.get(server.url))
+        #expect(response.status == 200)
+        #expect(response.body == Data("ok".utf8))
+    }
+
+    @Test func alreadyCancelledCallReturnsPromptly() async throws {
+        let server = try await ScriptedServer { _, _ in [.wait(30)] }
+        defer { server.stop() }
+        let finished = Flag()
+        let url = server.url
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }      // guarantee: send starts already cancelled
+            _ = try? await URLSessionHTTPClient().send(HTTPRequest(url: url, timeout: 3))
+            finished.set()
+        }
+        task.cancel()
+        for _ in 0..<60 where !finished.isSet { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(finished.isSet)
+    }
+
+    @Test func manyCloseDelimitedBodiesAllReadToEOF() async throws {
+        // The last bytes and the end of the stream may arrive in one receive completion.
+        let server = try await ScriptedServer { _, _ in ScriptedServer.response(body: Data("x".utf8), contentLength: false) }
+        defer { server.stop() }
+        let client = URLSessionHTTPClient()
+        for _ in 0..<100 {
+            #expect(try await client.send(Self.get(server.url)).body == Data("x".utf8))
         }
     }
 

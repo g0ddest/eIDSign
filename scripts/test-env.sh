@@ -40,7 +40,7 @@ port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 start() {
     local name="$1" log="$STATE/$1.log"
     case "$name" in
-        pki) nohup "$PYTHON" -I -m http.server 18081 --bind 127.0.0.1 --directory "$PKI" >"$log" 2>&1 & ;;
+        pki) nohup "$PYTHON" -I "$ROOT/scripts/static_server.py" --port 18081 --directory "$PKI" >"$log" 2>&1 & ;;
         ocsp) nohup "$PYTHON" -I "$ROOT/scripts/ocsp_server.py" --port 18082 --pki "$PKI" \
                   --openssl "$OPENSSL" >"$log" 2>&1 & ;;
         tsa) nohup "$PYTHON" -I "$ROOT/scripts/tsa_server.py" --port 18083 --pki "$PKI" --workdir "$STATE" \

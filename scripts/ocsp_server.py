@@ -68,13 +68,18 @@ def make_handler(openssl, pki):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128   # default 5 overflows under parallel tests (connection resets)
+    daemon_threads = True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18082)
     parser.add_argument("--pki", required=True)
     parser.add_argument("--openssl", default=OPENSSL_DEFAULT)
     args = parser.parse_args()
-    ThreadingHTTPServer(("127.0.0.1", args.port),
+    Server(("127.0.0.1", args.port),
                         make_handler(args.openssl, os.path.abspath(args.pki))).serve_forever()
 
 

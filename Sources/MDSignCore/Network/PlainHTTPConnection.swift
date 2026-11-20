@@ -14,20 +14,29 @@ struct RawHTTPResponse: Sendable {
 enum PlainHTTPConnection {
     static let maxHeaderSize = 64 * 1024
     private static let maxLineSize = 4096
+    private static let maxInterimResponses = 8
+
+    private static func isASCIIDigit(_ byte: UInt8) -> Bool { (0x30...0x39).contains(byte) }
+    private static func isASCIIHexDigit(_ byte: UInt8) -> Bool {
+        isASCIIDigit(byte) || (0x41...0x46).contains(byte) || (0x61...0x66).contains(byte)
+    }
 
     static func perform(_ request: HTTPRequest, maxBodySize: Int) async throws -> RawHTTPResponse {
         guard let host = request.url.host(percentEncoded: false), !host.isEmpty,
               let port = NWEndpoint.Port(rawValue: UInt16(clamping: request.url.port ?? 80)) else {
             throw HTTPClientError.invalidResponse
         }
+        try Task.checkCancellation()
         let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        let gate = StartGate()
         return try await withTaskCancellationHandler {
             defer { connection.cancel() }
-            try await connect(connection)
+            try await connect(connection, gate: gate)
             try await send(connection, serialize(request, host: host))
             var reader = Reader(connection: connection)
             return try await readResponse(&reader, maxBodySize: maxBodySize)
         } onCancel: {
+            gate.cancel()
             connection.cancel()
         }
     }
@@ -54,12 +63,22 @@ enum PlainHTTPConnection {
     // MARK: Response
 
     private static func readResponse(_ reader: inout Reader, maxBodySize: Int) async throws -> RawHTTPResponse {
-        let head = try await reader.readHead()
-        guard let text = String(data: head, encoding: .isoLatin1) else { throw HTTPClientError.malformedResponse }
-        var lines = text.components(separatedBy: "\r\n")
-        let statusParts = lines.removeFirst().split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
-        guard statusParts.count >= 2, statusParts[0].hasPrefix("HTTP/1."), statusParts[1].count == 3,
-              let status = Int(statusParts[1]), (100...599).contains(status) else { throw HTTPClientError.malformedResponse }
+        // Interim 1xx responses (RFC 9110 §15.2) precede the final one and are skipped; 101 is not interim.
+        var lines: [String] = []
+        var status = 0
+        for _ in 0..<maxInterimResponses {
+            let head = try await reader.readHead()
+            guard let text = String(data: head, encoding: .isoLatin1) else { throw HTTPClientError.malformedResponse }
+            lines = text.components(separatedBy: "\r\n")
+            let statusParts = lines.removeFirst().split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+            guard statusParts.count >= 2, statusParts[0].hasPrefix("HTTP/1."), statusParts[1].count == 3,
+                  statusParts[1].utf8.allSatisfy(isASCIIDigit), let parsed = Int(statusParts[1]),
+                  (100...599).contains(parsed) else { throw HTTPClientError.malformedResponse }
+            status = parsed
+            if !(100...199).contains(status) || status == 101 { break }
+            status = 0
+        }
+        guard status != 0 else { throw HTTPClientError.malformedResponse }
 
         var headers: [String: String] = [:]
         for line in lines where !line.isEmpty {
@@ -69,13 +88,15 @@ enum PlainHTTPConnection {
             headers[name] = headers[name].map { $0 + ", " + value } ?? value
         }
 
-        if status < 200 || status == 204 || status == 304 { return RawHTTPResponse(status: status, headers: headers, body: Data()) }
+        if status == 101 || status == 204 || status == 304 { return RawHTTPResponse(status: status, headers: headers, body: Data()) }
 
         let body: Data
         if let encoding = headers["transfer-encoding"]?.lowercased(), encoding.contains("chunked") {
             body = try await readChunked(&reader, maxBodySize: maxBodySize)
         } else if let length = headers["content-length"] {
-            guard let count = Int(length), count >= 0 else { throw HTTPClientError.malformedResponse }
+            guard !length.isEmpty, length.count <= 18, length.utf8.allSatisfy(isASCIIDigit), let count = Int(length) else {
+                throw HTTPClientError.malformedResponse
+            }
             if count > maxBodySize { throw HTTPClientError.responseTooLarge }
             body = try await reader.readExactly(count)
         } else {
@@ -90,7 +111,8 @@ enum PlainHTTPConnection {
             let line = try await reader.readLine(limit: maxLineSize)
             let sizeText = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]
                 .trimmingCharacters(in: .whitespaces)
-            guard !sizeText.isEmpty, sizeText.count <= 8, let size = Int(sizeText, radix: 16) else {
+            guard !sizeText.isEmpty, sizeText.count <= 8, sizeText.utf8.allSatisfy(isASCIIHexDigit),
+                  let size = Int(sizeText, radix: 16), size >= 0 else {
                 throw HTTPClientError.malformedResponse
             }
             if size == 0 {
@@ -115,9 +137,11 @@ enum PlainHTTPConnection {
         /// Reads more bytes into the buffer; false at end of stream.
         mutating func fill() async throws -> Bool {
             if eof { return false }
-            let chunk = try await PlainHTTPConnection.receive(connection)
-            guard let chunk else { eof = true; return false }
-            if chunk.isEmpty { return try await fill() }
+            let (chunk, isComplete) = try await PlainHTTPConnection.receive(connection)
+            // The final bytes and the end of the stream can arrive in one completion; receiving again after
+            // `isComplete` would fail with ENODATA instead of reporting EOF.
+            if isComplete { eof = true }
+            guard let chunk, !chunk.isEmpty else { return isComplete ? false : try await fill() }
             buffer.append(chunk)
             return true
         }
@@ -150,6 +174,7 @@ enum PlainHTTPConnection {
         }
 
         mutating func readExactly(_ count: Int) async throws -> Data {
+            guard count >= 0 else { throw HTTPClientError.malformedResponse }
             while buffer.count < count {
                 guard try await fill() else { throw HTTPClientError.malformedResponse }     // truncated
             }
@@ -175,7 +200,22 @@ enum PlainHTTPConnection {
         func claim() -> Bool { lock.lock(); defer { lock.unlock() }; defer { done = true }; return !done }
     }
 
-    private static func connect(_ connection: NWConnection) async throws {
+    /// Makes "cancelled" and "started" mutually exclusive: an NWConnection cancelled before `start()` never reports
+    /// any state, so a call cancelled that early must not start the connection and wait for it.
+    private final class StartGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+        /// Starts the connection unless the call was already cancelled.
+        func start(_ connection: NWConnection, queue: DispatchQueue) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if cancelled { return false }
+            connection.start(queue: queue)
+            return true
+        }
+    }
+
+    private static func connect(_ connection: NWConnection, gate: StartGate) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let once = Once()
             connection.stateUpdateHandler = { state in
@@ -186,7 +226,9 @@ enum PlainHTTPConnection {
                 default: break
                 }
             }
-            connection.start(queue: DispatchQueue(label: "PlainHTTPConnection"))
+            if !gate.start(connection, queue: DispatchQueue(label: "PlainHTTPConnection")), once.claim() {
+                continuation.resume(throwing: CancellationError())
+            }
         }
     }
 
@@ -198,14 +240,12 @@ enum PlainHTTPConnection {
         }
     }
 
-    /// Next chunk of bytes; nil at end of stream.
-    fileprivate static func receive(_ connection: NWConnection) async throws -> Data? {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data?, Error>) in
+    /// Next chunk of bytes (if any) and whether the stream ended with it.
+    fileprivate static func receive(_ connection: NWConnection) async throws -> (data: Data?, isComplete: Bool) {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(data: Data?, isComplete: Bool), Error>) in
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, error in
                 if let error { continuation.resume(throwing: error) }
-                else if let data, !data.isEmpty { continuation.resume(returning: data) }
-                else if isComplete { continuation.resume(returning: nil) }
-                else { continuation.resume(returning: Data()) }
+                else { continuation.resume(returning: (data, isComplete)) }
             }
         }
     }

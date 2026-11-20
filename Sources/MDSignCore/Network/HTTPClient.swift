@@ -81,6 +81,7 @@ public struct URLSessionHTTPClient: HTTPClient {
     private func followRedirects(_ initial: HTTPRequest) async throws -> RawHTTPResponse {
         var request = initial
         for hop in 0...Self.maxRedirects {
+            try Task.checkCancellation()
             let response = try await fetch(request)
             guard [301, 302, 303, 307, 308].contains(response.status), let location = response.headers["location"],
                   let next = URL(string: location, relativeTo: request.url)?.absoluteURL else { return response }
