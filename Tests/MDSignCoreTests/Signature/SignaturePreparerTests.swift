@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import PDFKit
 import Testing
 @testable import MDSignCore
@@ -200,52 +201,101 @@ import Testing
         try assertStampUpright(data: classicRotated180(), page: 0, rotate: 180)
     }
 
-    private func assertStampUpright(data: Data, page: Int, rotate: Int) throws {
+    @Test(.enabled(if: TestEnv.integration), arguments: [0, 1, 2]) func stampUprightInPopplerOnRotatedPages(page: Int) throws {
+        let data = try TestEnv.pdf("rotated")
+        let model = try PDFDocumentModel(data: data)
+        try assertStampUprightInPoppler(data: data, page: page, rotate: model.pages[page].rotate)
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func stampUprightInPopplerOnRotate180() throws {
+        try assertStampUprightInPoppler(data: classicRotated180(), page: 0, rotate: 180)
+    }
+
+    private let stampRect = CGRect(x: 100, y: 200, width: 200, height: 80)
+
+    private func signedOutput(_ data: Data, page: Int, rotate: Int) throws -> (out: Data, info: PDFPageInfo) {
         let model = try PDFDocumentModel(data: data)
         let info = model.pages[page]
         #expect(info.rotate == rotate)
-        // Stamp occupies a 200x80 unrotated rect, i.e. 200 wide x 80 tall in page space.
-        let stampRect = CGRect(x: 100, y: 200, width: 200, height: 80)
         let prepared = try SignaturePreparer.prepare(document: model, spec: .fixture(page: page, rect: stampRect))
-        let out = try prepared.embedding(cms: Data(repeating: 1, count: 64))
+        return (try prepared.embedding(cms: Data(repeating: 1, count: 64)), info)
+    }
 
-        // PDFKit does not paint /Widget annotations on pages with /Rotate != 0 (poppler does, and so does PDFKit
-        // for the identical appearance on a /Stamp). Re-label the widget in-place (same byte length) so PDFKit
-        // renders the very same appearance stream.
-        var rendered = out
-        let widgetName = Data("/Subtype /Widget".utf8)
-        let r = try #require(rendered.range(of: widgetName, options: .backwards))
-        rendered.replaceSubrange(r, with: Data("/Subtype /Stamp ".utf8))
-        let doc = try #require(PDFDocument(data: rendered))
-        let pdfPage = try #require(doc.page(at: page))
+    /// Displayed page size and the screen points (y down, 1 unit = 1 pt) a quarter of the stamp's displayed
+    /// height above and below its centre.
+    private func probePoints(_ info: PDFPageInfo, rotate: Int) -> (screen: CGSize, top: CGPoint, bottom: CGPoint) {
         let W = info.cropBox.width, H = info.cropBox.height
-        let screen = (rotate % 180 == 0) ? CGSize(width: W, height: H) : CGSize(width: H, height: W)
-        let thumb = pdfPage.thumbnail(of: screen, for: .cropBox)
-        let cg = try #require(thumb.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let rep = NSBitmapImageRep(cgImage: cg)
-        let scale = CGFloat(rep.pixelsWide) / screen.width
+        let screen = rotate % 180 == 0 ? CGSize(width: W, height: H) : CGSize(width: H, height: W)
+        let dx = stampRect.midX - info.cropBox.minX, dy = stampRect.midY - info.cropBox.minY
+        let c: CGPoint
+        switch rotate {   // unrotated point -> screen point, y up
+        case 90: c = CGPoint(x: dy, y: W - dx)
+        case 180: c = CGPoint(x: W - dx, y: H - dy)
+        case 270: c = CGPoint(x: H - dy, y: dx)
+        default: c = CGPoint(x: dx, y: dy)
+        }
+        let q = (rotate % 180 == 0 ? stampRect.height : stampRect.width) / 4
+        return (screen, CGPoint(x: c.x, y: screen.height - (c.y + q)), CGPoint(x: c.x, y: screen.height - (c.y - q)))
+    }
 
-        // Map an unrotated point to screen coordinates (y up) for the displayed page.
-        func toScreen(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            let dx = x - info.cropBox.minX, dy = y - info.cropBox.minY
-            switch rotate {
-            case 90: return CGPoint(x: dy, y: W - dx)
-            case 180: return CGPoint(x: W - dx, y: H - dy)
-            case 270: return CGPoint(x: H - dy, y: dx)
-            default: return CGPoint(x: dx, y: dy)
-            }
-        }
-        let c = toScreen(stampRect.midX, stampRect.midY)
-        let displayedHeight = rotate % 180 == 0 ? stampRect.height : stampRect.width
-        func color(atScreenY sy: CGFloat) throws -> (r: Double, g: Double, b: Double) {
-            let px = Int(c.x * scale), py = Int((screen.height - sy) * scale)
-            let col = try #require(rep.colorAt(x: px, y: py)?.usingColorSpace(.sRGB))
-            return (col.redComponent, col.greenComponent, col.blueComponent)
-        }
-        let top = try color(atScreenY: c.y + displayedHeight / 4)
-        let bottom = try color(atScreenY: c.y - displayedHeight / 4)
+    private func expectRedOverBlue(top: (r: Double, g: Double, b: Double), bottom: (r: Double, g: Double, b: Double)) {
         #expect(top.r > 0.8 && top.b < 0.3, "top should be red, got \(top)")
         #expect(bottom.b > 0.8 && bottom.r < 0.3, "bottom should be blue, got \(bottom)")
+    }
+
+    private func assertStampUpright(data: Data, page: Int, rotate: Int) throws {
+        let (out, info) = try signedOutput(data, page: page, rotate: rotate)
+        let doc = try #require(PDFDocument(data: out))
+        let pdfPage = try #require(doc.page(at: page))
+        let probe = probePoints(info, rotate: rotate)
+        let thumb = pdfPage.thumbnail(of: probe.screen, for: .cropBox)
+        let cg = try #require(thumb.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let rep = NSBitmapImageRep(cgImage: cg)
+        let scale = CGFloat(rep.pixelsWide) / probe.screen.width
+        func color(_ p: CGPoint) throws -> (r: Double, g: Double, b: Double) {
+            let col = try #require(rep.colorAt(x: Int(p.x * scale), y: Int(p.y * scale))?.usingColorSpace(.sRGB))
+            return (col.redComponent, col.greenComponent, col.blueComponent)
+        }
+        let top = try color(probe.top), bottom = try color(probe.bottom)
+        if rotate == 0 {
+            expectRedOverBlue(top: top, bottom: bottom)
+        } else {
+            // Known PDFKit defect (macOS 27, reproduced also with PDFKit's own `PDFPage.rotation = 90` on an
+            // unrotated page): /Subtype /Widget annotations are not painted on pages with /Rotate != 0 whatever
+            // the appearance (/Matrix, content-stream rotation, /MK /R, field/widget split, /F). The same
+            // appearance renders upright in PDFKit as a /Stamp and in poppler as a widget (see the poppler tests).
+            withKnownIssue("PDFKit does not paint widget annotations on rotated pages") {
+                expectRedOverBlue(top: top, bottom: bottom)
+            }
+        }
+    }
+
+    private func assertStampUprightInPoppler(data: Data, page: Int, rotate: Int) throws {
+        let (out, info) = try signedOutput(data, page: page, rotate: rotate)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-poppler-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let pdf = dir.appendingPathComponent("in.pdf")
+        try out.write(to: pdf)
+        let run = try ExternalTools.run("pdftoppm", ["-png", "-r", "72", "-f", "\(page + 1)", "-l", "\(page + 1)",
+                                                      pdf.path, dir.appendingPathComponent("out").path])
+        #expect(run.status == 0, "\(run.stderr)")
+        let png = try #require(try FileManager.default.contentsOfDirectory(atPath: dir.path).first { $0.hasPrefix("out") && $0.hasSuffix(".png") })
+        let source = try #require(CGImageSourceCreateWithURL(dir.appendingPathComponent(png) as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let ctx = try #require(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
+                                         bytesPerRow: image.width * 4, space: space,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let probe = probePoints(info, rotate: rotate)
+        #expect(abs(CGFloat(image.width) - probe.screen.width) <= 1)
+        func color(_ p: CGPoint) -> (r: Double, g: Double, b: Double) {
+            let i = (Int(p.y) * image.width + Int(p.x)) * 4   // bitmap rows are top-first
+            return (Double(pixels[i]) / 255, Double(pixels[i + 1]) / 255, Double(pixels[i + 2]) / 255)
+        }
+        expectRedOverBlue(top: color(probe.top), bottom: color(probe.bottom))
     }
 
     @Test(.enabled(if: TestEnv.integration)) func preservesExistingSignature() throws {
