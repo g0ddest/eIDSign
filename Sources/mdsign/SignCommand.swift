@@ -45,7 +45,10 @@ struct SignCommand: AsyncParsableCommand {
     @Flag(name: .customLong("no-ltv"), help: "Do not add revocation data (PAdES B-T at best).")
     var noLTV = false
 
-    @Flag(name: .customLong("pin-stdin"), help: "Read the PIN as one line from stdin instead of prompting.")
+    @Flag(name: .customLong("pin-stdin"), help: """
+        For test tokens only: read the PIN as one line from stdin instead of prompting. Refused (no PIN is sent) \
+        when the token reports few PIN attempts left.
+        """)
     var pinStdin = false
 
     @Option(name: [.short, .customLong("output")], help: "Output file (default: <input>-signed.pdf).")

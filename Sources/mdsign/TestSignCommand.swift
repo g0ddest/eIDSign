@@ -14,7 +14,10 @@ struct TestSignCommand: AsyncParsableCommand {
     @Option(name: .customLong("cert-id"), help: "Hex CKA_ID of the certificate to use (default: the preferred signing identity).")
     var certID: String?
 
-    @Flag(name: .customLong("pin-stdin"), help: "Read the PIN as one line from stdin instead of prompting.")
+    @Flag(name: .customLong("pin-stdin"), help: """
+        For test tokens only: read the PIN as one line from stdin instead of prompting. Refused (no PIN is sent) \
+        when the token reports few PIN attempts left.
+        """)
     var pinStdin = false
 
     func run() async throws {

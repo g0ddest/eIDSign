@@ -51,6 +51,41 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)   // no temporary leftovers
     }
 
+    // MARK: --pin-stdin is for test tokens: never sends a PIN when attempts are low (card safety)
+
+    /// SoftHSM reports "user PIN count low" after one wrong PIN. A piped PIN must then never be sent; the flag is still
+    /// set afterwards, which proves it: the correct PIN reaching the token would have cleared it.
+    @Test(.enabled(if: TestEnv.integration)) func pinFromStdinIsRefusedWhenTheTokenReportsFewAttempts() async throws {
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
+        try await token.failLogin()
+        #expect(try await token.pinCountLow)
+
+        let testSign = try await CLI.run(["test-sign", "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--pin-stdin"],
+                                         stdin: "1234\n", token: token)
+        #expect(testSign.status != 0, Comment(rawValue: testSign.stdout + testSign.stderr))
+        #expect(!testSign.stdout.contains("OK "), Comment(rawValue: testSign.stdout))
+        #expect(testSign.stderr.contains("--pin-stdin"), Comment(rawValue: testSign.stderr))
+
+        let dir = try CLI.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let out = dir.appendingPathComponent("out.pdf")
+        let input = TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf")
+        let sign = try await CLI.run(["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--invisible",
+                                      "--no-tsa", "--pin-stdin", "-o", out.path], stdin: "1234\n", token: token)
+        #expect(sign.status != 0, Comment(rawValue: sign.stdout + sign.stderr))
+        #expect(!FileManager.default.fileExists(atPath: out.path))
+        #expect(try await token.pinCountLow, "a PIN reached the token: a login cleared the count-low flag")
+    }
+
+    @Test func pinStdinHelpSaysTestTokensOnly() async throws {
+        for command in ["sign", "test-sign"] {
+            let r = try await CLI.run([command, "--help", "--lib", CLI.nowhere])
+            let help = (r.stdout + r.stderr).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            #expect(help.contains("--pin-stdin For test tokens only"), Comment(rawValue: help))
+        }
+    }
+
     // MARK: Validation that must happen before the driver is loaded or a PIN is read.
     // Always run (no integration flag): `--lib` points nowhere and no PIN is sent, so the card is never reachable.
 

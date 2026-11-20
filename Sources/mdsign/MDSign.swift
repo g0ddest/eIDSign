@@ -134,6 +134,8 @@ func selectIdentity(from identities: [SigningIdentity], certID: String?) throws 
 typealias PINReader = @Sendable (_ prompt: String, _ fromStdin: Bool) throws -> [UInt8]
 
 /// The PIN prompt shared by the signing commands: attempt hints on stderr, the PIN read without echo (or from stdin).
+/// A PIN from stdin (`--pin-stdin`, meant for test tokens) is only ever sent while the token reports a normal attempt
+/// count: nobody sees the warning before a piped PIN goes out, and one wrong PIN at the final attempt blocks the card.
 func makePinSource(fromStdin: Bool, read: @escaping PINReader = PINInput.read) -> PinSource {
     { request in
         FileHandle.standardError.write(Data("Token: \(request.tokenLabel)\n".utf8))
@@ -141,6 +143,11 @@ func makePinSource(fromStdin: Bool, read: @escaping PINReader = PINInput.read) -
         case .finalTry: printWarning("final PIN attempt: one more wrong PIN will block the card")
         case .countLow: printWarning("only a few PIN attempts remain before the card is blocked")
         case .normal: break
+        }
+        if fromStdin, request.hint != .normal {
+            printError("--pin-stdin is for test tokens only and never sends a PIN when few attempts remain; "
+                + "no PIN was sent to the card (enter it at the prompt instead, without --pin-stdin)")
+            throw CancellationError()
         }
         do {
             return try read("PIN: ", fromStdin)
