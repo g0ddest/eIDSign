@@ -1,53 +1,31 @@
 import CPKCS11
 import Foundation
 
-/// Owns the dlopen'ed PKCS#11 library and its initialization state.
-/// `C_Finalize` runs when the last reference goes away.
-private final class PKCS11Library: @unchecked Sendable {
+/// One module's share of the process-wide library state; releases it on deinit.
+private final class PKCS11Lease: @unchecked Sendable {
     let functions: UnsafeMutablePointer<CK_FUNCTION_LIST>
-    private let handle: UnsafeMutableRawPointer
+    private let path: String
 
     init(path: String) throws {
-        guard let handle = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
+        let resolved = PKCS11LibraryRegistry.resolvedPath(path)
+        do {
+            functions = try PKCS11LibraryRegistry.shared.acquire(path: resolved)
+        } catch SigningProviderError.driverLoadFailed {
             throw SigningProviderError.driverLoadFailed(path)
         }
-        guard let symbol = dlsym(handle, "C_GetFunctionList") else {
-            dlclose(handle)
-            throw SigningProviderError.driverLoadFailed(path)
-        }
-        let getFunctionList = unsafeBitCast(symbol, to: CK_C_GetFunctionList.self)
-        var list: UnsafeMutablePointer<CK_FUNCTION_LIST>?
-        guard getFunctionList(&list) == CKR_OK, let list else {
-            dlclose(handle)
-            throw SigningProviderError.driverLoadFailed(path)
-        }
-        var args = CK_C_INITIALIZE_ARGS()
-        args.flags = CK_FLAGS(CKF_OS_LOCKING_OK)
-        let rv = withUnsafeMutablePointer(to: &args) { pointer in
-            list.pointee.C_Initialize!(UnsafeMutableRawPointer(pointer))
-        }
-        guard rv == CKR_OK || rv == CKR_CRYPTOKI_ALREADY_INITIALIZED else {
-            dlclose(handle)
-            throw SigningProviderError.pkcs11(function: "C_Initialize", rv: UInt(rv))
-        }
-        self.handle = handle
-        self.functions = list
+        self.path = resolved
     }
 
-    deinit {
-        _ = functions.pointee.C_Finalize?(nil)
-        // The library stays loaded: other PKCS11Library instances for the same
-        // path share its global state, and unloading buys nothing here.
-    }
+    deinit { PKCS11LibraryRegistry.shared.release(path: path) }
 }
 
 public actor PKCS11Module {
-    private let library: PKCS11Library
+    private let library: PKCS11Lease
     private var functions: UnsafeMutablePointer<CK_FUNCTION_LIST> { library.functions }
 
-    /// dlopen + C_GetFunctionList + C_Initialize(CKF_OS_LOCKING_OK)
+    /// Acquires the shared, initialized library (dlopen + C_GetFunctionList + C_Initialize).
     public init(libraryPath: String) throws {
-        library = try PKCS11Library(path: libraryPath)
+        library = try PKCS11Lease(path: libraryPath)
     }
 
     public func slotsWithTokens() throws -> [PKCS11Slot] {
