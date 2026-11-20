@@ -155,6 +155,84 @@ import Testing
         #expect(q.signedBytesDigest() == p.signedBytesDigest())
     }
 
+    private func stampImage(_ data: Data) throws -> PDFStream {
+        let w = try TestPDF.widget(data, page: 0)
+        let form = try #require(try TestPDF.streams(data, w, "AP").first)
+        let f = try PDFFile(data: data)
+        let res = try #require(try f.resolve(form.dict["Resources"] ?? .null).dictValue)
+        let xo = try #require(try f.resolve(res["XObject"] ?? .null).dictValue)
+        let imRef = try #require(xo["Im1"])
+        guard case .stream(let img) = try f.resolve(imRef) else { throw PDFError.malformed("no image") }
+        return img
+    }
+
+    @Test func pdfa1UsesICCBasedSRGB() throws {
+        let data = try prepare("pdfa1", .fixture(rect: rect)).data
+        let img = try stampImage(data)
+        let cs = try #require(img.dict["ColorSpace"]?.arrayValue)
+        #expect(cs.first == .name("ICCBased"))
+        let f = try PDFFile(data: data)
+        guard case .stream(let icc) = try f.resolve(try #require(cs.last)) else { Issue.record("no ICC stream"); return }
+        #expect(icc.dict["N"] == .int(3))
+        let profile = try icc.decodedData()
+        #expect(profile.count > 128)
+        #expect(Data(profile.dropFirst(36).prefix(4)) == Data("acsp".utf8))
+        #expect(img.dict["SMask"] == nil)
+    }
+
+    @Test func nonPDFAKeepsDeviceRGB() throws {
+        let img = try stampImage(prepare("classic", .fixture(rect: rect)).data)
+        #expect(img.dict["ColorSpace"] == .name("DeviceRGB"))
+    }
+
+    /// classic.pdf whose first page /Annots is replaced by `annots(file, page)`.
+    private func classicWithAnnots(_ annots: (PDFFile, PDFDict) -> PDFObject) throws -> Data {
+        let src = try TestEnv.pdf("classic")
+        let f = try PDFFile(data: src)
+        let model = try PDFDocumentModel(file: f)
+        var page = try #require(try f.object(model.pages[0].ref).dictValue)
+        page["Annots"] = annots(f, page)
+        var u = IncrementalUpdate(file: f)
+        u.set(model.pages[0].ref, .dict(page))
+        return u.write().data
+    }
+
+    private func assertSignedStructure(_ data: Data) throws {
+        let f = try PDFFile(data: data)
+        let model = try PDFDocumentModel(file: f)
+        let pageDict = try #require(try f.object(model.pages[0].ref).dictValue)
+        let contents = try f.resolve(pageDict["Contents"] ?? .null)
+        if case .null = contents { Issue.record("page lost its content") }
+        let annots = try #require(try f.resolve(pageDict["Annots"] ?? .null).arrayValue)
+        let widget = try TestPDF.widget(data, page: 0)
+        #expect(widget["FT"] == .name("Sig"))
+        #expect(annots.count == 1)
+        #expect(model.signatureFieldNames == ["Signature1"])
+        let acro = try #require(try f.resolve(try TestPDF.catalog(data)["AcroForm"] ?? .null).dictValue)
+        let fields = try #require(try f.resolve(acro["Fields"] ?? .null).arrayValue)
+        #expect(fields.count == 1)
+        if TestEnv.integration {
+            let r = try ExternalTools.qpdfCheck(data)
+            #expect(r.status == 0, "\(r.stdout)\(r.stderr)")
+        }
+    }
+
+    @Test func danglingAnnotsReferenceIsIgnored() throws {
+        // The dangling number is exactly the one the preparer allocates for the widget (file size + 1).
+        let src = try classicWithAnnots { f, _ in .ref(ObjRef(num: f.size + 1, gen: 0)) }
+        let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: src), spec: .fixture(rect: rect))
+        try assertSignedStructure(prepared.data)
+    }
+
+    @Test func wrongGenerationAnnotsReferenceIsIgnored() throws {
+        // /Annots "N 1 R" where "N 0" is the page's content stream: must not overwrite the content.
+        let src = try classicWithAnnots { _, page in
+            .ref(ObjRef(num: page["Contents"]?.refValue?.num ?? 0, gen: 1))
+        }
+        let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: src), spec: .fixture(rect: rect))
+        try assertSignedStructure(prepared.data)
+    }
+
     @Test func pdfa1ForcesOpaque() throws {
         let data = try prepare("pdfa1", .fixture(rect: rect)).data
         let w = try TestPDF.widget(data, page: 0)

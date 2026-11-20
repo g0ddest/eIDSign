@@ -86,7 +86,8 @@ public enum SignaturePreparer {
         if let rect = spec.rect, let appearance = spec.appearance {
             widget["Rect"] = .array([rect.minX, rect.minY, rect.maxX, rect.maxY].map(PDFObject.real))
             let opaque = appearance.opaque || document.isPDFA1
-            let apRef = addAppearance(&update, image: appearance.image, opaque: opaque, rect: rect, rotate: page.rotate)
+            let apRef = addAppearance(&update, image: appearance.image, opaque: opaque, rect: rect, rotate: page.rotate,
+                                       iccColorSpace: document.isPDFA1)
             widget["AP"] = .dict(PDFDict([("N", .ref(apRef))]))
         } else {
             widget["Rect"] = .array([.int(0), .int(0), .int(0), .int(0)])
@@ -132,14 +133,15 @@ public enum SignaturePreparer {
         func find(_ needle: String, from: Int, to: Int) -> Int? {
             data.range(of: Data(needle.utf8), options: [], in: from..<to)?.lowerBound
         }
-        guard let rangeKey = find("/ByteRange [", from: start, to: data.count),
-              let contentsKey = find("/Contents <", from: rangeKey, to: data.count) else {
+        // Both placeholders are looked up only inside the signature object itself (up to its first `endobj`).
+        guard let sigEnd = find("endobj", from: start, to: data.count),
+              let rangeKey = find("/ByteRange [", from: start, to: sigEnd),
+              let contentsKey = find("/Contents <", from: rangeKey, to: sigEnd) else {
             throw PDFError.malformed("signature placeholders not found")
         }
         let hexStart = contentsKey + "/Contents <".utf8.count
         let hexEnd = hexStart + reservedBytes * 2
-        guard hexEnd < data.count, data[hexEnd] == UInt8(ascii: ">"),
-              find("endobj", from: hexEnd, to: data.count) != nil else {
+        guard hexEnd < sigEnd, data[hexEnd] == UInt8(ascii: ">") else {
             throw PDFError.malformed("signature placeholder layout")
         }
 
@@ -167,6 +169,8 @@ public enum SignaturePreparer {
             ref = r
             current = try file.object(r)
         }
+        // A dangling / free / wrong-generation reference reads as null: never write over that object number.
+        if case .null = current { return (nil, .null) }
         return (ref, current)
     }
 
@@ -190,8 +194,14 @@ public enum SignaturePreparer {
 
     /// Form XObject whose /Matrix keeps the stamp upright on a page displayed with /Rotate.
     private static func addAppearance(_ update: inout IncrementalUpdate, image: CGImage, opaque: Bool,
-                                      rect: CGRect, rotate: Int) -> ObjRef {
+                                      rect: CGRect, rotate: Int, iccColorSpace: Bool) -> ObjRef {
         var (imageStream, smask) = StampImageXObject.objects(for: image, opaque: opaque)
+        if iccColorSpace, let profile = CGColorSpace(name: CGColorSpace.sRGB)?.copyICCData() as Data? {
+            let iccRef = update.allocate()
+            update.set(iccRef, .stream(PDFStream(dict: PDFDict([("N", .int(3)), ("Filter", .name("FlateDecode"))]),
+                                                 rawData: Flate.encode(profile))))
+            imageStream.dict["ColorSpace"] = .array([.name("ICCBased"), .ref(iccRef)])
+        }
         if let smask {
             let maskRef = update.allocate()
             update.set(maskRef, .stream(smask))
