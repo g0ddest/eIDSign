@@ -159,12 +159,12 @@ import Testing
         #expect(throws: PDFError.self) { try DSSWriter.addDSS(to: Data("not a pdf".utf8), revocation: .fixture) }
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func signatureStillValid() throws {
+    @Test(.enabled(if: TestEnv.integration)) func signatureStillValid() async throws {
         let src = try TestEnv.pdf("already-signed")
         let out = try DSSWriter.addDSS(to: src, revocation: .fixture)
-        let q = try ExternalTools.qpdfCheck(out)
+        let q = try await ExternalTools.qpdfCheck(out)
         #expect(q.status == 0, "\(q.stdout)\(q.stderr)")
-        let result = try ExternalTools.pdfsig(out)
+        let result = try await ExternalTools.pdfsig(out)
         let text = result.stdout + result.stderr
         let first = try #require(text.range(of: "Signature #1"))
         let second = text.range(of: "Signature #2")
@@ -185,19 +185,19 @@ import Testing
         let out = try DSSWriter.addDSS(to: signed, revocation: .fixture)
         #expect(out.prefix(signed.count) == signed)
 
-        let q = try ExternalTools.qpdfCheck(out)
+        let q = try await ExternalTools.qpdfCheck(out)
         #expect(q.status == 0, "\(q.stdout)\(q.stderr)")
-        let sig = try ExternalTools.pdfsig(out)
+        let sig = try await ExternalTools.pdfsig(out)
         let text = sig.stdout + sig.stderr
         #expect(text.contains("Signature is Valid."), "\(text)")
 
         let trust = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
         // pyHanko's AdES validation takes the revocation evidence from /DSS: it needs the DSS to succeed.
-        let withDSS = try ExternalTools.pyhankoAdESVerify(out, trust: trust)
+        let withDSS = try await ExternalTools.pyhankoAdESVerify(out, trust: trust)
         let withDSSText = withDSS.stdout + withDSS.stderr
         #expect(withDSS.status == 0, "\(withDSSText)")
         #expect(withDSSText.contains("Signature1") && withDSSText.contains("judged VALID"), "\(withDSSText)")
-        let withoutDSS = try ExternalTools.pyhankoAdESVerify(signed, trust: trust)
+        let withoutDSS = try await ExternalTools.pyhankoAdESVerify(signed, trust: trust)
         #expect(withoutDSS.status != 0, "\(withoutDSS.stdout)\(withoutDSS.stderr)")
     }
 }

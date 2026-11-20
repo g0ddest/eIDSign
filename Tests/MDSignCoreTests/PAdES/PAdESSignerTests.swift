@@ -106,10 +106,10 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         #expect(try hasDSS(r.pdf)); #expect(try timestampAttributes(r.pdf) == 1)
 
         let root = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
-        let verify = try ExternalTools.pyhankoAdESVerify(r.pdf, trust: root)
+        let verify = try await ExternalTools.pyhankoAdESVerify(r.pdf, trust: root)
         #expect(verify.status == 0, Comment(rawValue: verify.stdout + verify.stderr))
         #expect(verify.stdout.contains("judged VALID"))
-        let sig = try ExternalTools.pdfsig(r.pdf)
+        let sig = try await ExternalTools.pdfsig(r.pdf)
         #expect(sig.stdout.contains("Signature is Valid."))   // the /DSS update follows, so not "Total document signed"
     }
 
@@ -145,7 +145,7 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         let r = try await rec.continueWithoutTimestamp()
         #expect(r.level == .bb); #expect(r.warnings == [.timestampSkipped]); #expect(try !hasDSS(r.pdf))
         #expect(try timestampAttributes(r.pdf) == 0)
-        let sig = try ExternalTools.pdfsig(r.pdf)   // no DSS update: the signature covers the whole file
+        let sig = try await ExternalTools.pdfsig(r.pdf)   // no DSS update: the signature covers the whole file
         #expect(sig.stdout.contains("Signature is Valid.")); #expect(sig.stdout.contains("Total document signed"))
     }
 
@@ -193,7 +193,7 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         #expect(try PDFDocumentModel(data: second.pdf).signedFieldCount == 2)
         #expect(try hasDSS(second.pdf))
 
-        let sig = try ExternalTools.pdfsig(second.pdf)
+        let sig = try await ExternalTools.pdfsig(second.pdf)
         #expect(sig.stdout.components(separatedBy: "Signature is Valid.").count - 1 == 2, Comment(rawValue: sig.stdout))
     }
 }

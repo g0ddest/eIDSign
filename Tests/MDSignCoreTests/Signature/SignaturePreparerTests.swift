@@ -197,7 +197,7 @@ import Testing
         return u.write().data
     }
 
-    private func assertSignedStructure(_ data: Data) throws {
+    private func assertSignedStructure(_ data: Data) async throws {
         let f = try PDFFile(data: data)
         let model = try PDFDocumentModel(file: f)
         let pageDict = try #require(try f.object(model.pages[0].ref).dictValue)
@@ -212,25 +212,25 @@ import Testing
         let fields = try #require(try f.resolve(acro["Fields"] ?? .null).arrayValue)
         #expect(fields.count == 1)
         if TestEnv.integration {
-            let r = try ExternalTools.qpdfCheck(data)
+            let r = try await ExternalTools.qpdfCheck(data)
             #expect(r.status == 0, "\(r.stdout)\(r.stderr)")
         }
     }
 
-    @Test func danglingAnnotsReferenceIsIgnored() throws {
+    @Test func danglingAnnotsReferenceIsIgnored() async throws {
         // The dangling number is exactly the one the preparer allocates for the widget (file size + 1).
         let src = try classicWithAnnots { f, _ in .ref(ObjRef(num: f.size + 1, gen: 0)) }
         let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: src), spec: .fixture(rect: rect))
-        try assertSignedStructure(prepared.data)
+        try await assertSignedStructure(prepared.data)
     }
 
-    @Test func wrongGenerationAnnotsReferenceIsIgnored() throws {
+    @Test func wrongGenerationAnnotsReferenceIsIgnored() async throws {
         // /Annots "N 1 R" where "N 0" is the page's content stream: must not overwrite the content.
         let src = try classicWithAnnots { _, page in
             .ref(ObjRef(num: page["Contents"]?.refValue?.num ?? 0, gen: 1))
         }
         let prepared = try SignaturePreparer.prepare(document: PDFDocumentModel(data: src), spec: .fixture(rect: rect))
-        try assertSignedStructure(prepared.data)
+        try await assertSignedStructure(prepared.data)
     }
 
     @Test func pdfa1ForcesOpaque() throws {
@@ -279,14 +279,14 @@ import Testing
         try assertStampUpright(data: classicRotated180(), page: 0, rotate: 180)
     }
 
-    @Test(.enabled(if: TestEnv.integration), arguments: [0, 1, 2]) func stampUprightInPopplerOnRotatedPages(page: Int) throws {
+    @Test(.enabled(if: TestEnv.integration), arguments: [0, 1, 2]) func stampUprightInPopplerOnRotatedPages(page: Int) async throws {
         let data = try TestEnv.pdf("rotated")
         let model = try PDFDocumentModel(data: data)
-        try assertStampUprightInPoppler(data: data, page: page, rotate: model.pages[page].rotate)
+        try await assertStampUprightInPoppler(data: data, page: page, rotate: model.pages[page].rotate)
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func stampUprightInPopplerOnRotate180() throws {
-        try assertStampUprightInPoppler(data: classicRotated180(), page: 0, rotate: 180)
+    @Test(.enabled(if: TestEnv.integration)) func stampUprightInPopplerOnRotate180() async throws {
+        try await assertStampUprightInPoppler(data: classicRotated180(), page: 0, rotate: 180)
     }
 
     private let stampRect = CGRect(x: 100, y: 200, width: 200, height: 80)
@@ -348,14 +348,14 @@ import Testing
         }
     }
 
-    private func assertStampUprightInPoppler(data: Data, page: Int, rotate: Int) throws {
+    private func assertStampUprightInPoppler(data: Data, page: Int, rotate: Int) async throws {
         let (out, info) = try signedOutput(data, page: page, rotate: rotate)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-poppler-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let pdf = dir.appendingPathComponent("in.pdf")
         try out.write(to: pdf)
-        let run = try ExternalTools.run("pdftoppm", ["-png", "-r", "72", "-f", "\(page + 1)", "-l", "\(page + 1)",
+        let run = try await ExternalTools.run("pdftoppm", ["-png", "-r", "72", "-f", "\(page + 1)", "-l", "\(page + 1)",
                                                       pdf.path, dir.appendingPathComponent("out").path])
         #expect(run.status == 0, "\(run.stderr)")
         let png = try #require(try FileManager.default.contentsOfDirectory(atPath: dir.path).first { $0.hasPrefix("out") && $0.hasSuffix(".png") })
@@ -376,10 +376,10 @@ import Testing
         expectRedOverBlue(top: color(probe.top), bottom: color(probe.bottom))
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func preservesExistingSignature() throws {
+    @Test(.enabled(if: TestEnv.integration)) func preservesExistingSignature() async throws {
         let p = try prepare("already-signed", .fixture(rect: rect))
         let out = try p.embedding(cms: Data(repeating: 1, count: 64))
-        let result = try ExternalTools.pdfsig(out)
+        let result = try await ExternalTools.pdfsig(out)
         let text = result.stdout + result.stderr
         let first = try #require(text.range(of: "Signature #1"))
         let second = text.range(of: "Signature #2")

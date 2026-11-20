@@ -106,21 +106,21 @@ import Testing
     }
 
     @Test(.enabled(if: TestEnv.integration), arguments: ["classic", "objstm", "linearized", "already-signed"])
-    func qpdfAcceptsUpdate(name: String) throws {
+    func qpdfAcceptsUpdate(name: String) async throws {
         let (_, _, _, out) = try marked(name)
-        let result = try ExternalTools.qpdfCheck(out)
+        let result = try await ExternalTools.qpdfCheck(out)
         #expect(result.status == 0, "\(result.stderr)")
         #expect(result.stdout.contains("No syntax or stream encoding errors found"))
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func pyhankoRunsThroughHelper() throws {
-        let r = try ExternalTools.run("pyhanko", ["--version"])
+    @Test(.enabled(if: TestEnv.integration)) func pyhankoRunsThroughHelper() async throws {
+        let r = try await ExternalTools.run("pyhanko", ["--version"])
         #expect(r.status == 0, "\(r.stderr)")
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func pyhankoValidateReportsSignature() throws {
+    @Test(.enabled(if: TestEnv.integration)) func pyhankoValidateReportsSignature() async throws {
         let trust = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
-        let r = try ExternalTools.pyhankoValidate(TestEnv.pdf("already-signed"), trust: trust)
+        let r = try await ExternalTools.pyhankoValidate(TestEnv.pdf("already-signed"), trust: trust)
         let text = (r.stdout + r.stderr).lowercased()
         #expect(r.status != 127, "\(r.stderr)")
         #expect(text.contains("signature"), "\(text)")

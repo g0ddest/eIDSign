@@ -120,7 +120,7 @@ struct CAdESSignerTests {
             let draft = try await Self.makeDraft(name, digest: Data(SHA256.hash(data: content)))
             try draft.encodedContentInfo(timestampToken: nil).write(to: dir.appendingPathComponent("sig.der"))
             try content.write(to: dir.appendingPathComponent("data.bin"))
-            let result = try ExternalTools.run("/opt/homebrew/opt/openssl@3/bin/openssl", [
+            let result = try await ExternalTools.run("/opt/homebrew/opt/openssl@3/bin/openssl", [
                 "cms", "-verify", "-binary", "-inform", "DER",
                 "-in", dir.appendingPathComponent("sig.der").path,
                 "-content", dir.appendingPathComponent("data.bin").path,
