@@ -13,7 +13,9 @@ enum ExternalTools {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [tool] + args
         var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (environment["PATH"] ?? "")
+        let venvBin = TestEnv.repoRoot.appendingPathComponent(".venv/bin").path
+        environment["PATH"] = [venvBin, "/opt/homebrew/bin", environment["PATH"] ?? "/usr/local/bin:/usr/bin:/bin"]
+            .joined(separator: ":")
         for (k, v) in env { environment[k] = v }
         process.environment = environment
 
