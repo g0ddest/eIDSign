@@ -62,6 +62,20 @@ import Testing
         #expect(DocumentAnalysis.analyze(data: data, pdfKitPages: [nudged]).issue == nil)
     }
 
+    @Test func rotatedDocumentIsNotAMismatch() throws {
+        let data = try AppTestEnv.pdf("rotated")
+        let real = try pdfKitPages(data)
+        let a = DocumentAnalysis.analyze(data: data, pdfKitPages: real)
+        #expect(a.issue == nil)
+        #expect(Set(a.pages.map(\.rotation)) == [0, 90, 270])
+        #expect(real.map(\.rotation) == a.pages.map(\.rotation))
+    }
+
+    @Test func cropBoxDocumentIsNotAMismatch() throws {
+        let data = try AppTestEnv.pdf("cropbox")
+        #expect(DocumentAnalysis.analyze(data: data, pdfKitPages: try pdfKitPages(data)).issue == nil)
+    }
+
     @Test func signaturesAndPDFA() throws {
         let signed = try AppTestEnv.pdf("already-signed")
         #expect(DocumentAnalysis.analyze(data: signed, pdfKitPages: try pdfKitPages(signed)).existingSignatures.count == 1)

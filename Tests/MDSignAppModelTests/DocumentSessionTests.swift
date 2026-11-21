@@ -270,6 +270,61 @@ import Testing
         #expect(after.midX == before.midX && after.midY == before.midY)
     }
 
+    private func aspect(_ r: CGRect) -> CGFloat { r.width / r.height }
+
+    @Test func undoAfterTemplateSwitchKeepsTemplateAspect() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let um = UndoManager()
+        um.groupsByEvent = false
+        let start = s.placement
+        s.setPlacement(StampPlacement(pageIndex: 4, rect: CGRect(x: 100, y: 100, width: 200, height: 70)))
+        um.beginUndoGrouping()
+        s.commitPlacement(from: start, undoManager: um, actionName: "Move")
+        um.endUndoGrouping()
+        let tall = StampTemplate(name: "Tall", canvas: StampSize(width: 100, height: 100), elements: [])
+        try env.library.save(tall)
+        s.selectedTemplateID = tall.id
+        um.undo()
+        #expect(abs(aspect(s.placement.rect) - 1) < 1e-9)
+        #expect(abs(aspect(try #require(s.makeFieldSpec(date: Date())?.rect)) - 1) < 1e-9)
+        um.redo()
+        #expect(abs(aspect(s.placement.rect) - 1) < 1e-9)
+    }
+
+    @Test func deletingSelectedTemplateFallsBackWithItsAspect() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let tall = StampTemplate(name: "Tall", canvas: StampSize(width: 100, height: 100), elements: [])
+        try env.library.save(tall)
+        s.selectedTemplateID = tall.id
+        #expect(abs(aspect(s.placement.rect) - 1) < 1e-9)
+        try env.library.delete(tall.id)
+        #expect(s.template?.template.seedID == "default-ro")
+        #expect(abs(aspect(s.effectivePlacement.rect) - 200.0 / 70) < 1e-6)
+        let spec = try #require(s.makeFieldSpec(date: Date()))
+        let image = try #require(spec.appearance?.image)
+        #expect(abs(CGFloat(image.width) / CGFloat(image.height) - 200.0 / 70) < 0.01)
+        s.normalizeAspect()
+        #expect(s.placement == s.effectivePlacement)
+    }
+
+    @Test func editedCanvasSizeRenormalisesPlacement() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        var t = try #require(s.template).template
+        t.canvas = StampSize(width: 200, height: 100)
+        try env.library.save(t)
+        #expect(abs(aspect(s.effectivePlacement.rect) - 2) < 1e-9)
+        let spec = try #require(s.makeFieldSpec(date: Date()))
+        #expect(abs(aspect(try #require(spec.rect)) - 2) < 1e-9)
+        let image = try #require(spec.appearance?.image)
+        #expect(image.width == 834 && image.height == 417)
+    }
+
     @Test func outputPreviewFollowsSettings() throws {
         let env = try Env(); defer { env.cleanup() }
         env.settings.fileSuffix = "-semnat"

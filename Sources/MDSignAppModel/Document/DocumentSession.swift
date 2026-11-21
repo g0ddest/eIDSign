@@ -136,10 +136,21 @@ public final class DocumentSession {
 
     // MARK: Placement
 
+    /// The placement as drawn and signed: `placement` with the rectangle's aspect matching the resolved template.
+    /// It differs from `placement` only after the template changed behind it (undo, a deleted selection, an edited
+    /// canvas); the overlay and `makeFieldSpec` both use it, so screen and file agree.
+    public var effectivePlacement: StampPlacement { normalized(placement) }
+
+    /// Stores `effectivePlacement` into `placement`.
+    public func normalizeAspect() {
+        let fixed = normalized(placement)
+        if fixed != placement { placement = fixed }
+    }
+
     /// During a gesture: the rectangle is clamped into the page; no undo, nothing remembered.
     public func setPlacement(_ p: StampPlacement) {
         let page = clampedPage(p.pageIndex)
-        placement = StampPlacement(pageIndex: page, rect: PlacementMath.clamp(p.rect, into: geometry(page).visibleSize))
+        placement = normalized(StampPlacement(pageIndex: page, rect: PlacementMath.clamp(p.rect, into: geometry(page).visibleSize)))
     }
 
     /// End of a gesture: registers undo back to `start` and remembers the placement for the next documents.
@@ -172,10 +183,11 @@ public final class DocumentSession {
             pageIndex: 0, signerName: identity.subjectCommonName, reason: reason.isEmpty ? nil : reason,
             location: location.isEmpty ? nil : location, signingDate: date)
         guard isVisible else { return spec }
-        let pixels = StampRenderer.pixelSize(forPoints: placement.rect.size)
+        let placed = effectivePlacement
+        let pixels = StampRenderer.pixelSize(forPoints: placed.rect.size)
         guard let image = stampImage(pixelSize: pixels, date: date) else { return nil }
-        spec.pageIndex = placement.pageIndex
-        spec.rect = geometry(placement.pageIndex).pageRect(fromVisible: placement.rect)
+        spec.pageIndex = placed.pageIndex
+        spec.rect = geometry(placed.pageIndex).pageRect(fromVisible: placed.rect)
         spec.appearance = StampAppearance(image: image, opaque: analysis.isPDFA1)
         return spec
     }
@@ -198,16 +210,24 @@ public final class DocumentSession {
     private func restore(_ target: StampPlacement, undoManager: UndoManager?) {
         let current = placement
         placement = target
-        remember(target)
+        normalizeAspect()
+        remember(placement)
         undoManager?.registerUndo(withTarget: self) { session in
             MainActor.assumeIsolated { session.restore(current, undoManager: undoManager) }
         }
     }
 
+    private func normalized(_ p: StampPlacement) -> StampPlacement {
+        guard let aspect = template?.template.aspectRatio, p.rect.width > 0, p.rect.height > 0 else { return p }
+        guard abs(p.rect.width / p.rect.height - aspect) > 1e-6 * aspect else { return p }
+        var fixed = p
+        fixed.rect = PlacementMath.switchingTemplate(p.rect, newAspect: aspect, in: geometry(p.pageIndex).visibleSize)
+        return fixed
+    }
+
     private func templateChanged(from old: UUID?) {
         let oldAspect = library.template(old)?.template.aspectRatio
-        guard let newAspect = template?.template.aspectRatio, newAspect != oldAspect else { return }
-        let size = geometry(placement.pageIndex).visibleSize
-        placement.rect = PlacementMath.switchingTemplate(placement.rect, newAspect: newAspect, in: size)
+        guard template?.template.aspectRatio != oldAspect else { return }
+        normalizeAspect()
     }
 }
