@@ -25,6 +25,7 @@ public final class SigningSheetModel {
     @ObservationIgnored private let destination: SaveDestination
     @ObservationIgnored private let writer: SignedFileWriter
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let gate: SigningGate
 
     @ObservationIgnored private var shownHint: PinAttemptsHint = .normal
     @ObservationIgnored private var recovery: (any TimestampRecovering)?
@@ -34,7 +35,7 @@ public final class SigningSheetModel {
 
     public init(session: DocumentSession, monitor: CardMonitor, service: any SigningService, settings: AppSettings,
                 destination: SaveDestination = .nextToOriginal, writer: SignedFileWriter = SignedFileWriter(),
-                now: @escaping () -> Date = { Date() }) {
+                now: @escaping () -> Date = { Date() }, gate: SigningGate = .shared) {
         self.session = session
         self.monitor = monitor
         self.service = service
@@ -42,6 +43,7 @@ public final class SigningSheetModel {
         self.destination = destination
         self.writer = writer
         self.now = now
+        self.gate = gate
     }
 
     public var expectedStages: [SigningStage] {
@@ -87,10 +89,14 @@ public final class SigningSheetModel {
         }
 
         let refusal = Flag()
+        let answered = Flag()
         let shown = hint
+        // Answers once in total: after the first call, whatever it did, every later call is a cancellation.
         let pinSource: PinSource = { request in
+            guard answered.testAndSet() else { throw CancellationError() }
             if request.hint == .finalTry && shown != .finalTry {
                 refusal.set()
+                box.wipe()
                 throw CancellationError()
             }
             guard let bytes = box.take() else { throw CancellationError() }
@@ -98,7 +104,7 @@ public final class SigningSheetModel {
         }
 
         let service = service, pdf = session.data, options = settings.signingOptions()
-        let outcome = await runService(shielding: box) { progress in
+        let outcome = await runService(shielding: box, gated: true) { progress in
             try await service.sign(pdf: pdf, field: field, identity: identity, options: options,
                                    pin: pinSource, progress: progress)
         }
@@ -108,7 +114,7 @@ public final class SigningSheetModel {
     public func retryTimestamp() async {
         guard case .timestampFailed = phase, let recovery else { return }
         phase = .signing
-        let outcome = await runService(shielding: nil) { _ in try await recovery.retry() }
+        let outcome = await runService(shielding: nil, gated: false) { _ in try await recovery.retry() }
         await complete(outcome, finalTryRefused: false)
     }
 
@@ -125,13 +131,15 @@ public final class SigningSheetModel {
 
     // MARK: Private
 
-    /// Pauses the card monitor around `body`, forwards stages in order, and wipes `box` whatever happens.
-    private func runService(shielding box: PinBox?, _ body: @escaping @Sendable (@escaping SigningProgress) async throws -> SigningResult)
+    /// Holds the signing gate (when `gated`) and pauses the card monitor around `body`, forwards stages in order, and wipes `box` whatever happens.
+    private func runService(shielding box: PinBox?, gated: Bool, _ body: @escaping @Sendable (@escaping SigningProgress) async throws -> SigningResult)
         async -> Result<SigningResult, any Error> {
         let (stages, continuation) = AsyncStream.makeStream(of: SigningStage.self)
         let consumer = Task { @MainActor [weak self] in
             for await next in stages { self?.advance(to: next) }
         }
+        // Only one signing at a time in the app: the card is read and logged into by one sheet only.
+        if gated { await gate.acquire() }
         await monitor.pause()
         let outcome: Result<SigningResult, any Error>
         do {
@@ -143,6 +151,7 @@ public final class SigningSheetModel {
         continuation.finish()
         await consumer.value
         await monitor.resume()
+        if gated { await gate.release() }
         return outcome
     }
 
@@ -161,7 +170,7 @@ public final class SigningSheetModel {
 
     private func continueWithout(_ recovery: any TimestampRecovering) async {
         phase = .signing
-        let outcome = await runService(shielding: nil) { _ in try await recovery.continueWithoutTimestamp() }
+        let outcome = await runService(shielding: nil, gated: false) { _ in try await recovery.continueWithoutTimestamp() }
         await complete(outcome, finalTryRefused: false)
     }
 
@@ -291,5 +300,7 @@ private final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
     func set() { lock.withLock { value = true } }
+    /// True for the first caller only.
+    func testAndSet() -> Bool { lock.withLock { let first = !value; value = true; return first } }
     var isSet: Bool { lock.withLock { value } }
 }

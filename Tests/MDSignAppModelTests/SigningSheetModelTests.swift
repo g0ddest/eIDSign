@@ -56,15 +56,17 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
                                settings: settings, card: card, now: { fixedNow })
     }
 
-    func model(_ service: FakeSigningService, destination: SaveDestination = .nextToOriginal) throws -> SigningSheetModel {
+    func model(_ service: any SigningService, destination: SaveDestination = .nextToOriginal,
+               gate: SigningGate = SigningGate()) throws -> SigningSheetModel {
         SigningSheetModel(session: try session(), monitor: monitor, service: service, settings: settings,
-                          destination: destination, now: { fixedNow })
+                          destination: destination, now: { fixedNow }, gate: gate)
     }
 
     /// A model that has been prepared and has the PIN typed in.
-    func readyModel(_ service: FakeSigningService, pin: String = "1234",
-                    destination: SaveDestination = .nextToOriginal) async throws -> SigningSheetModel {
-        let m = try model(service, destination: destination)
+    func readyModel(_ service: any SigningService, pin: String = "1234",
+                    destination: SaveDestination = .nextToOriginal,
+                    gate: SigningGate = SigningGate()) async throws -> SigningSheetModel {
+        let m = try model(service, destination: destination, gate: gate)
         await m.prepare()
         m.pin = pin
         return m
@@ -197,12 +199,74 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         let box = PinProbe()
         // Drives the model's real PinSource twice.
         let twice = TwiceAskingService(probe: box, result: signed())
-        let m = SigningSheetModel(session: try env.session(), monitor: env.monitor, service: twice,
-                                  settings: env.settings, now: { fixedNow })
-        await m.prepare()
-        m.pin = "1234"
+        let m = try await env.readyModel(twice)
         await m.sign()
         #expect(box.replies == ["ok", "cancelled"])
+    }
+
+    @Test func refusedFinalTryNeverHandsOutBytesLater() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let probe = PinProbe()
+        let m = try await env.readyModel(AskingService(probe: probe, hints: [.finalTry, .normal], result: signed()))
+        await m.sign()
+        #expect(probe.replies == ["cancelled", "cancelled"])
+        #expect(try #require(m.lastPinBox).isEmpty)
+    }
+
+    @Test func concurrentSheetsSignOneAtATime() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let gate = SigningGate()
+        let release = AsyncGate()
+        let log = EventLog()
+        let a = try await env.readyModel(
+            FakeSigningService(requestHint: nil, outcome: .success(signed()), onCall: {
+                log.add("A-start")
+                await release.wait()
+            }), gate: gate)
+        let b = try await env.readyModel(
+            FakeSigningService(requestHint: nil, outcome: .success(signed()), onCall: { log.add("B-start") }), gate: gate)
+        let taskA = Task { await a.sign() }
+        while log.events.isEmpty { await Task.yield() }
+        let taskB = Task { await b.sign() }
+        while b.phase != .signing { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(log.events == ["A-start"])
+        #expect(b.stage == nil)
+        log.add("A-released")
+        await release.open()
+        await taskA.value
+        await taskB.value
+        #expect(log.events == ["A-start", "A-released", "B-start"])
+        guard case .finished = a.phase, case .finished = b.phase else {
+            Issue.record("unexpected phases \(a.phase) \(b.phase)")
+            return
+        }
+    }
+
+    @Test func secondSheetSeesFreshHintAndRefusesFinalTry() async throws {
+        let env = try await Env(flags: 0x10400); defer { env.cleanup() }
+        let gate = SigningGate()
+        let release = AsyncGate()
+        let log = EventLog()
+        let a = try await env.readyModel(
+            FakeSigningService(requestHint: nil, outcome: .failure(SigningProviderError.pinIncorrect(.finalTry)),
+                               onCall: { log.add("A"); await release.wait() }), gate: gate)
+        let bService = FakeSigningService(requestHint: .finalTry, outcome: .success(signed()))
+        let b = try await env.readyModel(bService, gate: gate)
+        #expect(b.phase == .ready(hint: .countLow, message: nil))
+        let taskA = Task { await a.sign() }
+        while log.events.isEmpty { await Task.yield() }
+        let taskB = Task { await b.sign() }
+        while b.phase != .signing { await Task.yield() }
+        await release.open()
+        await taskA.value
+        await taskB.value
+        #expect(b.phase == .ready(hint: .finalTry, message: .finalTryAppeared))
+        #expect(bService.pinReplyLog.count == 1)
+        guard case .failure = bService.pinReplyLog[0] else {
+            Issue.record("bytes were handed out at a FINAL_TRY the sheet never showed")
+            return
+        }
     }
 
     @Test func pinBytesAreWiped() async throws {
@@ -491,6 +555,25 @@ private final class PinProbe: @unchecked Sendable {
     private var items: [String] = []
     func add(_ s: String) { lock.withLock { items.append(s) } }
     var replies: [String] { lock.withLock { items } }
+}
+
+/// Asks the PIN source once per hint, in order.
+private struct AskingService: SigningService {
+    let probe: PinProbe
+    let hints: [PinAttemptsHint]
+    let result: SigningResult
+    func sign(pdf: Data, field: SignatureFieldSpec, identity: SigningIdentity, options: SigningOptions,
+              pin: @escaping PinSource, progress: @escaping SigningProgress) async throws -> SigningResult {
+        for hint in hints {
+            do {
+                _ = try await pin(PinRequest(tokenLabel: "T", hint: hint))
+                probe.add("ok")
+            } catch is CancellationError {
+                probe.add("cancelled")
+            }
+        }
+        return result
+    }
 }
 
 /// Asks the PIN source twice: the second answer must be a cancellation, whatever the first one was.
