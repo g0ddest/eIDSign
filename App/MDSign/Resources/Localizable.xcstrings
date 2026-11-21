@@ -481,6 +481,22 @@
           }
         }
       }
+    },
+    "Couldn't open “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть «%@»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut deschide „%@”."
+          }
+        }
+      }
     }
   }
 }

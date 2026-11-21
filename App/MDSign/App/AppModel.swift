@@ -42,10 +42,12 @@ final class AppModel {
     @ObservationIgnored private var presenceChain: Task<Void, Never>?
     @ObservationIgnored private var polling = true      // not paused for lack of windows
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var pendingOpenAtLaunch: URL?
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
 
     init(environment: AppEnvironment) {
         self.environment = environment
+        pendingOpenAtLaunch = environment.openAtLaunch
         let suiteDefaults = environment.defaultsSuite.flatMap { UserDefaults(suiteName: $0) }
         defaults = suiteDefaults ?? .standard
         settings = AppSettings(defaults: defaults, languageDefaults: .standard)
@@ -80,6 +82,12 @@ final class AppModel {
         #endif
         return AppModel(environment: .resolve(environment: ProcessInfo.processInfo.environment, debugBuild: debugBuild,
                                               home: FileManager.default.homeDirectoryForCurrentUser))
+    }
+
+    /// The file to open at launch (MDSIGN_OPEN), handed out once per app run.
+    func takeOpenAtLaunch() -> URL? {
+        defer { pendingOpenAtLaunch = nil }
+        return pendingOpenAtLaunch
     }
 
     func start() {

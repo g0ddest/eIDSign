@@ -74,6 +74,8 @@ enum Messages {
         String(localized: "“\(name)” isn't a PDF. Drag a PDF file here or click Choose File….")
     }
 
+    static func openFailed(_ name: String) -> String { String(localized: "Couldn't open “\(name)”.") }
+
     // Quitting during signing (guidance O4).
     static var signingInProgressTitle: String { String(localized: "Signing is in progress.") }
     static var signingInProgressBody: String {

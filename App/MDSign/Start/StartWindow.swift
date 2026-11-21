@@ -10,14 +10,14 @@ struct StartWindow: View {
 
     @State private var targeted = false
     @State private var showingImporter = false
-    /// Name of the last dropped file that was not a PDF (F11); stays until the next drop or an opened file.
-    @State private var rejectedName: String?
+    /// What went wrong with the last file (F11, open failure); stays until the next drop or a successful open.
+    @State private var notice: String?
 
     var body: some View {
         VStack(spacing: 14) {
             dropZone
-            if let rejectedName {
-                Text(Messages.notAPDF(rejectedName))
+            if let notice {
+                Text(notice)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct StartWindow: View {
             if count > 0 { dismissWindow(id: SceneID.start) }
         }
         .task {
-            if let url = model.environment.openAtLaunch { open(url) }
+            if let url = model.takeOpenAtLaunch() { open(url) }
         }
     }
 
@@ -62,7 +62,7 @@ struct StartWindow: View {
                 if url.pathExtension.lowercased() == "pdf" || UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
                     open(url)
                 } else {
-                    rejectedName = url.lastPathComponent
+                    notice = Messages.notAPDF(url.lastPathComponent)
                 }
                 return true
             } isTargeted: { targeted = $0 }
@@ -70,7 +70,9 @@ struct StartWindow: View {
     }
 
     private func open(_ url: URL) {
-        rejectedName = nil
-        Task { try? await openDocument(at: url) }
+        notice = nil
+        Task {
+            do { try await openDocument(at: url) } catch { notice = Messages.openFailed(url.lastPathComponent) }
+        }
     }
 }
