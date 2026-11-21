@@ -11,4 +11,11 @@ import Testing
         let token = PKCS11TokenInfo(label: "T", manufacturer: "", model: "", serial: "", flags: 0x40000)
         #expect(token.isPINLocked)
     }
+
+    @Test func appFacingInitializersArePublic() {
+        _ = SignatureFieldSpec(pageIndex: 0, rect: nil, appearance: nil, signerName: "X", reason: nil, location: nil, signingDate: .now)
+        _ = SigningResult(pdf: Data(), level: .bt, warnings: [])
+        var o = SigningOptions(); o.includeCRLs = false
+        #expect(o.includeOCSP && !o.includeCRLs)
+    }
 }

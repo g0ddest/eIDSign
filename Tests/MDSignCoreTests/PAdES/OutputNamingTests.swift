@@ -20,4 +20,16 @@ import Testing
         #expect(OutputNaming.signedURL(for: tmp.appendingPathComponent("b.PDF")).lastPathComponent == "b-signed.PDF")
         #expect(OutputNaming.signedURL(for: tmp.appendingPathComponent("noext")).lastPathComponent == "noext-signed")
     }
+
+    @Test func customSuffix() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-naming-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let source = tmp.appendingPathComponent("a.pdf")
+        #expect(OutputNaming.signedURL(for: source, suffix: "-semnat").lastPathComponent == "a-semnat.pdf")
+        try Data().write(to: tmp.appendingPathComponent("a-semnat.pdf"))
+        #expect(OutputNaming.signedURL(for: source, suffix: "-semnat").lastPathComponent == "a-semnat-2.pdf")
+        #expect(OutputNaming.signedURL(for: tmp.appendingPathComponent("Договор.pdf")).lastPathComponent == "Договор-signed.pdf")
+    }
 }

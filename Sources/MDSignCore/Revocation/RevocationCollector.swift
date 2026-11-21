@@ -19,6 +19,15 @@ public struct RevocationData: Sendable, Equatable {
     }
 }
 
+/// Which revocation sources a collection may use.
+public struct RevocationSources: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let ocsp = RevocationSources(rawValue: 1)
+    public static let crl = RevocationSources(rawValue: 2)
+    public static let all: RevocationSources = [.ocsp, .crl]
+}
+
 /// Collects certificates, OCSP responses and CRLs for chains (signer, TSA). Failures are recorded, never thrown.
 public struct RevocationCollector: Sendable {
     private let ocsp: OCSPClient
@@ -30,6 +39,10 @@ public struct RevocationCollector: Sendable {
     }
 
     public func collect(chains: [[Data]]) async -> RevocationData {
+        await collect(chains: chains, sources: .all)
+    }
+
+    public func collect(chains: [[Data]], sources: RevocationSources) async -> RevocationData {
         var data = RevocationData()
         // Parsed once; entries that are not X.509 certificates are dropped.
         let parsedChains = chains.map { chain in chain.compactMap { der in (try? CertificateFacts(der: der)) } }
@@ -42,11 +55,23 @@ public struct RevocationCollector: Sendable {
                 data.certificates.append(cert.der)
                 guard !cert.isSelfSigned else { continue }
                 let issuer = Self.issuer(of: cert, in: chain, pool: pool)
-                await collectOCSP(for: cert, issuer: issuer, into: &data)
-                await collectCRLs(for: cert, into: &data)
+                if sources.contains(.ocsp) { await collectOCSP(for: cert, issuer: issuer, into: &data) }
+                if sources.contains(.crl) { await collectCRLs(for: cert, into: &data) }
+                if let disabled = Self.onlyDisabledSource(of: cert, sources: sources) {
+                    let name = CertificateInfo.commonName(cert.certificate.subject) ?? "?"
+                    record(["\(name): \(disabled) disabled"], in: &data)
+                }
             }
         }
         return data
+    }
+
+    /// "ocsp" / "crl" when the certificate's only revocation URLs belong to a source that is switched off.
+    private static func onlyDisabledSource(of cert: CertificateFacts, sources: RevocationSources) -> String? {
+        let usable = (sources.contains(.ocsp) && !cert.ocspURLs.isEmpty) || (sources.contains(.crl) && !cert.crlURLs.isEmpty)
+        guard !usable else { return nil }
+        if !cert.ocspURLs.isEmpty { return "ocsp" }
+        return cert.crlURLs.isEmpty ? nil : "crl"
     }
 
     /// The issuer is found by name (and signature), never by position: the same chain first, then every certificate

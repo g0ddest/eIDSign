@@ -97,6 +97,14 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         #expect(provider.pinCalls == 1)
     }
 
+    @Test func noTSAReportsOnlyCardStage() async throws {
+        let stages = StageRecorder(); var o = SigningOptions(); o.tsaURL = nil
+        _ = try await TestEnv.signer(http: FakeHTTPClient.pki()).sign(
+            pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),
+            options: o, pin: TestEnv.pin, progress: stages.record)
+        #expect(stages.all == [.signingWithCard])
+    }
+
     // MARK: Against scripts/test-env.sh up
 
     @Test(.enabled(if: TestEnv.integration)) func fullFlowIsBLT() async throws {
@@ -195,5 +203,52 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
 
         let sig = try await ExternalTools.pdfsig(second.pdf)
         #expect(sig.stdout.components(separatedBy: "Signature is Valid.").count - 1 == 2, Comment(rawValue: sig.stdout))
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func fullFlowReportsAllStages() async throws {
+        let stages = StageRecorder()
+        _ = try await TestEnv.signer(http: URLSessionHTTPClient()).sign(
+            pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),
+            options: .test, pin: TestEnv.pin, progress: stages.record)
+        #expect(stages.all == [.signingWithCard, .timestamp, .revocation])
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func retryReportsTimestampAndRevocationAgain() async throws {
+        let stages = StageRecorder()
+        let provider = try SoftwareSigningProvider(name: "signer-rsa")
+        let signer = try TestEnv.signer(http: liveHTTP(failures: ["127.0.0.1:18083": 1]), provider: provider)
+        let rec = try await recovery {
+            try await signer.sign(pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),
+                                  options: .test, pin: TestEnv.pin, progress: stages.record)
+        }
+        #expect(stages.all == [.signingWithCard, .timestamp])
+        let r = try await rec.retry()
+        #expect(r.level == .blt)
+        #expect(stages.all == [.signingWithCard, .timestamp, .timestamp, .revocation])
+        #expect(provider.pinCalls == 1)
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func crlsExcludedFromDSS() async throws {
+        var o = SigningOptions.test; o.includeCRLs = false
+        let r = try await TestEnv.signer(http: URLSessionHTTPClient()).sign(
+            pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"), options: o, pin: TestEnv.pin)
+        let dss = try #require(try TestPDF.catalog(r.pdf)["DSS"])
+        let dict = try #require(try TestPDF.resolve(r.pdf, dss).dictValue)
+        #expect(try TestPDF.streams(r.pdf, dict, "OCSPs").count == 1)
+        #expect(try TestPDF.streams(r.pdf, dict, "CRLs").isEmpty)
+        #expect(r.level == .bt)
+        guard case .ltvIncomplete? = r.warnings.first, r.warnings.count == 1 else {
+            Issue.record("expected a single .ltvIncomplete, got \(r.warnings)"); return
+        }
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func ltvOffGivesBTWithoutWarnings() async throws {
+        let stages = StageRecorder()
+        var o = SigningOptions.test; o.includeOCSP = false; o.includeCRLs = false
+        let r = try await TestEnv.signer(http: URLSessionHTTPClient()).sign(
+            pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),
+            options: o, pin: TestEnv.pin, progress: stages.record)
+        #expect(r.level == .bt); #expect(r.warnings.isEmpty); #expect(try !hasDSS(r.pdf))
+        #expect(!stages.all.contains(.revocation))
     }
 }

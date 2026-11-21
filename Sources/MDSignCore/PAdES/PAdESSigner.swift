@@ -18,11 +18,29 @@ public struct SigningResult: Sendable {
     public let pdf: Data
     public let level: PAdESLevel
     public let warnings: [SigningWarning]
+
+    public init(pdf: Data, level: PAdESLevel, warnings: [SigningWarning]) {
+        self.pdf = pdf
+        self.level = level
+        self.warnings = warnings
+    }
 }
+
+/// A step of a signing run, reported through `SigningProgress` as it begins.
+public enum SigningStage: Sendable, Equatable {
+    case signingWithCard
+    case timestamp
+    case revocation
+}
+
+/// Called synchronously on the signing task; never receives PIN data.
+public typealias SigningProgress = @Sendable (SigningStage) -> Void
 
 public struct SigningOptions: Sendable {
     public var tsaURL: URL? = URL(string: "http://tsp.pki.gov.md/moldsign2/")
     public var addLTV = true
+    public var includeOCSP = true
+    public var includeCRLs = true
     public var reservedBytes = SignaturePreparer.defaultReservedBytes
 
     public init() {}
@@ -42,6 +60,7 @@ struct PendingSignature: Sendable {
     let signerChain: [Data]
     let identity: SigningIdentity
     let options: SigningOptions
+    let progress: SigningProgress?
 }
 
 public struct TimestampRecovery: Sendable {
@@ -78,16 +97,22 @@ public final class PAdESSigner: Sendable {
 
     public func sign(pdf: Data, field: SignatureFieldSpec, identity: SigningIdentity,
                      options: SigningOptions, pin: PinSource) async throws -> SigningResult {
+        try await sign(pdf: pdf, field: field, identity: identity, options: options, pin: pin, progress: nil)
+    }
+
+    public func sign(pdf: Data, field: SignatureFieldSpec, identity: SigningIdentity, options: SigningOptions,
+                     pin: PinSource, progress: SigningProgress?) async throws -> SigningResult {
         let model = try PDFDocumentModel(data: pdf)
         let prepared = try SignaturePreparer.prepare(document: model, spec: field, reservedBytes: options.reservedBytes)
         // Network lookups for the chain happen before the PIN is requested.
         let signerChain = await CertificateChainBuilder(http: http)
             .buildChain(leafDER: identity.certificateDER, available: identity.chainDER)
+        progress?(.signingWithCard)
         let draft = try await CAdESSigner.sign(
             contentDigest: prepared.signedBytesDigest(), identity: identity,
             chainDER: signerChain, provider: provider, pin: pin)
         let pending = PendingSignature(prepared: prepared, draft: draft, signerChain: signerChain,
-                                       identity: identity, options: options)
+                                       identity: identity, options: options, progress: progress)
         guard options.tsaURL != nil else { return try await finish(pending, token: nil, skippedTimestamp: false) }
         return try await timestampAndFinish(pending)
     }
@@ -95,6 +120,7 @@ public final class PAdESSigner: Sendable {
     func timestampAndFinish(_ pending: PendingSignature) async throws -> SigningResult {
         guard let url = pending.options.tsaURL else { return try await finish(pending, token: nil, skippedTimestamp: false) }
         let token: TimestampToken
+        pending.progress?(.timestamp)
         do {
             token = try await TSAClient(url: url, http: http).timestamp(pending.draft.signatureValue)
         } catch let error as TSAError {
@@ -108,7 +134,11 @@ public final class PAdESSigner: Sendable {
         let signed = try pending.prepared.embedding(cms: cms)
         var warnings: [SigningWarning] = skippedTimestamp ? [.timestampSkipped] : []
         guard let token else { return SigningResult(pdf: signed, level: .bb, warnings: warnings) }
-        guard pending.options.addLTV else { return SigningResult(pdf: signed, level: .bt, warnings: warnings) }
+        let options = pending.options
+        guard options.addLTV, options.includeOCSP || options.includeCRLs else {
+            return SigningResult(pdf: signed, level: .bt, warnings: warnings)
+        }
+        pending.progress?(.revocation)
 
         var chains = [pending.signerChain]
         var problems: [String] = []
@@ -117,7 +147,10 @@ public final class PAdESSigner: Sendable {
         } else {
             problems.append("timestamp: the TSA certificate was not found in the token")
         }
-        let revocation = await RevocationCollector(http: http).collect(chains: chains)
+        var sources: RevocationSources = []
+        if options.includeOCSP { sources.insert(.ocsp) }
+        if options.includeCRLs { sources.insert(.crl) }
+        let revocation = await RevocationCollector(http: http).collect(chains: chains, sources: sources)
         if revocation.revoked.contains(pending.identity.certificateDER) { throw PAdESError.signerCertificateRevoked }
         problems += revocation.failures
         for der in revocation.revoked {

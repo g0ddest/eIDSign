@@ -444,6 +444,20 @@ struct RevocationTests {
         #expect(r.revoked.isEmpty)
     }
 
+    @Test func collectorOCSPOnly() async throws {
+        let r = await RevocationCollector(http: try FakeHTTPClient.pki()).collect(chains: [try chainOfFixtures()], sources: .ocsp)
+        #expect(r.ocsps.count == 1); #expect(r.crls.isEmpty)
+        #expect(r.failures.count == 1)   // sub-ca only has a CRL distribution point
+        #expect(r.failures.first?.hasSuffix("crl disabled") == true)
+    }
+
+    @Test func collectorCRLOnly() async throws {
+        let http = try FakeHTTPClient.pki()
+        let r = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()], sources: .crl)
+        #expect(r.ocsps.isEmpty); #expect(r.crls.count == 2); #expect(r.failures.isEmpty, "\(r.failures)")
+        #expect(!http.requests.contains { $0.url.port == 18082 })
+    }
+
     @Test func collectorDeduplicatesAcrossChains() async throws {
         let chain = try chainOfFixtures()
         let tsa = [try TestEnv.der("tsa"), try TestEnv.der("root-ca")]
