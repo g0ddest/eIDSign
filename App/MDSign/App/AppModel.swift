@@ -31,6 +31,8 @@ final class AppModel {
     let signingActivity = SigningActivity()
 
     var settingsTab: SettingsTab = .general
+    /// The language choice this run started with; the interface keeps showing it until the next launch.
+    let launchLanguage: InterfaceLanguage
     /// Computed by `start()`; tells "not found" from "chosen file is missing".
     private(set) var driverChoice: DriverChoice = .notFound
     /// False until the first card poll after (re)choosing the driver has finished: the UI says "Checking the card…".
@@ -55,6 +57,7 @@ final class AppModel {
             settings.reset()
             try? FileManager.default.removeItem(at: environment.appSupportDirectory)
         }
+        launchLanguage = settings.language
         let store = TemplateStore(directory: environment.templatesDirectory)
         _ = try? store.seedIfNeeded()
         library = TemplateLibrary(store: store)

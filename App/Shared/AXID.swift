@@ -93,6 +93,8 @@ enum AXID {
     }
 
     enum Settings {
+        /// The Settings window itself.
+        static let window = "settings.window"
         static let language = "settings.language"
         static let restartNote = "settings.restartNote"
         static let saveLocation = "settings.saveLocation"
@@ -100,13 +102,22 @@ enum AXID {
         static let suffixError = "settings.suffixError"
         static let tsa = "settings.tsa"
         static let tsaError = "settings.tsaError"
+        static let tsaDefault = "settings.tsaDefault"
         static let ocsp = "settings.ocsp"
         static let crl = "settings.crl"
         static let tsaPolicy = "settings.tsaPolicy"
         static let driverPath = "settings.driverPath"
         static let chooseDriver = "settings.chooseDriver"
         static let autoDriver = "settings.autoDriver"
+        /// The token line: label and model of the card in the reader.
         static let cardState = "settings.cardState"
+        static let reader = "settings.reader"
+        static let signer = "settings.signer"
+        /// «не заблокирован / мало попыток / последняя попытка / заблокирован».
+        static let pinState = "settings.pinState"
+        /// The `CardStatusLine` of the card tab.
+        static let cardLine = "settings.cardLine"
+        static let cardLineSettings = "settings.cardLineSettings"
     }
 
     enum Editor {

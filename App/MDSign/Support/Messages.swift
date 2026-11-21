@@ -8,7 +8,8 @@ enum Messages {
     /// How a status line is coloured (the dot): ok = green, attention = orange, problem = red, pending = grey.
     enum Tone { case ok, attention, problem, pending }
 
-    /// One line about the driver and the card, shared by the start window, the inspector and the Settings card tab (G4).
+    /// One line about the driver and the card, shown by the start window and the Settings card tab (the inspector's
+    /// signer section has its own, longer texts: `signerStatus`).
     struct CardLine: Equatable {
         let text: String
         let tone: Tone
@@ -17,39 +18,37 @@ enum Messages {
     }
 
     /// Driver problems first, then the card itself (guidance C0-C7, D1-D3). Until the first poll has finished the
-    /// line only says that the card is being checked (C0).
+    /// line only says that the card is being checked (C0). The classification is `CardStateKind`'s.
     static func cardLine(_ state: CardState, driver: DriverChoice, checked: Bool, now: Date = Date(),
                          locale: Locale = displayLocale) -> CardLine {
-        guard checked else { return CardLine(text: String(localized: "Checking the card…"), tone: .pending, offersSettings: false) }
-        switch state {
-        case .noDriver:
-            if case .userPathMissing = driver {
-                return CardLine(text: String(localized: "The chosen driver file is missing"), tone: .problem, offersSettings: true)
-            }
-            return CardLine(text: String(localized: "Card driver not found"), tone: .problem, offersSettings: true)
-        case .driverFailed:
-            return CardLine(text: String(localized: "Couldn't load the card driver"), tone: .problem, offersSettings: true)
-        case .noCard:
-            return CardLine(text: String(localized: "Insert the card"), tone: .attention, offersSettings: false)
-        case .noCertificate:
-            return CardLine(text: String(localized: "The card has no signing certificate"), tone: .attention, offersSettings: false)
-        case .readError:
-            return CardLine(text: String(localized: "Couldn't read the card — remove and reinsert it"),
-                            tone: .attention, offersSettings: false)
-        case .card(let info):
-            let identity = SigningIdentity.preferred(info.identities)
-            let name = identity?.subjectCommonName ?? info.tokenLabel
-            if let identity, identity.notAfter < now {
-                let date = shortDate(identity.notAfter, locale: locale)
-                return CardLine(text: String(localized: "Card: \(name) · certificate expired on \(date)"),
-                                tone: .problem, offersSettings: false)
-            }
-            if info.pinLocked {
-                return CardLine(text: String(localized: "Card: \(name) · PIN blocked"), tone: .problem, offersSettings: false)
-            }
-            guard let identity else { return CardLine(text: String(localized: "Card: \(name)"), tone: .ok, offersSettings: false) }
+        let kind = CardStateKind.classify(state, driver: driver, checked: checked, now: now)
+        return CardLine(text: cardLineText(kind, state: state, locale: locale), tone: kind.tone,
+                        offersSettings: kind.offersSettings)
+    }
+
+    private static func cardLineText(_ kind: CardStateKind, state: CardState, locale: Locale) -> String {
+        switch kind {
+        case .checking: return String(localized: "Checking the card…")
+        case .driverNotFound: return String(localized: "Card driver not found")
+        case .driverFileMissing: return String(localized: "The chosen driver file is missing")
+        case .driverFailed: return String(localized: "Couldn't load the card driver")
+        case .noCard: return String(localized: "Insert the card")
+        case .noCertificate: return String(localized: "The card has no signing certificate")
+        case .readError: return String(localized: "Couldn't read the card — remove and reinsert it")
+        case .certificateExpired(let identity):
+            let name = identity.subjectCommonName
             let date = shortDate(identity.notAfter, locale: locale)
-            return CardLine(text: String(localized: "Card: \(name) · signature valid until \(date)"), tone: .ok, offersSettings: false)
+            return String(localized: "Card: \(name) · certificate expired on \(date)")
+        case .pinLocked(let info, let identity):
+            let name = identity?.subjectCommonName ?? info.tokenLabel
+            return String(localized: "Card: \(name) · PIN blocked")
+        case .cardWithoutIdentity(let info):
+            let name = info.tokenLabel
+            return String(localized: "Card: \(name)")
+        case .ready(_, let identity):
+            let name = identity.subjectCommonName
+            let date = shortDate(identity.notAfter, locale: locale)
+            return String(localized: "Card: \(name) · signature valid until \(date)")
         }
     }
 
@@ -77,50 +76,50 @@ enum Messages {
         }
     }
 
-    /// `identity` is the signing identity the document window resolved (`DocumentSession.signingIdentity`).
+    /// `identity` is the signing identity the document window resolved (`DocumentSession.signingIdentity`). The
+    /// classification is `CardStateKind`'s; a card the window has no identity for reads as «no signing certificate».
     static func signerStatus(_ state: CardState, driver: DriverChoice, checked: Bool, identity: SigningIdentity?,
                              now: Date = Date(), locale: Locale = displayLocale) -> SignerStatus {
-        guard checked else { return SignerStatus(String(localized: "Checking the card…"), tone: .pending) }
-        switch state {
-        case .noDriver:
-            if case .userPathMissing = driver {
-                return SignerStatus(String(localized: "The chosen driver file is missing."),
-                                    String(localized: "It was moved or deleted. Choose it again or switch to automatic search."),
-                                    tone: .problem, offersSettings: true)
-            }
+        let kind = CardStateKind.classify(state, driver: driver, checked: checked, identity: identity, now: now)
+        switch kind {
+        case .checking:
+            return SignerStatus(String(localized: "Checking the card…"), tone: .pending)
+        case .driverFileMissing:
+            return SignerStatus(String(localized: "The chosen driver file is missing."),
+                                String(localized: "It was moved or deleted. Choose it again or switch to automatic search."),
+                                tone: kind.tone, offersSettings: true)
+        case .driverNotFound:
             return SignerStatus(String(localized: "Card driver not found."),
                                 String(localized: "Install MoldSign or Bit4id Universal Middleware, or choose the driver file in Settings."),
-                                tone: .problem, offersSettings: true)
+                                tone: kind.tone, offersSettings: true)
         case .driverFailed:
             return SignerStatus(String(localized: "Couldn't load the card driver."),
                                 String(localized: "The file exists, but macOS can't load it. Reinstall MoldSign or choose another file in Settings."),
-                                tone: .problem, offersSettings: true)
+                                tone: kind.tone, offersSettings: true)
         case .noCard:
             return SignerStatus(String(localized: "Insert the card into the reader."),
                                 String(localized: "Use the ID card with your electronic signature; the status updates by itself."),
-                                tone: .attention)
-        case .noCertificate:
+                                tone: kind.tone)
+        case .noCertificate, .cardWithoutIdentity, .pinLocked(_, nil):
             return .noCertificate
         case .readError(let error):
             var technical: String?
             if case .pkcs11(let function, let rv) = error { technical = "\(function) · 0x\(String(rv, radix: 16, uppercase: true))" }
             return SignerStatus(String(localized: "Couldn't read the card."),
                                 String(localized: "Remove it and insert it again; if that doesn't help, reconnect the reader."),
-                                technical: technical, tone: .attention)
-        case .card(let info):
-            guard let identity else { return .noCertificate }
+                                technical: technical, tone: kind.tone)
+        case .certificateExpired(let identity):
             let date = shortDate(identity.notAfter, locale: locale)
-            if identity.notAfter < now {
-                return SignerStatus(String(localized: "The certificate expired on \(date)."),
-                                    String(localized: "It can't sign anymore; contact ASP for a new one."), tone: .problem)
-            }
-            if info.pinLocked {
-                return SignerStatus(String(localized: "The PIN is blocked."),
-                                    String(localized: "This card can't sign until ASP unblocks the PIN."), tone: .problem)
-            }
+            return SignerStatus(String(localized: "The certificate expired on \(date)."),
+                                String(localized: "It can't sign anymore; contact ASP for a new one."), tone: kind.tone)
+        case .pinLocked:
+            return SignerStatus(String(localized: "The PIN is blocked."),
+                                String(localized: "This card can't sign until ASP unblocks the PIN."), tone: kind.tone)
+        case .ready(_, let identity):
+            let date = shortDate(identity.notAfter, locale: locale)
             let issuer = CertificateSummary(der: identity.certificateDER)?.issuerCommonName
             let validity = issuer.map { String(localized: "\($0) · until \(date)") } ?? String(localized: "Until \(date)")
-            return SignerStatus(identity.subjectCommonName, validity, tone: .ok)
+            return SignerStatus(identity.subjectCommonName, validity, tone: kind.tone)
         }
     }
 
@@ -447,5 +446,107 @@ enum Messages {
     /// A10.
     static var rotatedPageNote: String {
         String(localized: "The stamp is in the file, but on rotated pages macOS doesn't show it everywhere: thumbnails and Quick Look may leave it out. Adobe Acrobat Reader shows it.")
+    }
+}
+
+// MARK: Settings window (spec UI §6; guidance D1-D3, C7, O1, O7)
+
+extension Messages {
+    static func languageName(_ language: InterfaceLanguage) -> String {
+        switch language {
+        case .system: String(localized: "System default")
+        case .ru: "Русский"
+        case .ro: "Română"
+        case .en: "English"
+        }
+    }
+
+    static func saveLocationName(_ location: SaveLocation) -> String {
+        switch location {
+        case .nextToOriginal: String(localized: "Next to the original")
+        case .ask: String(localized: "Ask every time")
+        }
+    }
+
+    static func timestampPolicyName(_ policy: TimestampFailurePolicy) -> String {
+        switch policy {
+        case .ask: String(localized: "Ask")
+        case .continueWithout: String(localized: "Sign without a timestamp (with a warning)")
+        }
+    }
+
+    /// The living example under the suffix field: «Договор.pdf → Договор-signed.pdf».
+    static func suffixExample(_ suffix: String) -> String {
+        let name = String(localized: "Contract")
+        return "\(name).pdf → \(name)\(suffix).pdf"
+    }
+
+    /// The driver box of the card tab: the path (when there is one), the state word, its explanation and the test note.
+    struct DriverDescription: Equatable {
+        let path: String?
+        let state: String?
+        let explanation: String?
+        /// Set under the launch override of the debug builds and the tests.
+        let overrideNote: String?
+        let tone: Tone
+
+        /// One element for VoiceOver and the UI tests.
+        var accessibilityText: String { [path, state, overrideNote].compactMap { $0 }.joined(separator: " · ") }
+    }
+
+    static func driverDescription(_ choice: DriverChoice, kind: CardStateKind, overridden: Bool) -> DriverDescription {
+        let note = overridden ? String(localized: "overridden for tests") : nil
+        func make(_ path: String?, _ state: String?, _ explanation: String?, _ tone: Tone = .pending) -> DriverDescription {
+            DriverDescription(path: path, state: state, explanation: explanation, overrideNote: note, tone: tone)
+        }
+        // A driver that is there but doesn't load says so before anything else (D2).
+        if case .driverFailed = kind, let path = choice.loadablePath {
+            return make(path, String(localized: "won't load"),
+                        String(localized: "The file exists, but macOS can't load it. Reinstall MoldSign or choose another file."),
+                        .problem)
+        }
+        switch choice {
+        case .override(let path): return make(path, nil, nil)
+        case .user(let path): return make(path, String(localized: "chosen manually"), nil, .ok)
+        case .auto(let path): return make(path, String(localized: "found automatically"), nil, .ok)
+        case .notFound:
+            return make(nil, String(localized: "not found"),
+                        String(localized: "Install MoldSign or Bit4id Universal Middleware, or choose the driver file"), .problem)
+        case .userPathMissing(let path):
+            return make(path, String(localized: "file not found"),
+                        String(localized: "It was moved or deleted. Choose it again or switch to automatic search."), .problem)
+        }
+    }
+
+    /// C7: the PIN row. Never «fine»: the driver may not report the counter.
+    static func pinState(_ info: CardInfo) -> String {
+        if info.pinLocked { return String(localized: "blocked") }
+        switch info.pinHint {
+        case .normal: return String(localized: "not blocked")
+        case .countLow: return String(localized: "few attempts left")
+        case .finalTry: return String(localized: "last attempt")
+        }
+    }
+
+    static func pinStateTone(_ info: CardInfo) -> Tone {
+        if info.pinLocked { return .problem }
+        switch info.pinHint {
+        case .normal: return .pending
+        case .countLow: return .attention
+        case .finalTry: return .attention
+        }
+    }
+
+    /// The token row: the label and, when the driver reports it, the model.
+    static func tokenLine(label: String, model: String) -> String {
+        model.trimmingCharacters(in: .whitespaces).isEmpty ? label : "\(label) · \(model)"
+    }
+
+    /// The signer row: the name and «issuer · until date».
+    static func signerLine(_ identity: SigningIdentity, locale: Locale = displayLocale) -> (name: String, detail: String) {
+        let date = shortDate(identity.notAfter, locale: locale)
+        let issuer = CertificateSummary(der: identity.certificateDER)?.issuerCommonName
+        let detail = issuer.map { String(localized: "\($0) · until \(date)") } ?? String(localized: "Until \(date)")
+        return (identity.subjectCommonName, detail)
     }
 }

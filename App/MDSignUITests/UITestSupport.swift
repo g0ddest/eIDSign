@@ -48,7 +48,8 @@ import XCTest
         app.launchEnvironment = env
         // Saved window state would be restored by every later launch and keep SwiftUI from presenting the start window.
         var arguments = ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(\(language))"]
-        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        // Light is pinned too, so the system appearance of the machine running the tests never leaks in.
+        arguments += dark ? ["-AppleInterfaceStyle", "Dark"] : ["-NSRequiresAquaSystemAppearance", "YES"]
         app.launchArguments = arguments
         app.launch()
         return app
@@ -112,4 +113,44 @@ import XCTest
         }
         return result == 0
     }
+}
+
+/// A TCP listener on 127.0.0.1 that accepts nothing and answers nothing: the kernel completes the handshake, so a
+/// request to it waits for the client's deadline.
+final class SilentServer {
+    let port: UInt16
+    private var fd: Int32
+
+    init?() {
+        let socketFD = socket(AF_INET, SOCK_STREAM, 0)
+        guard socketFD >= 0 else { return nil }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(socketFD, $0, size) }
+        }
+        var actual = sockaddr_in()
+        var actualSize = size
+        let named = withUnsafeMutablePointer(to: &actual) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(socketFD, $0, &actualSize) }
+        }
+        guard bound == 0, listen(socketFD, 16) == 0, named == 0 else {
+            Darwin.close(socketFD)
+            return nil
+        }
+        fd = socketFD
+        port = UInt16(bigEndian: actual.sin_port)
+    }
+
+    func close() {
+        guard fd >= 0 else { return }
+        Darwin.close(fd)
+        fd = -1
+    }
+
+    deinit { close() }
 }
