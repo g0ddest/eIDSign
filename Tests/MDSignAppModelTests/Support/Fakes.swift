@@ -111,3 +111,80 @@ extension SigningIdentity {
             isNonRepudiation: nonRepudiation, notAfter: notAfter)
     }
 }
+
+/// Scripted signing service: reports `stages`, optionally asks the PIN source once with `requestHint`, then returns
+/// or throws `outcome`. Never touches a card, a network or a real PIN.
+final class FakeSigningService: SigningService, @unchecked Sendable {
+    struct Call: Sendable {
+        let field: SignatureFieldSpec
+        let identity: SigningIdentity
+    }
+
+    private let lock = NSLock()
+    private var recordedCalls: [Call] = []
+    private var pinRequests = 0
+    private var pinReplies: [Result<[UInt8], CancellationError>] = []
+
+    private let stages: [SigningStage]
+    private let requestHint: PinAttemptsHint?
+    private let outcome: Result<SigningResult, any Error>
+    private let onCall: (@Sendable () async -> Void)?
+
+    init(stages: [SigningStage] = [], requestHint: PinAttemptsHint? = .normal,
+         outcome: Result<SigningResult, any Error>, onCall: (@Sendable () async -> Void)? = nil) {
+        self.stages = stages
+        self.requestHint = requestHint
+        self.outcome = outcome
+        self.onCall = onCall
+    }
+
+    var calls: [Call] { lock.withLock { recordedCalls } }
+    var callCount: Int { lock.withLock { recordedCalls.count } }
+    var pinRequestCount: Int { lock.withLock { pinRequests } }
+    /// What the PIN source answered, in order: the bytes it handed out or the cancellation it raised.
+    var pinReplyLog: [Result<[UInt8], CancellationError>] { lock.withLock { pinReplies } }
+
+    func sign(pdf: Data, field: SignatureFieldSpec, identity: SigningIdentity, options: SigningOptions,
+              pin: @escaping PinSource, progress: @escaping SigningProgress) async throws -> SigningResult {
+        lock.withLock { recordedCalls.append(Call(field: field, identity: identity)) }
+        await onCall?()
+        for stage in stages { progress(stage) }
+        if let requestHint {
+            lock.withLock { pinRequests += 1 }
+            do {
+                let bytes = try await pin(PinRequest(tokenLabel: "T", hint: requestHint))
+                lock.withLock { pinReplies.append(.success(bytes)) }
+            } catch {
+                lock.withLock { pinReplies.append(.failure(CancellationError())) }
+                throw SigningProviderError.userCancelled
+            }
+        }
+        return try outcome.get()
+    }
+}
+
+final class FakeRecovery: TimestampRecovering, @unchecked Sendable {
+    private let lock = NSLock()
+    private var retries = 0
+    private var continues = 0
+    private let retryOutcome: Result<SigningResult, any Error>
+    private let continueOutcome: Result<SigningResult, any Error>
+
+    init(retry: Result<SigningResult, any Error>, continueWithout: Result<SigningResult, any Error>) {
+        retryOutcome = retry
+        continueOutcome = continueWithout
+    }
+
+    var retryCalls: Int { lock.withLock { retries } }
+    var continueCalls: Int { lock.withLock { continues } }
+
+    func retry() async throws -> SigningResult {
+        lock.withLock { retries += 1 }
+        return try retryOutcome.get()
+    }
+
+    func continueWithoutTimestamp() async throws -> SigningResult {
+        lock.withLock { continues += 1 }
+        return try continueOutcome.get()
+    }
+}
