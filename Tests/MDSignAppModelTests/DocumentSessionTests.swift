@@ -12,7 +12,7 @@ import Testing
     let library: TemplateLibrary
     let settings: AppSettings
     let card = CardStatus()
-    private let suite = "md.mdsign.test.\(UUID())"
+    private let suite = TestPreferences.newSuite()
 
     init() throws {
         dir = try AppTestEnv.tmpDir()
@@ -24,8 +24,8 @@ import Testing
 
     func cleanup() {
         try? FileManager.default.removeItem(at: dir)
-        UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)
-        UserDefaults(suiteName: suite + ".lang")!.removePersistentDomain(forName: suite + ".lang")
+        TestPreferences.remove(suite: suite)
+        TestPreferences.remove(suite: suite + ".lang")
     }
 
     func card(_ identity: SigningIdentity = .fake(cn: "Ion Popescu")) {

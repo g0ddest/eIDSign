@@ -21,7 +21,7 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
     let card = CardStatus()
     let backend: FakeCardBackend
     let monitor: CardMonitor
-    private let suite = "md.mdsign.test.\(UUID())"
+    private let suite = TestPreferences.newSuite()
 
     /// `flags` are the token flags the monitor sees at `prepare()`.
     init(sourceName: String = "doc.pdf", flags: UInt = 0x400) async throws {
@@ -44,8 +44,8 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
     func cleanup() {
         chmod(dir.path, 0o755)
         try? FileManager.default.removeItem(at: dir)
-        UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)
-        UserDefaults(suiteName: suite + ".lang")!.removePersistentDomain(forName: suite + ".lang")
+        TestPreferences.remove(suite: suite)
+        TestPreferences.remove(suite: suite + ".lang")
     }
 
     func session() throws -> DocumentSession {

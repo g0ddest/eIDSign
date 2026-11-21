@@ -11,11 +11,11 @@ private let home = URL(fileURLWithPath: "/Users/u")
 
 /// A throwaway UserDefaults suite, wiped when the value goes out of scope of `cleanup()`.
 private struct TestSuite {
-    let name = "md.mdsign.test.\(UUID())"
+    let name = TestPreferences.newSuite()
     var defaults: UserDefaults { UserDefaults(suiteName: name)! }
     /// What this suite itself stores; `object(forKey:)` would also see AppleLanguages from the global domain.
     var storedAppleLanguages: [String]? { defaults.persistentDomain(forName: name)?["AppleLanguages"] as? [String] }
-    func cleanup() { defaults.removePersistentDomain(forName: name) }
+    func cleanup() { TestPreferences.remove(suite: name) }
 }
 
 @Suite struct SettingsTests {
@@ -93,6 +93,17 @@ private struct TestSuite {
     }
 
     // MARK: AppSettings
+
+    @MainActor @Test func settingsTestsLeaveNoPreferenceFiles() {
+        let suite = TestSuite()
+        suite.defaults.set("x", forKey: "k")
+        #expect(suite.defaults.string(forKey: "k") == "x")
+        let prefs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
+        let inPrefs = prefs.appendingPathComponent(URL(fileURLWithPath: suite.name).lastPathComponent + ".plist")
+        suite.cleanup()
+        #expect(!FileManager.default.fileExists(atPath: TestPreferences.plistURL(forSuite: suite.name).path))
+        #expect(!FileManager.default.fileExists(atPath: inPrefs.path))
+    }
 
     @MainActor @Test func settingsDefaults() {
         let suite = TestSuite(), lang = TestSuite()

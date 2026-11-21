@@ -12,10 +12,10 @@ import Testing
         let path = AppTestEnv.softHSMLibrary
         precondition(!path.contains("bit4xpki"))
         let dir = try AppTestEnv.tmpDir(); defer { try? FileManager.default.removeItem(at: dir) }
-        let suite = "md.mdsign.test.\(UUID())"
+        let suite = TestPreferences.newSuite()
         defer {
-            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-            UserDefaults(suiteName: suite + ".lang")?.removePersistentDomain(forName: suite + ".lang")
+            TestPreferences.remove(suite: suite)
+            TestPreferences.remove(suite: suite + ".lang")
         }
         let settings = AppSettings(defaults: UserDefaults(suiteName: suite)!, languageDefaults: UserDefaults(suiteName: suite + ".lang")!)
         settings.tsaURL = AppTestEnv.tsaURL.absoluteString
