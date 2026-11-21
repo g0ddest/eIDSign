@@ -65,11 +65,17 @@ final class AppModel {
 
         let status = CardStatus()
         card = status
+        #if DEBUG
         let overlay = environment.tokenFlagsOverlay
+        #endif
         monitor = CardMonitor(
             makeBackend: { path in
                 let backend = try PKCS11CardBackend(libraryPath: path)
+                #if DEBUG
                 return overlay == 0 ? backend : TokenFlagsOverlayBackend(base: backend, extraFlags: overlay)
+                #else
+                return backend
+                #endif
             },
             onChange: { state in Task { @MainActor in status.apply(state) } })
         presence = WindowPresence()

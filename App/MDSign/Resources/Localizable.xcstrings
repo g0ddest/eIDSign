@@ -1059,7 +1059,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вставьте карту в ридер"
+            "value": "Вставьте карту в ридер."
           }
         },
         "ro": {
@@ -1086,12 +1086,18 @@
         }
       }
     },
-    "Card driver not found.": {
+    "inspector.driverNotFound": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card driver not found."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Драйвер карты не найден"
+            "value": "Драйвер карты не найден."
           }
         },
         "ro": {

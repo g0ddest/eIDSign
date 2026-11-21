@@ -89,7 +89,7 @@ enum Messages {
                                 String(localized: "It was moved or deleted. Choose it again or switch to automatic search."),
                                 tone: kind.tone, offersSettings: true)
         case .driverNotFound:
-            return SignerStatus(String(localized: "Card driver not found."),
+            return SignerStatus(String(localized: "inspector.driverNotFound", defaultValue: "Card driver not found."),
                                 String(localized: "Install MoldSign or Bit4id Universal Middleware, or choose the driver file in Settings."),
                                 tone: kind.tone, offersSettings: true)
         case .driverFailed:

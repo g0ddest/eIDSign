@@ -34,6 +34,7 @@ public struct AppEnvironment: Sendable, Equatable {
             return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,
                                   defaultsSuite: nil, resetState: false, initialTSAURL: nil, openAtLaunch: nil)
         }
+        #if DEBUG
         func value(_ key: String) -> String? {
             guard let v = environment[key], !v.isEmpty else { return nil }
             return v
@@ -48,6 +49,11 @@ public struct AppEnvironment: Sendable, Equatable {
             resetState: value("MDSIGN_RESET_STATE") == "1" && supportDir != nil && suite != nil,
             initialTSAURL: value("MDSIGN_TSA_URL"),
             openAtLaunch: value("MDSIGN_OPEN").map { URL(fileURLWithPath: $0) })
+        #else
+        // A build without DEBUG does not even carry the variable names.
+        return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,
+                              defaultsSuite: nil, resetState: false, initialTSAURL: nil, openAtLaunch: nil)
+        #endif
     }
 
     public var templatesDirectory: URL { appSupportDirectory.appendingPathComponent("templates") }

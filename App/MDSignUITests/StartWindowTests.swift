@@ -77,4 +77,39 @@ import XCTest
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: panel)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed)
     }
+
+    /// A Dock click with no window open shows the start window: SwiftUI does it for the `Window` scene, so no
+    /// `applicationShouldHandleReopen` is needed. `open` on the running bundle sends the same "reopen" event the Dock
+    /// sends. Checked after the start window itself was closed, and after the last document window was closed.
+    func testReopenWithNoWindowsShowsStartWindow() throws {
+        let app = launch()
+        let start = app.windows[AXID.Start.window]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5), "the start window stayed open")
+        XCTAssertEqual(app.windows.count, 0)
+        try sendReopen()
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "the reopen did not show the start window")
+        app.terminate()
+
+        let withDocument = launch(open: document("classic", as: "reopen"))
+        let window = withDocument.windows["reopen.pdf"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+        window.buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertTrue(window.waitForNonExistence(timeout: 5), "the document window stayed open")
+        XCTAssertEqual(withDocument.windows.count, 0)
+        try sendReopen()
+        XCTAssertTrue(withDocument.windows[AXID.Start.window].waitForExistence(timeout: 10),
+                      "the reopen after the last document did not show the start window")
+    }
+
+    private func sendReopen() throws {
+        let bundle = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "md.mdsign.app").first?.bundleURL,
+                                   "no running MDSign")
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [bundle.path]   // no -n: the running instance gets the reopen event
+        try open.run()
+        open.waitUntilExit()
+    }
 }
