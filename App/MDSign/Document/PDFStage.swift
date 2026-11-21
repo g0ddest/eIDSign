@@ -1,0 +1,313 @@
+import AppKit
+import MDSignAppModel
+import Observation
+import PDFKit
+import SwiftUI
+
+/// Holds the page view with the stamp overlay on top of it; reports layout changes to the stage.
+final class StageContainerView: NSView {
+    var onLayout: (() -> Void)?
+    var onAttach: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityIdentifier(AXID.Doc.stage)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { onAttach?() }
+    }
+}
+
+/// Owns the page view, the thumbnail strip and the stamp overlay of one document window, and runs the stamp
+/// gestures. All geometry goes through PDFKit's `convert` and `PageGeometry`, so rotated pages and CropBoxes
+/// land where they are drawn: the overlay shows `session.effectivePlacement`, the same value the signature uses.
+@MainActor
+final class PDFStageController: NSObject {
+    private struct Gesture {
+        let start: StampPlacement
+        let startFrame: CGRect      // the stamp (without the marker margin) in container coordinates
+        let startMouse: CGPoint
+        let corner: Corner?
+    }
+
+    let pdfView = StampPDFView()
+    let thumbnailView = PDFThumbnailView()
+    let containerView = StageContainerView()
+    private(set) var overlay: StampOverlayView!
+
+    var onPageChange: ((Int) -> Void)?
+    var onScaleChange: ((Int) -> Void)?
+    /// The date shown in the stamp; read inside the overlay refresh, so a change redraws it.
+    var previewDate: () -> Date = { Date() }
+    var undoManager: UndoManager? {
+        get { pdfView.stampUndoManager }
+        set { pdfView.stampUndoManager = newValue }
+    }
+
+    private(set) var session: DocumentSession?
+    private var gesture: Gesture?
+    private var observedClipView: NSClipView?
+    private var wantsReveal = false
+    private var observing = false
+
+    private static let zoomStep = 1.25
+
+    override init() {
+        super.init()
+        overlay = StampOverlayView(stage: self)
+        overlay.isHidden = true
+
+        pdfView.displayMode = .singlePageContinuous
+        pdfView.displayDirection = .vertical
+        pdfView.autoScales = true
+        pdfView.displaysPageBreaks = true
+        pdfView.backgroundColor = .underPageBackgroundColor
+        pdfView.acceptsDraggedFiles = false
+        pdfView.minScaleFactor = 0.1
+        pdfView.maxScaleFactor = 8
+        pdfView.onDoubleClick = { [weak self] page, point in self?.doubleClick(on: page, at: point) }
+        thumbnailView.pdfView = pdfView
+        thumbnailView.thumbnailSize = CGSize(width: 96, height: 128)
+        thumbnailView.maximumNumberOfColumns = 1
+
+        containerView.addSubview(pdfView)
+        containerView.addSubview(overlay)
+        containerView.onLayout = { [weak self] in self?.layoutChanged() }
+        containerView.onAttach = { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.async { self.containerView.window?.makeFirstResponder(self.pdfView) }
+        }
+
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(scaleChanged), name: .PDFViewScaleChanged, object: pdfView)
+        center.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: pdfView)
+        center.addObserver(self, selector: #selector(viewportChanged), name: .PDFViewVisiblePagesChanged, object: pdfView)
+        center.addObserver(self, selector: #selector(viewportChanged), name: .PDFViewDocumentChanged, object: pdfView)
+    }
+
+    // MARK: Document and session
+
+    /// A locked document is not shown at all (its pages cannot be read).
+    func setDocument(_ document: PDFDocument?) {
+        pdfView.document = (document?.isLocked ?? true) ? nil : document
+        pdfView.autoScales = true
+        observeClipView()
+        reportScale()
+    }
+
+    func attach(session: DocumentSession) {
+        self.session = session
+        wantsReveal = session.analysis.issue == nil
+        refreshOverlay()
+        if !observing {
+            observing = true
+            track()
+        }
+        layoutChanged()
+    }
+
+    /// Re-runs `refreshOverlay` whenever anything it read changes (placement, template, card, date, visibility).
+    private func track() {
+        withObservationTracking {
+            refreshOverlay()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.track() }
+        }
+    }
+
+    // MARK: Commands
+
+    func zoomIn() { setScale(pdfView.scaleFactor * Self.zoomStep) }
+    func zoomOut() { setScale(pdfView.scaleFactor / Self.zoomStep) }
+    func actualSize() { setScale(1) }
+
+    private func setScale(_ scale: CGFloat) {
+        pdfView.autoScales = false
+        pdfView.scaleFactor = min(max(scale, pdfView.minScaleFactor), pdfView.maxScaleFactor)
+        reportScale()
+        refreshOverlay()
+    }
+
+    func goToPage(_ index: Int) {
+        guard let document = pdfView.document, let page = document.page(at: index) else { return }
+        pdfView.go(to: page)
+        onPageChange?(index)
+        refreshOverlay()
+    }
+
+    /// Scrolls so that the stamp and a little of the page around it are visible.
+    func revealStamp() {
+        guard let session, session.analysis.issue == nil, let document = pdfView.document else { return }
+        let placement = session.effectivePlacement
+        guard let page = document.page(at: placement.pageIndex), let geometry = geometry(placement.pageIndex) else { return }
+        let pageRect = geometry.pageRect(fromVisible: placement.rect).insetBy(dx: -24, dy: -24)
+        pdfView.go(to: pageRect, on: page)
+        pageChanged()
+        refreshOverlay()
+    }
+
+    // MARK: Notifications
+
+    @objc private func scaleChanged() {
+        reportScale()
+        refreshOverlay()
+    }
+
+    @objc private func pageChanged() {
+        if let page = pdfView.currentPage, let document = pdfView.document {
+            let index = document.index(for: page)
+            if index != NSNotFound { onPageChange?(index) }
+        }
+        refreshOverlay()
+    }
+
+    @objc private func viewportChanged() {
+        observeClipView()
+        refreshOverlay()
+    }
+
+    private func reportScale() {
+        onScaleChange?(Int((pdfView.scaleFactor * 100).rounded()))
+    }
+
+    private func layoutChanged() {
+        pdfView.frame = containerView.bounds
+        observeClipView()
+        reportScale()
+        refreshOverlay()
+        if wantsReveal, containerView.bounds.width > 1, containerView.bounds.height > 1, pdfView.document != nil {
+            wantsReveal = false
+            // PDFKit lays the pages out after the first pass; reveal once it has.
+            DispatchQueue.main.async { [weak self] in self?.revealStamp() }
+        }
+    }
+
+    /// Scrolling moves the page under the overlay; the clip view says when.
+    private func observeClipView() {
+        guard let clip = Self.scrollView(in: pdfView)?.contentView, clip !== observedClipView else { return }
+        if let old = observedClipView { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: old) }
+        observedClipView = clip
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged),
+                                               name: NSView.boundsDidChangeNotification, object: clip)
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for child in view.subviews { if let found = scrollView(in: child) { return found } }
+        return nil
+    }
+
+    // MARK: Overlay
+
+    private func geometry(_ pageIndex: Int) -> PageGeometry? {
+        guard let session, session.analysis.pages.indices.contains(pageIndex) else { return nil }
+        return session.analysis.pages[pageIndex]
+    }
+
+    /// Places the overlay over the stamp and renders its picture. Everything it reads from the session is tracked.
+    private func refreshOverlay() {
+        guard let session, session.analysis.issue == nil, session.isVisible, let document = pdfView.document else {
+            overlay.isHidden = true
+            return
+        }
+        let placement = session.effectivePlacement
+        guard let page = document.page(at: placement.pageIndex), let geometry = geometry(placement.pageIndex) else {
+            overlay.isHidden = true
+            return
+        }
+        let inPDFView = pdfView.convert(geometry.pageRect(fromVisible: placement.rect), from: page)
+        let frame = containerView.convert(inPDFView, from: pdfView).standardized
+        guard frame.width > 1, frame.height > 1, frame.origin.x.isFinite, frame.origin.y.isFinite else {
+            overlay.isHidden = true
+            return
+        }
+        let margin = StampOverlayView.margin
+        overlay.frame = frame.insetBy(dx: -margin, dy: -margin)
+        overlay.isHidden = false
+
+        let backing = containerView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let pixels = CGSize(width: max(1, (frame.width * backing).rounded()), height: max(1, (frame.height * backing).rounded()))
+        let date = previewDate()
+        let image = session.stampImage(pixelSize: pixels, date: date)
+        let label = session.template.map { $0.template.plainText(data: session.stampData(at: date)) }?
+            .replacingOccurrences(of: "\n", with: " / ") ?? ""
+        let r = placement.rect
+        let value = "page=\(placement.pageIndex + 1) x=\(Int(r.minX.rounded())) y=\(Int(r.minY.rounded())) "
+            + "w=\(Int(r.width.rounded())) h=\(Int(r.height.rounded()))"
+        overlay.show(image: image, size: frame.size, label: label, value: value)
+    }
+
+    // MARK: Gestures
+
+    func beginGesture(corner: Corner?, mouse: CGPoint) {
+        guard let session, !overlay.isHidden else { return }
+        let margin = StampOverlayView.margin
+        gesture = Gesture(start: session.effectivePlacement, startFrame: overlay.frame.insetBy(dx: margin, dy: margin),
+                          startMouse: mouse, corner: corner)
+    }
+
+    func dragGesture(to mouse: CGPoint) {
+        guard let session, let gesture, let document = pdfView.document else { return }
+        let dx = mouse.x - gesture.startMouse.x
+        let dy = mouse.y - gesture.startMouse.y
+        let start = gesture.start
+        if let corner = gesture.corner {
+            guard let page = document.page(at: start.pageIndex), let geometry = geometry(start.pageIndex) else { return }
+            let frame = gesture.startFrame
+            let grabbed = CGPoint(x: corner == .topLeft || corner == .bottomLeft ? frame.minX : frame.maxX,
+                                  y: corner == .bottomLeft || corner == .bottomRight ? frame.minY : frame.maxY)
+            let target = pdfView.convert(CGPoint(x: grabbed.x + dx, y: grabbed.y + dy), from: containerView)
+            let inPage = pdfView.convert(target, to: page)
+            let visible = geometry.visibleRect(fromPage: CGRect(origin: inPage, size: .zero)).origin
+            let rect = PlacementMath.resized(start.rect, dragging: corner, to: visible,
+                                             aspect: start.rect.width / start.rect.height, in: geometry.visibleSize)
+            session.setPlacement(StampPlacement(pageIndex: start.pageIndex, rect: rect))
+        } else {
+            let moved = pdfView.convert(gesture.startFrame.offsetBy(dx: dx, dy: dy), from: containerView)
+            let center = CGPoint(x: moved.midX, y: moved.midY)
+            guard let page = pdfView.page(for: center, nearest: true) else { return }
+            let index = document.index(for: page)
+            guard index != NSNotFound, let geometry = geometry(index) else { return }
+            let visible = geometry.visibleRect(fromPage: pdfView.convert(moved, to: page).standardized)
+            // The size comes from the start, so rounding in the conversions cannot change it.
+            session.setPlacement(StampPlacement(pageIndex: index, rect: CGRect(origin: visible.origin, size: start.rect.size)))
+        }
+        refreshOverlay()
+    }
+
+    func endGesture() {
+        defer { gesture = nil }
+        guard let session, let gesture else { return }
+        session.commitPlacement(from: gesture.start, undoManager: undoManager, actionName: Messages.moveStamp)
+    }
+
+    private func doubleClick(on page: PDFPage, at point: CGPoint) {
+        guard let session, session.analysis.issue == nil, let document = pdfView.document else { return }
+        let index = document.index(for: page)
+        guard index != NSNotFound, let geometry = geometry(index) else { return }
+        let visible = geometry.visibleRect(fromPage: CGRect(origin: point, size: .zero)).origin
+        session.placeStamp(centeredAt: visible, page: index, undoManager: undoManager, actionName: Messages.moveStamp)
+        refreshOverlay()
+    }
+}
+
+/// The centre of the document window.
+struct PDFStage: NSViewRepresentable {
+    let stage: PDFStageController
+
+    func makeNSView(context: Context) -> StageContainerView { stage.containerView }
+    func updateNSView(_ view: StageContainerView, context: Context) {}
+}

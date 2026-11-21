@@ -20,6 +20,7 @@ struct MDSignApp: App {
             DocumentWindow(document: file.document, fileURL: file.fileURL)
                 .environment(model)
         }
+        .defaultSize(width: 1180, height: 820)
         .commands { MDSignCommands() }
 
         Window(appName, id: SceneID.start) {

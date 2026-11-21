@@ -11,7 +11,8 @@ enum AXID {
 
     enum Doc {
         static let stage = "doc.stage"
-        /// value: "page=<n> x=<n> y=<n> w=<n> h=<n>" (page 1-based; whole points, top-left origin of the page).
+        /// value: "page=<n> x=<n> y=<n> w=<n> h=<n>" (page 1-based; whole points in the visible page space: origin at the
+        /// lower left of the page as shown, y up; the same space as `StampPlacement`).
         static let stamp = "doc.stamp"
         static let pageIndicator = "doc.pageIndicator"
         static let previousPage = "doc.previousPage"
@@ -23,6 +24,7 @@ enum AXID {
         static let issueBanner = "doc.issueBanner"
         static let signaturesHint = "doc.signaturesHint"
         static let pdfaNote = "doc.pdfaNote"
+        static let checking = "doc.checking"
     }
 
     enum Inspector {

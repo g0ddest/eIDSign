@@ -1,0 +1,193 @@
+import XCTest
+
+/// The document window: the page, the stamp overlay, banners, zoom. Offsets on screen are in points;
+/// the zoom comes from `AXID.Doc.zoomLabel`, an offset in page points is the screen offset divided by the zoom.
+@MainActor final class DocumentWindowTests: MDSignUITestCase {
+    private let tolerance = 3
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    private func openDocument(_ fixture: String, as name: String? = nil, reset: Bool = true) -> XCUIApplication {
+        let app = launch(open: document(fixture, as: name), reset: reset)
+        XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "document window did not open")
+        return app
+    }
+
+    private func waitForStamp(_ app: XCUIApplication) {
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15), "no stamp")
+    }
+
+    /// The zoom as a factor (1.0 = 100%).
+    private func scale(_ app: XCUIApplication) -> Double {
+        let label = element(app, AXID.Doc.zoomLabel).label
+        guard let percent = Double(label.replacingOccurrences(of: "%", with: "")) else {
+            XCTFail("zoom label '\(label)'")
+            return 1
+        }
+        return percent / 100
+    }
+
+    private func dragStamp(_ app: XCUIApplication, by offset: CGVector) {
+        let stamp = element(app, AXID.Doc.stamp)
+        let start = stamp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: start.withOffset(offset))
+    }
+
+    private func assertNear(_ actual: Int, _ expected: Double, _ message: String, line: UInt = #line) {
+        XCTAssertLessThanOrEqual(abs(Double(actual) - expected), Double(tolerance), "\(message): \(actual) vs \(expected)", line: line)
+    }
+
+    private func waitForIndicator(_ app: XCUIApplication, _ text: String) {
+        let predicate = NSPredicate(format: "label == %@", text)
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element(app, AXID.Doc.pageIndicator))], timeout: 5)
+        XCTAssertEqual(result, .completed, "page indicator is '\(element(app, AXID.Doc.pageIndicator).label)'")
+    }
+
+    func testStampOnLastPageAtDefaultPlace() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        let stamp = stampValue(app)
+        XCTAssertEqual([stamp.page, stamp.x, stamp.y, stamp.w, stamp.h], [5, 368, 36, 200, 70])
+        XCTAssertEqual(element(app, AXID.Doc.pageIndicator).label, "стр. 5 из 5")
+        attachScreenshot(app, "multipage-p5")
+    }
+
+    func testDragMovesStampAndIsRemembered() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        let before = stampValue(app)
+        let zoom = scale(app)
+        dragStamp(app, by: CGVector(dx: -150, dy: 0))
+        let after = stampValue(app)
+        assertNear(after.x, Double(before.x) - 150 / zoom, "x after the drag")
+        XCTAssertEqual(after.page, before.page)
+        assertNear(after.y, Double(before.y), "y after the drag")
+        app.terminate()
+
+        let second = launch(open: document("classic", as: "start"), reset: false)
+        XCTAssertTrue(element(second, AXID.Doc.stage).waitForExistence(timeout: 15))
+        waitForStamp(second)
+        let remembered = stampValue(second)
+        XCTAssertEqual([remembered.page, remembered.x, remembered.y, remembered.w, remembered.h],
+                       [1, after.x + 8, after.y, 200, 70])
+    }
+
+    func testDoubleClickPlacesStamp() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        let before = stampValue(app)
+        let zoom = scale(app)
+        let stamp = element(app, AXID.Doc.stamp)
+        let target = stamp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -200, dy: -300))
+        target.doubleClick()
+        let after = stampValue(app)
+        let centerBeforeX = Double(before.x) + Double(before.w) / 2
+        let centerBeforeY = Double(before.y) + Double(before.h) / 2
+        assertNear(after.x + after.w / 2, centerBeforeX - 200 / zoom, "centre x")
+        assertNear(after.y + after.h / 2, centerBeforeY + 300 / zoom, "centre y")
+    }
+
+    func testUndoRestoresStamp() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        dragStamp(app, by: CGVector(dx: -150, dy: 0))
+        XCTAssertNotEqual(stampValue(app).x, 368)
+        app.typeKey("z", modifierFlags: .command)
+        let restored = stampValue(app)
+        XCTAssertEqual([restored.page, restored.x, restored.y, restored.w, restored.h], [5, 368, 36, 200, 70])
+    }
+
+    func testCloseAfterMoveDoesNotAskToSave() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        dragStamp(app, by: CGVector(dx: -150, dy: 0))
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(element(app, AXID.Doc.stage).waitForNonExistence(timeout: 5), "the window stayed open")
+        XCTAssertEqual(app.sheets.count, 0)
+    }
+
+    func testUnsignableDocuments() throws {
+        // Password to open: red banner, no stamp, "Подписать…" disabled.
+        let locked = openDocument("encrypted-user")
+        XCTAssertTrue(element(locked, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
+        XCTAssertTrue(element(locked, AXID.Doc.issueBanner).label.contains("защищён паролем"))
+        XCTAssertFalse(locked.buttons[AXID.Doc.sign].isEnabled)
+        XCTAssertFalse(element(locked, AXID.Doc.stamp).exists)
+        attachScreenshot(locked, "encrypted-user")
+        locked.terminate()
+
+        // Certified without changes.
+        let certified = openDocument("docmdp-p1")
+        XCTAssertTrue(element(certified, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
+        XCTAssertTrue(element(certified, AXID.Doc.issueBanner).label.contains("сертифицирован"))
+        XCTAssertFalse(certified.buttons[AXID.Doc.sign].isEnabled)
+        XCTAssertFalse(element(certified, AXID.Doc.stamp).exists)
+        attachScreenshot(certified, "docmdp-p1")
+        certified.terminate()
+
+        // A text file named x.pdf.
+        let text = Self.repo.appendingPathComponent(".build/uitest/\(UUID().uuidString)-x.pdf")
+        try FileManager.default.createDirectory(at: text.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "this is not a PDF".write(to: text, atomically: true, encoding: .utf8)
+        let notPDF = launch(open: text)
+        XCTAssertTrue(element(notPDF, AXID.Doc.issueBanner).waitForExistence(timeout: 15))
+        XCTAssertTrue(element(notPDF, AXID.Doc.issueBanner).label.contains("не PDF"))
+        XCTAssertFalse(notPDF.buttons[AXID.Doc.sign].isEnabled)
+        XCTAssertFalse(element(notPDF, AXID.Doc.stamp).exists)
+    }
+
+    func testOwnerPasswordIsProtectedFromChanges() {
+        let app = openDocument("encrypted-owner")
+        XCTAssertTrue(element(app, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, AXID.Doc.issueBanner).label.contains("защищён от изменений"))
+        XCTAssertFalse(element(app, AXID.Doc.stamp).exists)
+        attachScreenshot(app, "encrypted-owner")
+    }
+
+    func testExistingSignaturesHint() {
+        let app = openDocument("already-signed")
+        let hint = element(app, AXID.Doc.signaturesHint)
+        XCTAssertTrue(hint.waitForExistence(timeout: 10))
+        XCTAssertTrue(hint.label.hasPrefix("В документе уже 1 подпись — новая будет добавлена, прежние сохранятся"),
+                      "hint is '\(hint.label)'")
+        attachScreenshot(app, "already-signed")
+    }
+
+    func testPDFANote() {
+        let app = openDocument("pdfa1")
+        let note = element(app, AXID.Doc.pdfaNote)
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertEqual(note.label, "PDF/A-1: прозрачность штампа отключена")
+        attachScreenshot(app, "pdfa1")
+    }
+
+    func testRotatedPagesStampUpright() {
+        let app = openDocument("rotated")
+        waitForStamp(app)
+        let stage = element(app, AXID.Doc.stage)
+        // The stamp starts on the last page (3); step back to page 2 first.
+        app.buttons[AXID.Doc.previousPage].click()
+        waitForIndicator(app, "стр. 2 из 3")
+        stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        XCTAssertEqual(stampValue(app).page, 2)
+        attachScreenshot(app, "rotated-p2")
+        app.buttons[AXID.Doc.nextPage].click()
+        waitForIndicator(app, "стр. 3 из 3")
+        stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        XCTAssertEqual(stampValue(app).page, 3)
+        attachScreenshot(app, "rotated-p3")
+    }
+
+    func testZoomCommands() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        app.menuBars.menuBarItems["Вид"].click()
+        app.menuBars.menuItems["Реальный размер"].click()
+        XCTAssertEqual(element(app, AXID.Doc.zoomLabel).label, "100%")
+        app.menuBars.menuBarItems["Вид"].click()
+        app.menuBars.menuItems["Увеличить"].click()
+        XCTAssertGreaterThan(scale(app), 1.0)
+    }
+}

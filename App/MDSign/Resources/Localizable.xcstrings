@@ -497,6 +497,386 @@
           }
         }
       }
+    },
+    "Move Stamp": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить штамп"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mută ștampila"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стр. %1$lld из %2$lld"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pag. %1$lld din %2$lld"
+          }
+        }
+      }
+    },
+    "Previous Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущая страница"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina anterioară"
+          }
+        }
+      }
+    },
+    "Next Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующая страница"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pagina următoare"
+          }
+        }
+      }
+    },
+    "Checking the document…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем документ…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se verifică documentul…"
+          }
+        }
+      }
+    },
+    "Open Another…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть другой…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide alt fișier…"
+          }
+        }
+      }
+    },
+    "PDF/A-1: stamp transparency is off": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF/A-1: прозрачность штампа отключена"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF/A-1: transparența ștampilei este dezactivată"
+          }
+        }
+      }
+    },
+    "This isn't a PDF file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не PDF-файл."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta nu este un fișier PDF."
+          }
+        }
+      }
+    },
+    "MDSign signs only PDFs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MDSign подписывает только PDF."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MDSign semnează doar fișiere PDF."
+          }
+        }
+      }
+    },
+    "The document is password-protected.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документ защищён паролем."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentul este protejat cu parolă."
+          }
+        }
+      }
+    },
+    "MDSign doesn't sign password-protected PDFs — you need a copy without a password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MDSign не подписывает PDF под паролем — нужна копия без пароля."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MDSign nu semnează PDF-uri protejate cu parolă — aveți nevoie de o copie fără parolă."
+          }
+        }
+      }
+    },
+    "The document is protected against changes.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документ защищён от изменений."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentul este protejat împotriva modificărilor."
+          }
+        }
+      }
+    },
+    "Its author disallowed changes, and a signature is a change too; you need an unprotected copy.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его автор запретил изменения, а подпись — тоже изменение; нужна копия без защиты."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorul a interzis modificările, iar semnătura este tot o modificare; aveți nevoie de o copie neprotejată."
+          }
+        }
+      }
+    },
+    "The document is certified with no changes allowed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документ сертифицирован без права изменений."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentul este certificat fără permisiunea de modificare."
+          }
+        }
+      }
+    },
+    "A new signature would break the certification, so it can't be signed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая подпись нарушила бы сертификацию, поэтому подписать его нельзя."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O semnătură nouă ar invalida certificarea, de aceea documentul nu poate fi semnat."
+          }
+        }
+      }
+    },
+    "Couldn't read the document.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать документ."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentul nu a putut fi citit."
+          }
+        }
+      }
+    },
+    "The file is damaged or built in a way MDSign can't parse safely.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл повреждён или устроен так, что MDSign не может надёжно его разобрать."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul este deteriorat sau are o structură pe care MDSign nu o poate analiza în siguranță."
+          }
+        }
+      }
+    },
+    "The document's pages read ambiguously.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страницы документа читаются неоднозначно."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paginile documentului sunt citite ambiguu."
+          }
+        }
+      }
+    },
+    "So the stamp can't end up on the wrong page, this file can't be signed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы штамп не оказался не на той странице, этот файл подписать нельзя."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ca ștampila să nu ajungă pe altă pagină, acest fișier nu poate fi semnat."
+          }
+        }
+      }
+    },
+    "The document already has %lld signatures — the new one will be added; the existing ones stay intact.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The document already has %lld signature — the new one will be added; the existing one stays intact."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The document already has %lld signatures — the new one will be added; the existing ones stay intact."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В документе уже %lld подпись — новая будет добавлена, прежние сохранятся."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В документе уже %lld подписи — новая будет добавлена, прежние сохранятся."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В документе уже %lld подписей — новая будет добавлена, прежние сохранятся."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В документе уже %lld подписи — новая будет добавлена, прежние сохранятся."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Documentul are deja %lld semnătură — cea nouă va fi adăugată, cea existentă rămâne intactă."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Documentul are deja %lld semnături — cea nouă va fi adăugată, cele existente rămân intacte."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Documentul are deja %lld de semnături — cea nouă va fi adăugată, cele existente rămân intacte."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

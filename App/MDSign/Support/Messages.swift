@@ -88,4 +88,38 @@ enum Messages {
     static var ok: String { String(localized: "OK") }
     static var dontQuit: String { String(localized: "Don't Quit") }
     static var quit: String { String(localized: "Quit") }
+
+    // Document window.
+    static var moveStamp: String { String(localized: "Move Stamp") }
+    static func pageIndicator(_ page: Int, of total: Int) -> String { String(localized: "Page \(page) of \(total)") }
+    static var checkingDocument: String { String(localized: "Checking the document…") }
+    static var openAnother: String { String(localized: "Open Another…") }
+    static var pdfaNote: String { String(localized: "PDF/A-1: stamp transparency is off") }
+
+    static func existingSignatures(_ count: Int) -> String {
+        String(localized: "The document already has \(count) signatures — the new one will be added; the existing ones stay intact.")
+    }
+
+    /// A bold first sentence and the explanation (guidance F1-F6).
+    static func issueText(_ issue: DocumentIssue) -> (title: String, detail: String) {
+        switch issue {
+        case .notPDF:
+            (String(localized: "This isn't a PDF file."), String(localized: "MDSign signs only PDFs."))
+        case .encrypted:
+            (String(localized: "The document is password-protected."),
+             String(localized: "MDSign doesn't sign password-protected PDFs — you need a copy without a password."))
+        case .protectedFromChanges:
+            (String(localized: "The document is protected against changes."),
+             String(localized: "Its author disallowed changes, and a signature is a change too; you need an unprotected copy."))
+        case .certifiedNoChanges:
+            (String(localized: "The document is certified with no changes allowed."),
+             String(localized: "A new signature would break the certification, so it can't be signed."))
+        case .damaged:
+            (String(localized: "Couldn't read the document."),
+             String(localized: "The file is damaged or built in a way MDSign can't parse safely."))
+        case .pageMismatch:
+            (String(localized: "The document's pages read ambiguously."),
+             String(localized: "So the stamp can't end up on the wrong page, this file can't be signed."))
+        }
+    }
 }
