@@ -21,6 +21,8 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
     public let signatureFieldNames: [String]
     /// Signature fields whose `/V` resolves to a dictionary.
     public let signedFieldCount: Int
+    /// Parallel to `signatureFieldNames`: the resolved `/V` dictionary of each field, nil when unsigned.
+    let signatureValues: [PDFDict?]
 
     private let allFieldNames: Set<String>
     /// Per page (same order as `pages`): the object holding the page's /Annots array when it is indirect.
@@ -58,6 +60,7 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
         self.docMDPPermission = Self.docMDP(catalog: catalog, reader: reader)
         self.signatureFieldNames = fields.signatureNames
         self.signedFieldCount = fields.signedCount
+        self.signatureValues = fields.signatureValues
         self.allFieldNames = fields.allNames
     }
 
@@ -146,7 +149,7 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
 // MARK: - Object access
 
 /// Total, non-throwing views over a `PDFFile`: unresolvable objects read as `.null`.
-private struct Reader {
+struct Reader {
     let file: PDFFile
 
     func resolve(_ obj: PDFObject?) -> PDFObject {
@@ -242,6 +245,7 @@ private struct FieldWalker {
     let limit: Int
     var signatureNames: [String] = []
     var signedCount = 0
+    var signatureValues: [PDFDict?] = []
     var allNames: Set<String> = []
     private var visited: Set<ObjRef> = []
     private var count = 0
@@ -281,7 +285,9 @@ private struct FieldWalker {
             allNames.insert(name)
             if type == "Sig", !kids.contains(where: { $0.node["T"] != nil }) {
                 signatureNames.append(name)
-                if reader.dict(node["V"]) != nil { signedCount += 1 }
+                let value = reader.dict(node["V"])
+                signatureValues.append(value)
+                if value != nil { signedCount += 1 }
             }
         }
         for kid in kids { visit(kid.node, parentName: name, inheritedType: type, depth: depth + 1) }

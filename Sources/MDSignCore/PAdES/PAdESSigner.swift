@@ -193,22 +193,7 @@ extension PAdESSigner {
             ((try? facts.certificate.extensions.extendedKeyUsage) ?? nil)?.contains(.timeStamping) == true
         }
         if let timeStamping { return timeStamping.der }
-        guard let sid = signerIdentifier(in: token.der) else { return nil }
+        guard let sid = CMSSignedData.signerIdentifier(in: token.der) else { return nil }
         return parsed.first { $0.issuerDER == sid.issuer && $0.serialBytes == sid.serial }?.der
-    }
-
-    /// IssuerAndSerialNumber of the first SignerInfo of a SignedData ContentInfo.
-    private static func signerIdentifier(in contentInfo: Data) -> (issuer: Data, serial: Data)? {
-        func children(_ node: ASN1Node) -> [ASN1Node]? {
-            guard case .constructed(let nodes) = node.content else { return nil }
-            return Array(nodes)
-        }
-        guard let root = try? DER.parse([UInt8](contentInfo)), let top = children(root), top.count == 2,
-              let wrapped = children(top[1])?.first, let signedData = children(wrapped),
-              let signerInfos = signedData.last, signerInfos.identifier == .set,
-              let info = children(signerInfos)?.first, let fields = children(info), fields.count >= 2,
-              fields[1].identifier == .sequence, let sid = children(fields[1]), sid.count == 2,
-              case .primitive(let serial) = sid[1].content else { return nil }
-        return (Data(sid[0].encodedBytes), Data(serial))
     }
 }

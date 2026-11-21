@@ -12,6 +12,10 @@ public struct CertificateSummary: Sendable {
     /// nil when the key type is not RSA / P-256 / P-384.
     public let keyAlgorithm: KeyAlgorithm?
     public let isCA: Bool
+    /// The subject's serialNumber attribute (2.5.4.5), as is; on the eID card this is the IDNP.
+    public let subjectSerialNumber: String?
+    /// The certificate's serial number: upper-case hex without leading zero bytes.
+    public let serialNumberHex: String
 
     public init?(der: Data) {
         guard let certificate = try? Certificate(derEncoded: [UInt8](der)) else { return nil }
@@ -22,6 +26,8 @@ public struct CertificateSummary: Sendable {
         keyUsage = CertificateInfo.keyUsageNames(certificate)
         keyAlgorithm = try? CertificateInfo.keyAlgorithm(certificate)
         isCA = CertificateInfo.isCA(certificate)
+        subjectSerialNumber = CertificateInfo.subjectSerialNumber(certificate.subject)
+        serialNumberHex = CertificateInfo.serialNumberHex(certificate)
     }
 }
 
@@ -46,6 +52,23 @@ enum CertificateInfo {
             }
         }
         return nil
+    }
+
+    private static let subjectSerialNumberOID: ASN1ObjectIdentifier = [2, 5, 4, 5]
+
+    static func subjectSerialNumber(_ name: DistinguishedName) -> String? {
+        for rdn in name {
+            for attribute in rdn where attribute.type == subjectSerialNumberOID {
+                return String(attribute.value)
+            }
+        }
+        return nil
+    }
+
+    static func serialNumberHex(_ certificate: Certificate) -> String {
+        let significant = certificate.serialNumber.bytes.drop(while: { $0 == 0 })
+        guard !significant.isEmpty else { return "00" }
+        return significant.map { String(format: "%02X", $0) }.joined()
     }
 
     static func isCA(_ certificate: Certificate) -> Bool {
