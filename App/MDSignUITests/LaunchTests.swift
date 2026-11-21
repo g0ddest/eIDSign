@@ -1,6 +1,6 @@
 import XCTest
 
-final class LaunchTests: MDSignUITestCase {
+@MainActor final class LaunchTests: MDSignUITestCase {
     func testLaunchShowsOnlyStartWindow() {
         let app = launch()
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))

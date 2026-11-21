@@ -5,6 +5,11 @@ import XCTest
         app.descendants(matching: .any)[AXID.Start.cardStatus].firstMatch
     }
 
+    /// The «Настройки…» link-style button is exposed as an AX link, not a button.
+    private func settingsLink(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[AXID.Start.openSettings].firstMatch
+    }
+
     /// The status text changes after the first poll; wait until its label satisfies `condition`.
     private func waitForStatus(_ app: XCUIApplication, _ condition: String, file: StaticString = #filePath, line: UInt = #line) {
         let predicate = NSPredicate(format: "label \(condition)")
@@ -20,7 +25,7 @@ import XCTest
         XCTAssertTrue(zone.exists)
         XCTAssertEqual(zone.label, "Перетащите PDF сюда")
         XCTAssertTrue(app.buttons[AXID.Start.chooseFile].exists)
-        XCTAssertFalse(app.buttons[AXID.Start.openSettings].exists)
+        XCTAssertFalse(settingsLink(app).exists)
         attachScreenshot(app, "start")
     }
 
@@ -28,14 +33,14 @@ import XCTest
         let app = launch(softHSMConf: emptySoftHSMConf())
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
         waitForStatus(app, "== 'Вставьте карту'")
-        XCTAssertFalse(app.buttons[AXID.Start.openSettings].exists)
+        XCTAssertFalse(settingsLink(app).exists)
     }
 
     func testNoDriver() {
         let app = launch(library: "none")
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
         waitForStatus(app, "BEGINSWITH 'Не найден драйвер карты'")
-        let settings = app.buttons[AXID.Start.openSettings]
+        let settings = settingsLink(app)
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         XCTAssertEqual(settings.label, "Настройки…")
         settings.click()
@@ -49,7 +54,7 @@ import XCTest
         let app = launch(library: missing)
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
         waitForStatus(app, "BEGINSWITH 'Не удалось загрузить драйвер карты'")
-        XCTAssertTrue(app.buttons[AXID.Start.openSettings].exists)
+        XCTAssertTrue(settingsLink(app).exists)
     }
 
     func testOpenAtLaunchReplacesStartWindow() {

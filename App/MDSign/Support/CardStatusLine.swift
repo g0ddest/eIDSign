@@ -19,6 +19,8 @@ struct CardStatusLine: View {
                 .accessibilityHidden(true)
             Text(line.text)
                 .foregroundStyle(line.tone == .pending ? .secondary : .primary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.text)
                 .accessibilityIdentifier(identifier)
             if line.offersSettings, let settingsButtonIdentifier {
                 Text(verbatim: "—").foregroundStyle(.secondary).accessibilityHidden(true)

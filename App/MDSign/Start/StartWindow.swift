@@ -52,9 +52,12 @@ struct StartWindow: View {
             .overlay {
                 VStack(spacing: 8) {
                     Image(systemName: "arrow.down.doc").font(.system(size: 30)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(Messages.dropZoneTitle).font(.title3)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Messages.dropZoneTitle)
+                .accessibilityIdentifier(AXID.Start.dropZone)
             }
             .contentShape(Rectangle())
             .dropDestination(for: URL.self) { urls, _ in
@@ -66,7 +69,6 @@ struct StartWindow: View {
                 }
                 return true
             } isTargeted: { targeted = $0 }
-            .accessibilityIdentifier(AXID.Start.dropZone)
     }
 
     private func open(_ url: URL) {

@@ -4,14 +4,14 @@ import XCTest
 
 /// Base class of the UI tests. Card safety: every launch points the app at SoftHSM (or "none" / a missing path),
 /// never at the real card driver; `launch` refuses a library path that names it.
-class MDSignUITestCase: XCTestCase {
+@MainActor class MDSignUITestCase: XCTestCase {
     static let repo = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let softHSM = "/opt/homebrew/lib/softhsm/libsofthsm2.so"
 
     private(set) var runDir: URL!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         continueAfterFailure = false
         runDir = Self.repo.appendingPathComponent(".build/uitest/\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: runDir.appendingPathComponent("docs"), withIntermediateDirectories: true)
@@ -42,7 +42,8 @@ class MDSignUITestCase: XCTestCase {
         if let open { env["MDSIGN_OPEN"] = open.path }
         if let tokenFlags { env["MDSIGN_TOKEN_FLAGS_OR"] = tokenFlags }
         app.launchEnvironment = env
-        var arguments = ["-AppleLanguages", "(\(language))"]
+        // Saved window state would be restored by every later launch and keep SwiftUI from presenting the start window.
+        var arguments = ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(\(language))"]
         if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
         app.launchArguments = arguments
         app.launch()
@@ -91,7 +92,7 @@ class MDSignUITestCase: XCTestCase {
         return (number("page"), number("x"), number("y"), number("w"), number("h"))
     }
 
-    private static func isListening(port: UInt16) -> Bool {
+    nonisolated private static func isListening(port: UInt16) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }
