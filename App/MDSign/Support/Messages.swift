@@ -1,24 +1,54 @@
 import Foundation
 import MDSignAppModel
+import MDSignCore
 
 /// User-facing texts shared by several views. Keys are the English texts; translations live in Localizable.xcstrings.
 enum Messages {
-    /// The one-line card status of the start window: driver problems first, then the card itself (guidance C0-C2, D1-D3).
-    static func cardStatus(_ state: CardState, driver: DriverChoice, checked: Bool) -> String {
+    /// How a status line is coloured (the dot): ok = green, attention = orange, problem = red, pending = grey.
+    enum Tone { case ok, attention, problem, pending }
+
+    /// One line about the driver and the card, shared by the start window, the inspector and the Settings card tab (G4).
+    struct CardLine: Equatable {
+        let text: String
+        let tone: Tone
+        /// The state is a driver problem: the line offers «Settings…».
+        let offersSettings: Bool
+    }
+
+    /// Driver problems first, then the card itself (guidance C0-C7, D1-D3). Until the first poll has finished the
+    /// line only says that the card is being checked (C0).
+    static func cardLine(_ state: CardState, driver: DriverChoice, checked: Bool, now: Date = Date(),
+                         locale: Locale = displayLocale) -> CardLine {
+        guard checked else { return CardLine(text: String(localized: "Checking the card…"), tone: .pending, offersSettings: false) }
         switch state {
         case .noDriver:
-            if case .userPathMissing = driver { return String(localized: "The chosen driver file is missing.") }
-            return String(localized: "Card driver not found.")
+            if case .userPathMissing = driver {
+                return CardLine(text: String(localized: "The chosen driver file is missing"), tone: .problem, offersSettings: true)
+            }
+            return CardLine(text: String(localized: "Card driver not found"), tone: .problem, offersSettings: true)
         case .driverFailed:
-            return String(localized: "Couldn't load the card driver.")
+            return CardLine(text: String(localized: "Couldn't load the card driver"), tone: .problem, offersSettings: true)
         case .noCard:
-            return checked ? String(localized: "Insert the card into the reader.") : String(localized: "Checking the card…")
+            return CardLine(text: String(localized: "Insert the card"), tone: .attention, offersSettings: false)
         case .noCertificate:
-            return String(localized: "The card has no signing certificate.")
-        case .card:
-            return String(localized: "Card ready")
+            return CardLine(text: String(localized: "The card has no signing certificate"), tone: .attention, offersSettings: false)
         case .readError:
-            return String(localized: "Couldn't read the card")
+            return CardLine(text: String(localized: "Couldn't read the card — remove and reinsert it"),
+                            tone: .attention, offersSettings: false)
+        case .card(let info):
+            let identity = SigningIdentity.preferred(info.identities)
+            let name = identity?.subjectCommonName ?? info.tokenLabel
+            if let identity, identity.notAfter < now {
+                let date = shortDate(identity.notAfter, locale: locale)
+                return CardLine(text: String(localized: "Card: \(name) · certificate expired on \(date)"),
+                                tone: .problem, offersSettings: false)
+            }
+            if info.pinLocked {
+                return CardLine(text: String(localized: "Card: \(name) · PIN blocked"), tone: .problem, offersSettings: false)
+            }
+            guard let identity else { return CardLine(text: String(localized: "Card: \(name)"), tone: .ok, offersSettings: false) }
+            let date = shortDate(identity.notAfter, locale: locale)
+            return CardLine(text: String(localized: "Card: \(name) · signature valid until \(date)"), tone: .ok, offersSettings: false)
         }
     }
 
@@ -27,6 +57,21 @@ enum Messages {
         case .noDriver, .driverFailed: true
         default: false
         }
+    }
+
+    /// The language the interface is shown in (not the region format of the system).
+    static var displayLocale: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+    }
+
+    static func shortDate(_ date: Date, locale: Locale) -> String {
+        date.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(locale))
+    }
+
+    // Start window.
+    static var dropZoneTitle: String { String(localized: "Drop a PDF here") }
+    static func notAPDF(_ name: String) -> String {
+        String(localized: "“\(name)” isn't a PDF. Drag a PDF file here or click Choose File….")
     }
 
     // Quitting during signing (guidance O4).

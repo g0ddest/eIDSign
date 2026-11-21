@@ -1,0 +1,75 @@
+import XCTest
+
+@MainActor final class StartWindowTests: MDSignUITestCase {
+    private func status(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[AXID.Start.cardStatus].firstMatch
+    }
+
+    /// The status text changes after the first poll; wait until its label satisfies `condition`.
+    private func waitForStatus(_ app: XCUIApplication, _ condition: String, file: StaticString = #filePath, line: UInt = #line) {
+        let predicate = NSPredicate(format: "label \(condition)")
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: status(app))], timeout: 15)
+        XCTAssertEqual(result, .completed, "status label is '\(status(app).label)'", file: file, line: line)
+    }
+
+    func testCardStatusShowsSoftHSMSigner() {
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
+        waitForStatus(app, "== 'Карта: Ion Popescu Ș · подпись до 15.11.2046'")
+        let zone = app.descendants(matching: .any)[AXID.Start.dropZone].firstMatch
+        XCTAssertTrue(zone.exists)
+        XCTAssertEqual(zone.label, "Перетащите PDF сюда")
+        XCTAssertTrue(app.buttons[AXID.Start.chooseFile].exists)
+        XCTAssertFalse(app.buttons[AXID.Start.openSettings].exists)
+        attachScreenshot(app, "start")
+    }
+
+    func testNoCard() {
+        let app = launch(softHSMConf: emptySoftHSMConf())
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
+        waitForStatus(app, "== 'Вставьте карту'")
+        XCTAssertFalse(app.buttons[AXID.Start.openSettings].exists)
+    }
+
+    func testNoDriver() {
+        let app = launch(library: "none")
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
+        waitForStatus(app, "BEGINSWITH 'Не найден драйвер карты'")
+        let settings = app.buttons[AXID.Start.openSettings]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertEqual(settings.label, "Настройки…")
+        settings.click()
+        // The Settings window opens on the "Карта" tab (the tab content arrives with the settings task; the window is what we can see).
+        XCTAssertTrue(app.windows.matching(NSPredicate(format: "title != ''")).count >= 1)
+        XCTAssertTrue(app.windows.count >= 2)
+    }
+
+    func testDriverFailed() {
+        let missing = runDir.appendingPathComponent("missing.dylib").path
+        let app = launch(library: missing)
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
+        waitForStatus(app, "BEGINSWITH 'Не удалось загрузить драйвер карты'")
+        XCTAssertTrue(app.buttons[AXID.Start.openSettings].exists)
+    }
+
+    func testOpenAtLaunchReplacesStartWindow() {
+        let app = launch(open: document("classic", as: "start"))
+        XCTAssertTrue(app.windows["start.pdf"].waitForExistence(timeout: 15))
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                             object: app.windows[AXID.Start.window])
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed)
+    }
+
+    func testChooseFileShowsOpenPanel() {
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
+        app.buttons[AXID.Start.chooseFile].click()
+        let panel = app.sheets.firstMatch
+        let dialog = app.dialogs.firstMatch
+        let appeared = panel.waitForExistence(timeout: 10) || dialog.waitForExistence(timeout: 2)
+        XCTAssertTrue(appeared, "no open panel")
+        app.typeKey(.escape, modifierFlags: [])
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: panel)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed)
+    }
+}

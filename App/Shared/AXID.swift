@@ -3,6 +3,7 @@ enum AXID {
     enum Start {
         static let window = "start.window"
         static let dropZone = "start.dropZone"
+        static let dropRejected = "start.dropRejected"
         static let chooseFile = "start.chooseFile"
         static let cardStatus = "start.cardStatus"
         static let openSettings = "start.openSettings"

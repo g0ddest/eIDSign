@@ -162,118 +162,6 @@
         }
       }
     },
-    "Insert the card into the reader.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вставьте карту в ридер."
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduceți cardul în cititor."
-          }
-        }
-      }
-    },
-    "The card has no signing certificate.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На карте нет сертификата для подписи."
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pe card nu există niciun certificat de semnătură."
-          }
-        }
-      }
-    },
-    "Card driver not found.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не найден драйвер карты."
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Driverul cardului nu a fost găsit."
-          }
-        }
-      }
-    },
-    "Couldn't load the card driver.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось загрузить драйвер карты."
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Driverul cardului nu a putut fi încărcat."
-          }
-        }
-      }
-    },
-    "The chosen driver file is missing.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выбранный файл драйвера не найден."
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fișierul driverului ales nu a fost găsit."
-          }
-        }
-      }
-    },
-    "Card ready": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Карта готова"
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cardul este pregătit"
-          }
-        }
-      }
-    },
-    "Couldn't read the card": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не удалось прочитать карту"
-          }
-        },
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cardul nu a putut fi citit"
-          }
-        }
-      }
-    },
     "Signing is in progress.": {
       "localizations": {
         "ru": {
@@ -382,6 +270,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ieși"
+          }
+        }
+      }
+    },
+    "Insert the card": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте карту"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduceți cardul"
+          }
+        }
+      }
+    },
+    "The card has no signing certificate": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На карте нет сертификата для подписи"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe card nu există niciun certificat de semnătură"
+          }
+        }
+      }
+    },
+    "Card driver not found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найден драйвер карты"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driverul cardului nu a fost găsit"
+          }
+        }
+      }
+    },
+    "Couldn't load the card driver": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить драйвер карты"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driverul cardului nu a putut fi încărcat"
+          }
+        }
+      }
+    },
+    "The chosen driver file is missing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранный файл драйвера не найден"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul driverului ales nu a fost găsit"
+          }
+        }
+      }
+    },
+    "Couldn't read the card — remove and reinsert it": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать карту — выньте и вставьте снова"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul nu a putut fi citit — scoateți-l și introduceți-l din nou"
+          }
+        }
+      }
+    },
+    "Card: %@ · signature valid until %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта: %@ · подпись до %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card: %@ · semnătură valabilă până la %@"
+          }
+        }
+      }
+    },
+    "Card: %@ · certificate expired on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта: %@ · сертификат истёк %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card: %@ · certificatul a expirat la %@"
+          }
+        }
+      }
+    },
+    "Card: %@ · PIN blocked": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта: %@ · PIN заблокирован"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card: %@ · PIN blocat"
+          }
+        }
+      }
+    },
+    "Card: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта: %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card: %@"
+          }
+        }
+      }
+    },
+    "Drop a PDF here": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите PDF сюда"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trageți aici un PDF"
+          }
+        }
+      }
+    },
+    "Choose File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать файл…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege fișierul…"
+          }
+        }
+      }
+    },
+    "“%@” isn't a PDF. Drag a PDF file here or click Choose File….": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» — не PDF. Перетащите PDF-файл или нажмите «Выбрать файл…»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nu este PDF. Trageți aici un fișier PDF sau apăsați „Alege fișierul…”."
           }
         }
       }
