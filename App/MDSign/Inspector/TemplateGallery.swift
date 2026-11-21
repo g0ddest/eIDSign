@@ -6,7 +6,8 @@ import SwiftUI
 
 /// Thumbnails of the library's templates, drawn with the stamp renderer and the selected identity's data. They are
 /// rendered again only when the library's revision or the identity changes: `StampData(identity:)` parses the
-/// certificate, which must not happen on every frame.
+/// certificate, which must not happen on every frame. They are opaque (white): a stamp is printed on paper, and a
+/// transparent one is unreadable on the dark theme's background.
 @MainActor private final class ThumbnailCache {
     private struct Key: Equatable {
         let revision: Int
@@ -30,7 +31,7 @@ import SwiftUI
             values.location = loaded.template.location ?? ""
             let pixels = CGSize(width: Self.width * 2, height: (Self.width * 2 / loaded.template.aspectRatio).rounded(.up))
             images[loaded.template.id] = StampRenderer.render(loaded.template, images: loaded.images, data: values,
-                                                              pixelSize: pixels, opaque: false)
+                                                              pixelSize: pixels, opaque: true)
         }
         key = wanted
         return images
@@ -81,9 +82,10 @@ private struct TemplateCell: View {
         Button(action: choose) {
             VStack(spacing: 5) {
                 thumbnail
-                    .padding(6)
                     .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                    .frame(height: 44)   // one height for every template, so the captions of a row line up
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
                     .overlay {
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),

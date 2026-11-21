@@ -187,6 +187,23 @@ import XCTest
         attachScreenshot(app, "ask-on-signing")
     }
 
+    func testUnsignableDocumentHasNoStampHints() {
+        let app = openDocument("docmdp-p1", as: nil)
+        waitForGallery(app)
+        waitForLabel(app, AXID.Inspector.blocker, contains: "красной плашке")
+        XCTAssertFalse(element(app, AXID.Inspector.moveHint).exists, "the move hint shows for a document without a stamp")
+        XCTAssertFalse(element(app, AXID.Inspector.sampleNameHint).exists)
+    }
+
+    func testGalleryIsReadableInDarkMode() {
+        let app = launch(open: document("multipage", as: "multi"), dark: true)
+        XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "document window did not open")
+        waitForGallery(app)
+        for index in 0..<4 { assertVisible(app, AXID.Inspector.template(index), minHeight: 30) }
+        assertVisible(app, AXID.Inspector.signer)
+        attachScreenshot(app, "dark-gallery")
+    }
+
     func testEditTemplateOpensEditor() {
         let app = openDocument()
         assertVisible(app, AXID.Inspector.editTemplate)

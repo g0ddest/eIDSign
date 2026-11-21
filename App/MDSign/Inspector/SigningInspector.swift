@@ -69,6 +69,7 @@ struct HintLine: View {
 /// «Visible / Invisible» and the grey lines under it: how to move the stamp (G10) and why the name is a sample (G9).
 private struct VisibilitySection: View {
     @Bindable var session: DocumentSession
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -80,10 +81,12 @@ private struct VisibilitySection: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .accessibilityIdentifier(AXID.Inspector.visibility)
-            if session.isVisible {
+            // An unsignable document has no stamp to move; and until the first card poll has finished nothing is said
+            // about the card (G7), so "no card" does not flash at launch.
+            if session.isVisible, session.analysis.issue == nil {
                 HintLine(text: String(localized: "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there."),
                          identifier: AXID.Inspector.moveHint)
-                if session.signingIdentity == nil {
+                if session.signingIdentity == nil, app.cardChecked {
                     HintLine(text: String(localized: "Without a card, the stamp shows a sample name — yours appears once the card is in."),
                              identifier: AXID.Inspector.sampleNameHint)
                 }
@@ -122,10 +125,19 @@ private struct ReasonLocationSection: View {
 /// Pinned under the scroll view: the first blocker (grey) and, below it, where the signed file will go.
 private struct BottomBlock: View {
     let session: DocumentSession
+    @Environment(AppModel.self) private var app
+
+    /// Until the first card poll has finished only a document problem is named: the card blockers would say "insert the
+    /// card" for a card that is merely not read yet (G7).
+    private var shownBlocker: SignBlocker? {
+        guard let first = session.blockers.first else { return nil }
+        if case .document = first { return first }
+        return app.cardChecked ? first : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let blocker = session.blockers.first {
+            if let blocker = shownBlocker {
                 HintLine(text: String(localized: Messages.text(for: blocker)), identifier: AXID.Inspector.blocker)
             }
             HintLine(text: Messages.outputLine(session.outputPreview), identifier: AXID.Inspector.output)
