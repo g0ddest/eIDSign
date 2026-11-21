@@ -66,7 +66,7 @@ case "$cmd" in
         status=$?
         set -e
         # keep only the newest 5 result bundles (each can hold large attachments)
-        ls -dt .build/xcode/results/*.xcresult 2>/dev/null | tail -n +6 | while IFS= read -r old; do rm -rf -- "$old"; done
+        ls -dt .build/xcode/results/*.xcresult 2>/dev/null | tail -n +6 | while IFS= read -r old; do rm -rf -- "$old"; done || true
         echo "$result"
         exit "$status"
         ;;

@@ -40,4 +40,4 @@ targets:
 schemes:
   MDSign:
     build: { targets: { MDSign: all, MDSignUITests: [test] } }
-    test: { config: Debug, targets: [MDSignUITests], systemAttachmentLifetime: deleteOnSuccess, userAttachmentLifetime: keepAlways }
+    test: { config: Debug, targets: [MDSignUITests], captureScreenshotsAutomatically: true, deleteScreenshotsWhenEachTestSucceeds: true }
