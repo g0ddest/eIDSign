@@ -81,4 +81,43 @@ enum StampTestEnv {
         t.elements = elements
         return t
     }
+
+    // MARK: Pixel access. Image coordinates: (0, 0) is the top left pixel.
+
+    /// The image redrawn as RGBA8, premultiplied, rows top to bottom.
+    static func bitmap(_ image: CGImage) -> (bytes: [UInt8], width: Int, height: Int) {
+        let width = image.width
+        let height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        bytes.withUnsafeMutableBytes { buffer in
+            let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return (bytes, width, height)
+    }
+
+    static func pixel(_ image: CGImage, x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8) {
+        let bitmap = bitmap(image)
+        let i = (y * bitmap.width + x) * 4
+        return (bitmap.bytes[i], bitmap.bytes[i + 1], bitmap.bytes[i + 2], bitmap.bytes[i + 3])
+    }
+
+    static func alpha(_ image: CGImage, x: Int, y: Int) -> UInt8 { pixel(image, x: x, y: y).a }
+
+    /// The bounding box of all pixels with alpha above zero, or nil for a fully transparent image.
+    static func inkRect(_ image: CGImage) -> CGRect? {
+        let bitmap = bitmap(image)
+        var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        for y in 0..<bitmap.height {
+            for x in 0..<bitmap.width where bitmap.bytes[(y * bitmap.width + x) * 4 + 3] > 0 {
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
 }
