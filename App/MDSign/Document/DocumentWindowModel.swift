@@ -1,10 +1,13 @@
+import AppKit
 import MDSignAppModel
 import MDSignCore
 import Observation
 import PDFKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// One document window: the bytes (read once, shared by PDFKit and the core), the analysis, the session and the stage.
+/// One document window: the bytes (read once, shared by PDFKit and the core), the analysis, the session and the stage;
+/// the signing sheet while it is shown, and result mode when the window opened the file a signing has just made.
 @MainActor @Observable
 final class DocumentWindowModel {
     let url: URL
@@ -19,15 +22,33 @@ final class DocumentWindowModel {
     var zoomPercent = 100
     /// The date shown in the stamp; moves to the next value at every minute boundary.
     var previewDate = Date()
-    /// Result mode (signing task).
-    var result: SigningOutcome?
+    /// Result mode (spec UI §4): the outcome of the signing that made this file.
+    private(set) var result: SigningOutcome?
+    private(set) var resultDetails = ResultDetails()
+    /// The signing sheet while it is shown (spec UI §3).
+    private(set) var sheet: SigningSheetModel?
+    /// Where the shown sheet saves; its summary names it.
+    private(set) var sheetDestination: SaveDestination = .nextToOriginal
+    /// Between «Подписать…» and the sheet (the save panel, the provider): a second request does nothing.
+    private(set) var startingSheet = false
     /// The window's own undo manager: the document's would mark this read-only document as edited.
     @ObservationIgnored let undoManager = UndoManager()
+    /// The window this model's view is in (`WindowAccessor`).
+    @ObservationIgnored private(set) weak var window: NSWindow?
+    /// Set by the view; opens the signed file in its own window.
+    @ObservationIgnored var openDocument: OpenDocumentAction?
 
     @ObservationIgnored private let data: Data
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var loadStarted = false
     @ObservationIgnored private var clock: Task<Void, Never>?
+    /// The original window's frame, applied once this window exists (result mode).
+    @ObservationIgnored private var pendingFrame: NSRect?
+    /// Taken when the PIN is sent; result mode shows it.
+    @ObservationIgnored private var pendingDetails = ResultDetails()
+    /// What this window has added to `AppModel.signingActivity` (G16).
+    @ObservationIgnored private var countsActiveSigning = false
+    @ObservationIgnored private var countsUnsavedResult = false
 
     var pageCount: Int { pdfDocument.map { $0.isLocked ? 0 : $0.pageCount } ?? 0 }
 
@@ -48,6 +69,13 @@ final class DocumentWindowModel {
         stage.previewDate = { [weak self] in self?.previewDate ?? Date() }
         stage.setDocument(pdfDocument)
         thumbnails.setDocument(pdfDocument, data: document.data)
+        // The window of a file a signing has just made: result mode, in the original window's place.
+        if let entry = WindowSwitchRegistry.shared.take(for: url) {
+            result = entry.outcome
+            resultDetails = entry.details
+            pendingFrame = entry.frame
+            stage.enterResultMode(showing: entry.details.stampPage, around: entry.details.stampRect)
+        }
         trackLibrary()
         startClock()
     }
@@ -93,6 +121,24 @@ final class DocumentWindowModel {
         }
     }
 
+    // MARK: Window
+
+    func attach(window: NSWindow) {
+        self.window = window
+        guard let frame = pendingFrame else { return }
+        pendingFrame = nil
+        window.setFrame(frame, display: true)
+        // SwiftUI may place a new document window once more while showing it; the original's frame wins.
+        DispatchQueue.main.async { window.setFrame(frame, display: true) }
+    }
+
+    /// The window closes (AppKit refuses that while the sheet is up): nothing stays counted and the PIN is dropped.
+    func windowClosing() {
+        sheet?.pin = ""
+        sheet = nil
+        track(nil)
+    }
+
     // MARK: Page navigation
 
     var canGoToPreviousPage: Bool { currentPageIndex > 0 }
@@ -105,8 +151,197 @@ final class DocumentWindowModel {
         guard (0..<pageCount).contains(index) else { return }
         stage.goToPage(index)
     }
+
+    // MARK: Signing (spec UI §3)
+
+    /// «Подписать…» (toolbar and menu): not in result mode, not twice, and only without blockers.
+    var canBeginSigning: Bool {
+        result == nil && sheet == nil && !startingSheet && session?.blockers.isEmpty == true
+    }
+
+    /// In «ask every time» mode the save panel comes first (S3, S4; cancelling it does nothing), then the sheet with a
+    /// fresh look at the card. Every service gets the app's one HTTP client (A6).
+    func beginSigning() async {
+        guard canBeginSigning, let session else { return }
+        startingSheet = true
+        defer { startingSheet = false }
+        var destination = SaveDestination.nextToOriginal
+        if app.settings.saveLocation == .ask {
+            guard let chosen = await SignedCopyPanel.choose(original: url, suffix: app.settings.fileSuffix,
+                                                            message: Messages.savePanelMessage, on: window) else { return }
+            destination = .chosen(chosen)
+        }
+        // The panel may have been open a while: the card is checked again.
+        guard result == nil, sheet == nil, session.blockers.isEmpty,
+              let provider = await app.monitor.signingProvider else { return }
+        let model = SigningSheetModel(session: session, monitor: await sheetMonitor(),
+                                      service: PAdESSigningService(provider: provider, http: app.http),
+                                      settings: app.settings, destination: destination)
+        sheetDestination = destination
+        sheet = model
+        await model.prepare()
+    }
+
+    /// The monitor the sheet checks the card with: the app's. A DEBUG build launched with MDSIGN_SHEET_TOKEN_FLAGS_OR
+    /// (hex) gives the sheet its own monitor that ORs those flags into the token, on the app's driver, so UI tests can
+    /// show a PIN that blocked between the click and the sheet (SoftHSM never blocks a PIN). Release builds ignore it.
+    private func sheetMonitor() async -> CardMonitor {
+        #if DEBUG
+        let value = ProcessInfo.processInfo.environment["MDSIGN_SHEET_TOKEN_FLAGS_OR"] ?? ""
+        let digits = value.hasPrefix("0x") || value.hasPrefix("0X") ? String(value.dropFirst(2)) : value
+        if let flags = UInt(digits, radix: 16), flags != 0 {
+            let monitor = CardMonitor(makeBackend: { path in
+                TokenFlagsOverlayBackend(base: try PKCS11CardBackend(libraryPath: path), extraFlags: flags)
+            })
+            await monitor.setDriver(app.driverChoice)
+            return monitor
+        }
+        #endif
+        return app.monitor
+    }
+
+    /// The sheet's «Подписать»: an active signing from the PIN leaving the field until the outcome is known (G16).
+    func sign() async {
+        guard let sheet, sheet.canSign, let session else { return }
+        pendingDetails = details(of: session)
+        track(.signing)
+        await sheet.sign()
+        await settle(sheet)
+    }
+
+    /// TS1 «Повторить»: the same signature, no PIN.
+    func retryTimestamp() async {
+        guard let sheet, case .timestampFailed = sheet.phase else { return }
+        track(.signing)
+        await sheet.retryTimestamp()
+        await settle(sheet)
+    }
+
+    /// TS1 «Сохранить без метки времени».
+    func continueWithoutTimestamp() async {
+        guard let sheet, case .timestampFailed = sheet.phase else { return }
+        track(.signing)
+        await sheet.continueWithoutTimestamp()
+        await settle(sheet)
+    }
+
+    /// S1 «Сохранить как…»: the signed bytes kept in memory go to another place; no PIN (S5).
+    func saveAs() async {
+        guard let sheet, case .failed(_, canSaveAs: true) = sheet.phase else { return }
+        guard let target = await SignedCopyPanel.choose(original: url, suffix: app.settings.fileSuffix,
+                                                        message: Messages.saveAsPanelMessage,
+                                                        on: window?.attachedSheet ?? window),
+              self.sheet === sheet, case .failed(_, canSaveAs: true) = sheet.phase else { return }
+        track(.signing)
+        await sheet.saveAs(target)
+        await settle(sheet)
+    }
+
+    /// «Отмена», «Закрыть», «Не сохранять». Refused while signing: a signing waiting for the card can't be cancelled.
+    func dismissSheet() {
+        guard let sheet, sheet.phase != .signing else { return }
+        sheet.pin = ""
+        self.sheet = nil
+        track(nil)
+    }
+
+    /// After every step of the sheet: the counters follow the phase; a finished signing switches the window.
+    private func settle(_ sheet: SigningSheetModel) async {
+        guard self.sheet === sheet else { return }
+        track(sheet.phase)
+        guard case .finished(let outcome) = sheet.phase else { return }
+        let details = pendingDetails
+        self.sheet = nil
+        if let window, let openDocument,
+           await WindowSwitcher.switchToSigned(outcome, details: details, from: window, openDocument: openDocument) {
+            return
+        }
+        // No new window took the result (the signed file was open already, say): this window shows it.
+        result = outcome
+        resultDetails = details
+        stage.enterResultMode(showing: details.stampPage, around: details.stampRect)
+    }
+
+    private func details(of session: DocumentSession) -> ResultDetails {
+        let placement = session.effectivePlacement
+        let pages = session.analysis.pages
+        let geometry = session.isVisible && pages.indices.contains(placement.pageIndex) ? pages[placement.pageIndex] : nil
+        return ResultDetails(stampPage: geometry.map { _ in placement.pageIndex },
+                             stampRect: geometry?.pageRect(fromVisible: placement.rect),
+                             stampPageRotated: (geometry?.rotation ?? 0) != 0,
+                             certificateExpiry: session.signingIdentity?.notAfter,
+                             timestampSkippedBySettings: app.settings.timestampFailurePolicy == .continueWithout)
+    }
+
+    /// Keeps `AppModel.signingActivity` in step with the sheet (G16): one active signing while `.signing`, one unsaved
+    /// result while a signed PDF exists only in memory. nil (no sheet) clears both.
+    private func track(_ phase: SheetPhase?) {
+        let active = phase == .signing
+        let unsaved: Bool = switch phase {
+        case .timestampFailed?, .failed(_, canSaveAs: true)?: true
+        default: false
+        }
+        let activity = app.signingActivity
+        if active != countsActiveSigning {
+            activity.activeSignings += active ? 1 : -1
+            countsActiveSigning = active
+        }
+        if unsaved != countsUnsavedResult {
+            activity.unsavedResults += unsaved ? 1 : -1
+            countsUnsavedResult = unsaved
+        }
+    }
+}
+
+/// The save panel of «ask every time» and of «Сохранить как…» (S3), as a sheet on the window (or on the signing sheet).
+/// The original is refused inside the panel, which stays open (S4).
+@MainActor private enum SignedCopyPanel {
+    static func choose(original: URL, suffix: String, message: String, on host: NSWindow?) async -> URL? {
+        let panel = NSSavePanel()
+        panel.title = Messages.savePanelTitle
+        panel.message = message
+        panel.nameFieldStringValue = OutputNaming.signedURL(for: original, suffix: suffix).lastPathComponent
+        panel.directoryURL = original.deletingLastPathComponent()
+        panel.allowedContentTypes = [.pdf]
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        let validator = OriginalRefusingValidator(original: original)
+        panel.delegate = validator
+        let response = if let host { await panel.beginSheetModal(for: host) } else { panel.runModal() }
+        panel.delegate = nil
+        withExtendedLifetime(validator) {}
+        return response == .OK ? panel.url : nil
+    }
+}
+
+/// S4: a URL naming the original (also through a symlink or a hard link) is refused with the catalog's text.
+@MainActor private final class OriginalRefusingValidator: NSObject, NSOpenSavePanelDelegate {
+    private let original: URL
+
+    init(original: URL) {
+        self.original = original
+    }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        guard Self.sameFile(url, original) else { return }
+        throw NSError(domain: "md.mdsign.save", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: Messages.cannotOverwriteOriginal,
+            NSLocalizedRecoverySuggestionErrorKey: Messages.cannotOverwriteOriginalDetail,
+        ])
+    }
+
+    private static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        if a.resolvingSymlinksInPath().standardizedFileURL.path == b.resolvingSymlinksInPath().standardizedFileURL.path {
+            return true
+        }
+        var sa = stat(), sb = stat()
+        guard stat(a.path, &sa) == 0, stat(b.path, &sb) == 0 else { return false }
+        return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino
+    }
 }
 
 extension FocusedValues {
     @Entry var documentWindow: DocumentWindowModel?
+    /// The focused document window can start signing; the «Подписать…» menu item follows it.
+    @Entry var signingAvailable: Bool?
 }

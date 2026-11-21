@@ -55,16 +55,30 @@ enum AXID {
     }
 
     enum Sheet {
+        static let title = "sheet.title"
+        /// Signer, where, timestamp server, file name: one element, the rows joined in its label.
         static let summary = "sheet.summary"
         static let pin = "sheet.pin"
+        /// The attempts warning above the PIN field (few attempts left, last attempt); absent for the normal hint.
         static let hint = "sheet.hint"
+        /// The calm line under the PIN field: «PIN никуда не сохраняется.».
+        static let pinNote = "sheet.pinNote"
+        /// In place of the calm line: why «Подписать» is unavailable while the sheet is open (G12).
+        static let blocker = "sheet.blocker"
+        /// A message: a wrong or rejected PIN, the locked PIN, a timestamp failure, a failure.
         static let message = "sheet.message"
+        /// Technical details in small type (English diagnostics, A5).
+        static let details = "sheet.details"
+        /// The steps; label: one line per step, «<title> — готово / идёт / ожидает».
         static let progress = "sheet.progress"
+        /// Under the steps while the card is in use: «Не вынимайте карту…» (G13).
+        static let keepCard = "sheet.keepCard"
         static let sign = "sheet.sign"
         static let cancel = "sheet.cancel"
         static let retry = "sheet.retry"
         static let continueWithout = "sheet.continueWithout"
         static let saveAs = "sheet.saveAs"
+        static let dontSave = "sheet.dontSave"
         static let close = "sheet.close"
     }
 
@@ -72,6 +86,10 @@ enum AXID {
         static let banner = "result.banner"
         static let reveal = "result.reveal"
         static let signAnother = "result.signAnother"
+        /// The «Settings…» link of the banner when long-term validation is off (L3).
+        static let openSettings = "result.openSettings"
+        /// Under the banner: the stamp sits on a rotated page (A10).
+        static let rotatedNote = "result.rotatedNote"
     }
 
     enum Settings {

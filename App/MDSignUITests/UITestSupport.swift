@@ -25,10 +25,13 @@ import XCTest
         return target
     }
 
+    /// `environment`: more variables for this launch; they can't replace the library or the SoftHSM configuration.
     func launch(open: URL? = nil, language: String = "ru", library: String = softHSM, softHSMConf: URL? = nil,
                 tsa: String? = "http://127.0.0.1:18083", tokenFlags: String? = nil, reset: Bool = true,
-                dark: Bool = false) -> XCUIApplication {
+                dark: Bool = false, environment: [String: String] = [:]) -> XCUIApplication {
         precondition(!library.contains("bit4xpki"), "UI tests must never load the real card driver")
+        precondition(environment["MDSIGN_PKCS11_LIBRARY"] == nil && environment["SOFTHSM2_CONF"] == nil,
+                     "the library and its configuration come from the parameters")
         let app = XCUIApplication()
         let conf = softHSMConf ?? Self.repo.appendingPathComponent(".build/softhsm/softhsm2.conf")
         var env = [
@@ -41,6 +44,7 @@ import XCTest
         if let tsa { env["MDSIGN_TSA_URL"] = tsa }
         if let open { env["MDSIGN_OPEN"] = open.path }
         if let tokenFlags { env["MDSIGN_TOKEN_FLAGS_OR"] = tokenFlags }
+        env.merge(environment) { _, extra in extra }
         app.launchEnvironment = env
         // Saved window state would be restored by every later launch and keep SwiftUI from presenting the start window.
         var arguments = ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(\(language))"]

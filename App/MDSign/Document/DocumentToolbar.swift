@@ -73,9 +73,9 @@ private struct SignButton: View {
     let model: DocumentWindowModel
 
     var body: some View {
-        Button("Sign…") {}   // the signing flow arrives with the signing sheet
+        Button("Sign…") { Task { await model.beginSigning() } }
             .buttonStyle(.borderedProminent)
-            .disabled(model.session.map { !$0.blockers.isEmpty } ?? true)
+            .disabled(!model.canBeginSigning)
             .accessibilityIdentifier(AXID.Doc.sign)
     }
 }

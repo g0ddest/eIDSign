@@ -1597,6 +1597,1126 @@
           }
         }
       }
+    },
+    "Cancel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulează"
+          }
+        }
+      }
+    },
+    "Sign": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnează"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Închide"
+          }
+        }
+      }
+    },
+    "Save Without Timestamp": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить без метки времени"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează fără marcă temporală"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încearcă din nou"
+          }
+        }
+      }
+    },
+    "Don't Save": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сохранять"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu salva"
+          }
+        }
+      }
+    },
+    "Save As…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить как…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează ca…"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afișează în Finder"
+          }
+        }
+      }
+    },
+    "Sign Another…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать другой…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnează alt document…"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробности"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalii"
+          }
+        }
+      }
+    },
+    "Sign “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать «%@»"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnează „%@”"
+          }
+        }
+      }
+    },
+    "Where": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unde"
+          }
+        }
+      }
+    },
+    "Timestamp": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метка времени"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcă temporală"
+          }
+        }
+      }
+    },
+    "Save as": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить как"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvare ca"
+          }
+        }
+      }
+    },
+    "Page %lld, visible": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стр. %lld, видимая"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pag. %lld, vizibilă"
+          }
+        }
+      }
+    },
+    "invisible": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "невидимая"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invizibilă"
+          }
+        }
+      }
+    },
+    "%@ — no network connection": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — нет подключения к сети"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — fără conexiune la rețea"
+          }
+        }
+      }
+    },
+    "in “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в папке «%@»"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "în dosarul „%@”"
+          }
+        }
+      }
+    },
+    "The PIN is never stored.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN никуда не сохраняется."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-ul nu este salvat nicăieri."
+          }
+        }
+      }
+    },
+    "Few attempts left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось мало попыток."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au rămas puține încercări."
+          }
+        }
+      }
+    },
+    "If you're unsure of the PIN, click Cancel: only ASP can unblock a blocked PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если не уверены в PIN — нажмите «Отмена»: заблокированный PIN разблокируют только в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă aveți îndoieli privind PIN-ul, apăsați „Anulează”: un PIN blocat se deblochează doar la ASP."
+          }
+        }
+      }
+    },
+    "Last attempt: a wrong PIN will block the card.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последняя попытка: неверный PIN заблокирует карту."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima încercare: un PIN greșit va bloca cardul."
+          }
+        }
+      }
+    },
+    "If you're unsure of the PIN, click Cancel; only ASP can unblock it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если не уверены в PIN — нажмите «Отмена»; разблокировка — только в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă aveți îndoieli privind PIN-ul, apăsați „Anulează”; deblocarea se face doar la ASP."
+          }
+        }
+      }
+    },
+    "The field is cleared — enter the PIN again carefully: after several mistakes the card blocks the PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле очищено — введите PIN ещё раз внимательно: после нескольких ошибок карта блокирует PIN."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Câmpul a fost golit — introduceți PIN-ul din nou, cu atenție: după câteva greșeli cardul blochează PIN-ul."
+          }
+        }
+      }
+    },
+    "One attempt left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталась последняя попытка."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A rămas ultima încercare."
+          }
+        }
+      }
+    },
+    "One more mistake will block the card; if you're unsure, click Cancel.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё одна ошибка заблокирует карту; если не уверены — нажмите «Отмена»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă o greșeală va bloca cardul; dacă aveți îndoieli, apăsați „Anulează”."
+          }
+        }
+      }
+    },
+    "The PIN is blocked. ASP can unblock it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN заблокирован, разблокировка — в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-ul este blocat. Deblocarea se face la ASP."
+          }
+        }
+      }
+    },
+    "Wrong PIN. One attempt left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный PIN. Осталась последняя попытка."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN greșit. A rămas ultima încercare."
+          }
+        }
+      }
+    },
+    "Wrong PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный PIN."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN greșit."
+          }
+        }
+      }
+    },
+    "The card didn't accept the PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта не приняла PIN."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul nu a acceptat PIN-ul."
+          }
+        }
+      }
+    },
+    "It seems too short, too long, or contains characters the card doesn't allow.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже, он слишком короткий, длинный или с недопустимыми символами."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pare prea scurt, prea lung sau conține caractere nepermise."
+          }
+        }
+      }
+    },
+    "PIN not sent: one attempt left.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN не отправлен: осталась последняя попытка."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-ul nu a fost trimis: a rămas ultima încercare."
+          }
+        }
+      }
+    },
+    "The card has just reported it. If you're sure of the PIN, enter it again and click Sign.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта только что сообщила об этом. Если уверены в PIN — введите его ещё раз и нажмите «Подписать»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul tocmai a semnalat acest lucru. Dacă știți sigur PIN-ul, introduceți-l din nou și apăsați „Semnează”."
+          }
+        }
+      }
+    },
+    "The card was removed during signing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карту вынули во время подписи."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul a fost scos în timpul semnării."
+          }
+        }
+      }
+    },
+    "No file was created. Insert the card, enter the PIN and click Sign again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не создан. Вставьте карту, введите PIN и нажмите «Подписать» снова."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul nu a fost creat. Introduceți cardul, tastați PIN-ul și apăsați din nou „Semnează”."
+          }
+        }
+      }
+    },
+    "The certificate is revoked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат отозван."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificatul este revocat."
+          }
+        }
+      }
+    },
+    "Your signing certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact ASP.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозван сертификат подписи или его издателя, поэтому подпись была бы недействительной — файл не создан. Обратитесь в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fost revocat certificatul de semnătură sau cel al emitentului, deci semnătura ar fi invalidă — fișierul nu a fost creat. Adresați-vă la ASP."
+          }
+        }
+      }
+    },
+    "The card couldn't sign.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта не смогла подписать."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul nu a putut semna."
+          }
+        }
+      }
+    },
+    "No file was created. Remove and reinsert the card, then try again; if another app (such as MoldSign) is using it, quit that app.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не создан. Выньте карту, вставьте снова и повторите; если карту использует другая программа (например, MoldSign) — закройте её."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul nu a fost creat. Scoateți cardul, introduceți-l din nou și reîncercați; dacă îl folosește alt program (de exemplu, MoldSign), închideți-l."
+          }
+        }
+      }
+    },
+    "Couldn't sign the document.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подписать документ."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentul nu a putut fi semnat."
+          }
+        }
+      }
+    },
+    "No file was created; the original is unchanged.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не создан, оригинал не изменён."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul nu a fost creat, originalul a rămas neschimbat."
+          }
+        }
+      }
+    },
+    "Couldn't save the signed file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить подписанный файл."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul semnat nu a putut fi salvat."
+          }
+        }
+      }
+    },
+    "The signature is ready and safe — choose another place; no PIN needed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись готова и не потеряна — выберите другое место, PIN не понадобится."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnătura este gata și nu s-a pierdut — alegeți alt loc, fără PIN."
+          }
+        }
+      }
+    },
+    "macOS denied access to the folder: System Settings → Privacy & Security → Files and Folders.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS не дала доступ к папке: Системные настройки → Конфиденциальность и безопасность → Файлы и папки."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nu a permis accesul la dosar: Configurări sistem → Confidențialitate și securitate → Fișiere și dosare."
+          }
+        }
+      }
+    },
+    "Save the Signed Copy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить подписанную копию"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvați copia semnată"
+          }
+        }
+      }
+    },
+    "The original won't change. You'll enter the PIN after choosing the place.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оригинал не изменится. PIN спросим после выбора места."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalul nu se modifică. PIN-ul vi se cere după ce alegeți locul."
+          }
+        }
+      }
+    },
+    "The original won't change.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оригинал не изменится."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalul nu se modifică."
+          }
+        }
+      }
+    },
+    "You can't save over the original.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нельзя сохранить поверх оригинала."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se poate salva peste original."
+          }
+        }
+      }
+    },
+    "The signed copy is always a separate file — choose another name or folder.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписанная копия всегда отдельный файл — выберите другое имя или папку."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia semnată este mereu un fișier separat — alegeți alt nume sau alt dosar."
+          }
+        }
+      }
+    },
+    "The timestamp server is unavailable.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер меток времени недоступен."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverul de mărci temporale nu este disponibil."
+          }
+        }
+      }
+    },
+    "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта уже подписала, PIN больше не нужен. Повторите или сохраните без метки времени — тогда время подписи не будет подтверждено."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul a semnat deja, PIN-ul nu mai este necesar. Încercați din nou sau salvați fără marcă temporală — atunci ora semnării nu va fi confirmată."
+          }
+        }
+      }
+    },
+    "Cancel creates no file; signing again will need the PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При «Отмене» файл не создаётся, а новая попытка потребует PIN."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La „Anulează” fișierul nu se creează, iar o nouă încercare va cere din nou PIN-ul."
+          }
+        }
+      }
+    },
+    "Signing with the card…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись картой…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnare cu cardul…"
+          }
+        }
+      }
+    },
+    "Getting the timestamp…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метка времени…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obținerea mărcii temporale…"
+          }
+        }
+      }
+    },
+    "Checking certificate status…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка статуса сертификата…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificarea stării certificatului…"
+          }
+        }
+      }
+    },
+    "Preparing…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregătire…"
+          }
+        }
+      }
+    },
+    "Don't remove the card while signing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вынимайте карту, пока идёт подпись."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu scoateți cardul în timpul semnării."
+          }
+        }
+      }
+    },
+    "✓ Signed · Saved as %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ Подписано · Сохранено как %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "✓ Semnat · Salvat ca %@"
+          }
+        }
+      }
+    },
+    "signature with a timestamp and long-term validation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "подпись с меткой времени и долгосрочной проверкой"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "semnătură cu marcă temporală și validare pe termen lung"
+          }
+        }
+      }
+    },
+    "Signed without a timestamp · Saved as %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписано без метки времени · Сохранено как %@."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnat fără marcă temporală · Salvat ca %@."
+          }
+        }
+      }
+    },
+    "The signing time isn't confirmed by a server, and long-term validation wasn't added. If you need a timestamp, sign the original again when the server is available.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время подписи не подтверждено сервером, долгосрочная проверка не добавлена. Если метка нужна — подпишите оригинал ещё раз, когда сервер будет доступен."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora semnării nu este confirmată de un server, iar validarea pe termen lung nu a fost adăugată. Dacă aveți nevoie de marcă temporală, semnați din nou originalul când serverul este disponibil."
+          }
+        }
+      }
+    },
+    "As set in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так задано в настройках."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conform Configurărilor."
+          }
+        }
+      }
+    },
+    "Signed, but without long-term validation · Saved as %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписано, но без долгосрочной проверки · Сохранено как %@."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnat, dar fără validare pe termen lung · Salvat ca %@."
+          }
+        }
+      }
+    },
+    "The timestamp is there, but the certificate status couldn't be fetched — after %@ the signature may become impossible to verify. You can sign the original again later.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метка времени есть, но статус сертификата получить не удалось — после %@ проверить подпись может оказаться невозможно. Оригинал можно подписать ещё раз позже."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca temporală există, dar starea certificatului nu a putut fi obținută — după %@ semnătura s-ar putea să nu mai poată fi verificată. Puteți semna originalul din nou mai târziu."
+          }
+        }
+      }
+    },
+    "Signed without long-term validation · Saved as %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписано без долгосрочной проверки · Сохранено как %@."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnat fără validare pe termen lung · Salvat ca %@."
+          }
+        }
+      }
+    },
+    "It's turned off in Settings; after %@ the signature may become impossible to verify.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Она выключена в настройках; после %@ проверить подпись может оказаться невозможно."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dezactivată în Configurări; după %@ semnătura s-ar putea să nu mai poată fi verificată."
+          }
+        }
+      }
+    },
+    "The stamp is in the file, but on rotated pages macOS doesn't show it everywhere: thumbnails and Quick Look may leave it out. Adobe Acrobat Reader shows it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Штамп в файле есть, но на повёрнутых страницах macOS показывает его не везде: в миниатюрах и в Quick Look его может не быть. Adobe Acrobat Reader его показывает."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștampila este în fișier, dar pe paginile rotite macOS nu o afișează peste tot: în miniaturi și în Quick Look poate lipsi. Adobe Acrobat Reader o afișează."
+          }
+        }
+      }
+    },
+    "%@ — done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — готово"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — gata"
+          }
+        }
+      }
+    },
+    "%@ — in progress": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — идёт"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — în curs"
+          }
+        }
+      }
+    },
+    "%@ — waiting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — ожидает"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — în așteptare"
+          }
+        }
+      }
     }
   }
 }

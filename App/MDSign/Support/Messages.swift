@@ -239,4 +239,213 @@ enum Messages {
              String(localized: "So the stamp can't end up on the wrong page, this file can't be signed."))
         }
     }
+
+    // MARK: Signing sheet (spec UI §3; guidance §3.4–3.8, O2)
+
+    /// A message in the signing sheet: the bold first sentence, the explanation and its colour.
+    struct Notice: Equatable {
+        /// caution = yellow, warning = orange, error = red (guidance §1).
+        enum Tone { case caution, warning, error }
+
+        let title: String
+        let detail: String?
+        let tone: Tone
+    }
+
+    static func sheetTitle(_ fileName: String) -> String { String(localized: "Sign “\(fileName)”") }
+
+    static var summarySigner: String { String(localized: "Signer") }
+    static var summaryWhere: String { String(localized: "Where") }
+    static var summaryTimestamp: String { String(localized: "Timestamp") }
+    static var summarySaveAs: String { String(localized: "Save as") }
+    static func visibleOnPage(_ page: Int) -> String { String(localized: "Page \(page), visible") }
+    static var invisible: String { String(localized: "invisible") }
+    /// Q5 (O2): a passive note on the timestamp line; signing stays possible.
+    static func noNetwork(_ host: String) -> String { String(localized: "\(host) — no network connection") }
+    /// G24: the folder of a file chosen in the save panel.
+    static func inFolder(_ folder: String) -> String { String(localized: "in “\(folder)”") }
+
+    /// P1, the calm line under the PIN field.
+    static var pinNeverStored: String { String(localized: "The PIN is never stored.") }
+
+    private static var fewAttemptsLeft: String { String(localized: "Few attempts left.") }
+    private static var unsureAtCountLow: String {
+        String(localized: "If you're unsure of the PIN, click Cancel: only ASP can unblock a blocked PIN.")
+    }
+    private static var oneMoreMistake: String {
+        String(localized: "One more mistake will block the card; if you're unsure, click Cancel.")
+    }
+
+    /// The warning above the PIN field before an attempt (P2, P3); nil for the normal hint.
+    static func attemptsWarning(_ hint: PinAttemptsHint) -> Notice? {
+        switch hint {
+        case .normal:
+            nil
+        case .countLow:
+            Notice(title: fewAttemptsLeft, detail: unsureAtCountLow, tone: .caution)
+        case .finalTry:
+            Notice(title: String(localized: "Last attempt: a wrong PIN will block the card."),
+                   detail: String(localized: "If you're unsure of the PIN, click Cancel; only ASP can unblock it."), tone: .warning)
+        }
+    }
+
+    /// What a wrong or rejected PIN adds, by the hint read after it (G1): a caution at every hint, never a promise
+    /// that attempts are sufficient. The message replaces the attempts warning, so it names the low count itself.
+    private static func caution(after hint: PinAttemptsHint) -> String {
+        switch hint {
+        case .normal:
+            String(localized: "The field is cleared — enter the PIN again carefully: after several mistakes the card blocks the PIN.")
+        case .countLow:
+            "\(fewAttemptsLeft) \(unsureAtCountLow)"
+        case .finalTry:
+            "\(String(localized: "One attempt left.")) \(oneMoreMistake)"
+        }
+    }
+
+    /// P4: the sheet without a PIN field. The ru text is the spec's own words.
+    static var pinBlockedInSheet: Notice {
+        Notice(title: String(localized: "The PIN is blocked. ASP can unblock it."), detail: nil, tone: .error)
+    }
+
+    /// A11: every `SheetMessage` in the user's language (P5-P8, P11, P12, R1, S1, S4).
+    static func notice(for message: SheetMessage) -> Notice {
+        switch message {
+        case .pinIncorrect(.finalTry):
+            Notice(title: String(localized: "Wrong PIN. One attempt left."), detail: oneMoreMistake, tone: .error)
+        case .pinIncorrect(let hint):
+            Notice(title: String(localized: "Wrong PIN."), detail: caution(after: hint), tone: .error)
+        case .pinRejected(let hint):
+            // T9-m7: the token may have counted this attempt, so nothing here says it was free.
+            Notice(title: String(localized: "The card didn't accept the PIN."),
+                   detail: "\(String(localized: "It seems too short, too long, or contains characters the card doesn't allow.")) \(caution(after: hint))",
+                   tone: .error)
+        case .finalTryAppeared:
+            Notice(title: String(localized: "PIN not sent: one attempt left."),
+                   detail: String(localized: "The card has just reported it. If you're sure of the PIN, enter it again and click Sign."),
+                   tone: .warning)
+        case .tokenRemoved:
+            Notice(title: String(localized: "The card was removed during signing."),
+                   detail: String(localized: "No file was created. Insert the card, enter the PIN and click Sign again."), tone: .warning)
+        case .certificateRevoked:
+            Notice(title: String(localized: "The certificate is revoked."),
+                   detail: String(localized: "Your signing certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact ASP."),
+                   tone: .error)
+        case .cardError:
+            Notice(title: String(localized: "The card couldn't sign."),
+                   detail: String(localized: "No file was created. Remove and reinsert the card, then try again; if another app (such as MoldSign) is using it, quit that app."),
+                   tone: .error)
+        case .saveFailed:
+            Notice(title: String(localized: "Couldn't save the signed file."),
+                   detail: String(localized: "The signature is ready and safe — choose another place; no PIN needed."), tone: .warning)
+        case .wouldOverwriteOriginal:
+            Notice(title: cannotOverwriteOriginal, detail: cannotOverwriteOriginalDetail, tone: .error)
+        case .other:
+            Notice(title: String(localized: "Couldn't sign the document."),
+                   detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
+        }
+    }
+
+    /// The small-type line under a message: the core's English diagnostics (A5); for a folder macOS denied, where to
+    /// allow it (S1).
+    static func technicalDetail(for message: SheetMessage) -> String? {
+        switch message {
+        case .cardError(let detail), .other(let detail):
+            detail
+        case .saveFailed(let detail) where detail == String(cString: strerror(EPERM)):
+            "\(String(localized: "macOS denied access to the folder: System Settings → Privacy & Security → Files and Folders.")) (\(detail))"
+        case .saveFailed(let detail):
+            detail
+        default:
+            nil
+        }
+    }
+
+    /// TS1.
+    static var timestampUnavailable: Notice {
+        Notice(title: String(localized: "The timestamp server is unavailable."),
+               detail: String(localized: "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed."),
+               tone: .warning)
+    }
+
+    static var timestampCancelNote: String { String(localized: "Cancel creates no file; signing again will need the PIN.") }
+
+    /// TS1's small type: «{host}: {reason}» (the reason is the core's English diagnostics, A5).
+    static func timestampDetail(host: String, reason: String) -> String { "\(host): \(reason)" }
+
+    /// P10: the steps; the ru words are the spec's.
+    static func stageTitle(_ stage: SigningStage) -> String {
+        switch stage {
+        case .signingWithCard: String(localized: "Signing with the card…")
+        case .timestamp: String(localized: "Getting the timestamp…")
+        case .revocation: String(localized: "Checking certificate status…")
+        }
+    }
+
+    /// A step's state for accessibility (VoiceOver and UI tests read the steps' label).
+    static func stepDone(_ title: String) -> String { String(localized: "\(title) — done") }
+    static func stepRunning(_ title: String) -> String { String(localized: "\(title) — in progress") }
+    static func stepWaiting(_ title: String) -> String { String(localized: "\(title) — waiting") }
+
+    static var preparing: String { String(localized: "Preparing…") }
+    /// G13.
+    static var keepCardIn: String { String(localized: "Don't remove the card while signing.") }
+
+    // MARK: Save panel (S3, S4)
+
+    static var savePanelTitle: String { String(localized: "Save the Signed Copy") }
+    static var savePanelMessage: String {
+        String(localized: "The original won't change. You'll enter the PIN after choosing the place.")
+    }
+    /// «Сохранить как…» after a failed save needs no PIN, so only S3's first sentence.
+    static var saveAsPanelMessage: String { String(localized: "The original won't change.") }
+    static var cannotOverwriteOriginal: String { String(localized: "You can't save over the original.") }
+    static var cannotOverwriteOriginalDetail: String {
+        String(localized: "The signed copy is always a separate file — choose another name or folder.")
+    }
+
+    // MARK: Result (spec UI §4; guidance L1-L4, TS2, A10)
+
+    /// The result banner: green (L1) or yellow with one note, the timestamp first (TS2), then L2, then L3.
+    struct ResultText: Equatable {
+        let title: String
+        let detail: String
+        let isClean: Bool
+        /// L3: the banner links to Settings.
+        let offersSettings: Bool
+        /// L2: the core's English diagnostics behind «Details» (A5).
+        let diagnostics: [String]
+
+        var accessibilityText: String { isClean ? "\(title) · \(detail)" : "\(title) \(detail)" }
+    }
+
+    static func resultText(_ outcome: SigningOutcome, details: ResultDetails, locale: Locale = displayLocale) -> ResultText {
+        let name = outcome.savedURL.lastPathComponent
+        let expiry = details.certificateExpiry.map { shortDate($0, locale: locale) } ?? "…"
+        if outcome.notes.contains(.timestampSkipped) {
+            var detail = String(localized: "The signing time isn't confirmed by a server, and long-term validation wasn't added. If you need a timestamp, sign the original again when the server is available.")
+            if details.timestampSkippedBySettings { detail += " " + String(localized: "As set in Settings.") }
+            return ResultText(title: String(localized: "Signed without a timestamp · Saved as \(name)."), detail: detail,
+                              isClean: false, offersSettings: false, diagnostics: [])
+        }
+        for case .ltvIncomplete(let diagnostics) in outcome.notes {
+            return ResultText(
+                title: String(localized: "Signed, but without long-term validation · Saved as \(name)."),
+                detail: String(localized: "The timestamp is there, but the certificate status couldn't be fetched — after \(expiry) the signature may become impossible to verify. You can sign the original again later."),
+                isClean: false, offersSettings: false, diagnostics: diagnostics)
+        }
+        if outcome.notes.contains(.ltvDisabled) {
+            return ResultText(
+                title: String(localized: "Signed without long-term validation · Saved as \(name)."),
+                detail: String(localized: "It's turned off in Settings; after \(expiry) the signature may become impossible to verify."),
+                isClean: false, offersSettings: true, diagnostics: [])
+        }
+        return ResultText(title: String(localized: "✓ Signed · Saved as \(name)"),
+                          detail: String(localized: "signature with a timestamp and long-term validation"),
+                          isClean: true, offersSettings: false, diagnostics: [])
+    }
+
+    /// A10.
+    static var rotatedPageNote: String {
+        String(localized: "The stamp is in the file, but on rotated pages macOS doesn't show it everywhere: thumbnails and Quick Look may leave it out. Adobe Acrobat Reader shows it.")
+    }
 }

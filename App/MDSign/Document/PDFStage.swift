@@ -96,6 +96,10 @@ final class PDFStageController: NSObject {
     /// The stamp is not shown until the first reveal has put the page and zoom in their final place.
     private var awaitingReveal = false
     private var observing = false
+    /// Result mode (spec UI §4): no stamp overlay and no stamp gestures; the reveal shows the signed stamp instead.
+    private var resultMode = false
+    private var resultPage: Int?
+    private var resultRect: CGRect?
 
     private static let zoomStep = 1.25
 
@@ -180,9 +184,29 @@ final class PDFStageController: NSObject {
         refreshOverlay()
     }
 
-    /// Scrolls so that the stamp and a little of the page around it are visible.
+    /// Result mode: the overlay goes away for good and the new signature's stamp (`rect` in the page's own space on
+    /// `page`; nil for an invisible signature) is scrolled into view, now if the view is laid out, else at the first reveal.
+    func enterResultMode(showing page: Int?, around rect: CGRect?) {
+        resultMode = true
+        resultPage = page
+        resultRect = rect
+        refreshOverlay()
+        if !wantsReveal, containerView.bounds.width > 1, pdfView.document != nil { revealStamp() }
+    }
+
+    /// Scrolls so that the stamp and a little of the page around it are visible (result mode: the signed stamp).
     func revealStamp() {
         awaitingReveal = false
+        if resultMode {
+            guard let resultPage, let page = pdfView.document?.page(at: resultPage) else { return }
+            if let resultRect {
+                pdfView.go(to: resultRect.insetBy(dx: -24, dy: -24), on: page)
+                pageChanged()
+            } else {
+                goToPage(resultPage)
+            }
+            return
+        }
         guard let session, session.analysis.issue == nil, let document = pdfView.document else { return }
         let placement = session.effectivePlacement
         guard let page = document.page(at: placement.pageIndex), let geometry = geometry(placement.pageIndex) else { return }
@@ -247,7 +271,8 @@ final class PDFStageController: NSObject {
 
     /// Places the overlay over the stamp and renders its picture. Everything it reads from the session is tracked.
     private func refreshOverlay() {
-        guard let session, !awaitingReveal, session.analysis.issue == nil, session.isVisible, let document = pdfView.document else {
+        guard let session, !resultMode, !awaitingReveal, session.analysis.issue == nil, session.isVisible,
+              let document = pdfView.document else {
             overlay.isHidden = true
             return
         }
@@ -323,7 +348,7 @@ final class PDFStageController: NSObject {
     }
 
     private func doubleClick(on page: PDFPage, at point: CGPoint) {
-        guard let session, session.analysis.issue == nil, let document = pdfView.document else { return }
+        guard let session, !resultMode, session.analysis.issue == nil, let document = pdfView.document else { return }
         let index = document.index(for: page)
         guard index != NSNotFound, let geometry = geometry(index) else { return }
         let visible = geometry.visibleRect(fromPage: CGRect(origin: point, size: .zero)).origin
