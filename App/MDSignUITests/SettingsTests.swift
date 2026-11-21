@@ -263,6 +263,9 @@ import XCTest
     }
 
     func testLanguageChoicePersists() {
+        // The choice writes AppleLanguages into the app's own defaults domain, which the real MDSign shares: a reset
+        // launch puts it back, even when an assertion below fails.
+        addTeardownBlock { [self] in launch().terminate() }
         let app = launch()
         let window = openSettings(app)
         let language = element(app, AXID.Settings.language)
@@ -284,8 +287,6 @@ import XCTest
         XCTAssertTrue(restored.waitForExistence(timeout: 5))
         XCTAssertEqual(restored.value as? String, "Română")
         again.terminate()
-        // Put the person's real preference back: the choice writes AppleLanguages into the app's own defaults.
-        launch().terminate()
     }
 
     /// Window-only captures of every tab in both appearances, for the review.

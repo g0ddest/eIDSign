@@ -37,7 +37,21 @@ targets:
       path: Generated/MDSignUITests.entitlements
       properties: { com.apple.security.app-sandbox: false }
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.uitests, ENABLE_APP_SANDBOX: NO, ENABLE_HARDENED_RUNTIME: NO } }
+  MDSignLogicTests:
+    # App logic without a running app: the classifier and the texts, compiled straight from the app's sources.
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - MDSignLogicTests
+      - { path: MDSign/Support/CardStateKind.swift }
+      - { path: MDSign/Support/Messages.swift }
+      - { path: MDSign/Signing/ResultDetails.swift }
+    dependencies:
+      - { package: MDSign, product: MDSignCore }
+      - { package: MDSign, product: MDSignStamp }
+      - { package: MDSign, product: MDSignAppModel }
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.logictests, ENABLE_APP_SANDBOX: NO, ENABLE_HARDENED_RUNTIME: NO } }
 schemes:
   MDSign:
-    build: { targets: { MDSign: all, MDSignUITests: [test] } }
-    test: { config: Debug, targets: [MDSignUITests], captureScreenshotsAutomatically: true, deleteScreenshotsWhenEachTestSucceeds: true }
+    build: { targets: { MDSign: all, MDSignUITests: [test], MDSignLogicTests: [test] } }
+    test: { config: Debug, targets: [MDSignUITests, MDSignLogicTests], captureScreenshotsAutomatically: true, deleteScreenshotsWhenEachTestSucceeds: true }

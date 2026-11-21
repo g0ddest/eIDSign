@@ -35,7 +35,7 @@ enum Messages {
         case .noCard: return String(localized: "Insert the card")
         case .noCertificate: return String(localized: "The card has no signing certificate")
         case .readError: return String(localized: "Couldn't read the card — remove and reinsert it")
-        case .certificateExpired(let identity):
+        case .certificateExpired(_, let identity):
             let name = identity.subjectCommonName
             let date = shortDate(identity.notAfter, locale: locale)
             return String(localized: "Card: \(name) · certificate expired on \(date)")
@@ -108,7 +108,7 @@ enum Messages {
             return SignerStatus(String(localized: "Couldn't read the card."),
                                 String(localized: "Remove it and insert it again; if that doesn't help, reconnect the reader."),
                                 technical: technical, tone: kind.tone)
-        case .certificateExpired(let identity):
+        case .certificateExpired(_, let identity):
             let date = shortDate(identity.notAfter, locale: locale)
             return SignerStatus(String(localized: "The certificate expired on \(date)."),
                                 String(localized: "It can't sign anymore; contact ASP for a new one."), tone: kind.tone)

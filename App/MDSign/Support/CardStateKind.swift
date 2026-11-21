@@ -18,7 +18,7 @@ enum CardStateKind: Equatable {
     case noCertificate
     case readError(SigningProviderError)
     /// C4: the expiry is reported before a locked PIN.
-    case certificateExpired(SigningIdentity)
+    case certificateExpired(CardInfo, SigningIdentity)
     /// C7.
     case pinLocked(CardInfo, SigningIdentity?)
     /// C6.
@@ -44,7 +44,7 @@ enum CardStateKind: Equatable {
         case .readError(let error):
             return .readError(error)
         case .card(let info):
-            if let identity, identity.notAfter < now { return .certificateExpired(identity) }
+            if let identity, identity.notAfter < now { return .certificateExpired(info, identity) }
             if info.pinLocked { return .pinLocked(info, identity) }
             guard let identity else { return .cardWithoutIdentity(info) }
             return .ready(info, identity)
@@ -78,7 +78,7 @@ enum CardStateKind: Equatable {
     /// The token the state speaks about, when the card was read.
     var cardInfo: CardInfo? {
         switch self {
-        case .pinLocked(let info, _), .ready(let info, _), .cardWithoutIdentity(let info): info
+        case .certificateExpired(let info, _), .pinLocked(let info, _), .ready(let info, _), .cardWithoutIdentity(let info): info
         default: nil
         }
     }
