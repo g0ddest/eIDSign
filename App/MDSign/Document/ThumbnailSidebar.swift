@@ -1,134 +1,119 @@
 import AppKit
-import PDFKit
 import SwiftUI
 
-/// A transparent view above the strip that takes PDF file drops. The thumbnails are image views registered for file
-/// drags that refuse PDFs, and PDFKit creates them lazily, so they cannot be cleaned up in advance. AppKit offers a drag
-/// to the topmost registered view under the pointer, which is this one; `hitTest` returns nil, so mouse events still
-/// reach the thumbnails.
-final class ThumbnailDropView: NSView {
-    var onDropFiles: (([URL]) -> Void)?
+/// The thumbnail strip of the sidebar, built from SwiftUI views only (ruling A38). PDFKit's own strip was made of image
+/// views, created lazily, that register for file drags and refuse PDFs, so a PDF dropped on them was lost. Here no view
+/// registers drag types except the strip's own drop destination, which opens the PDF like the page and the window do.
+///
+/// The current page is highlighted and kept in view; a click shows that page in the stage, and ↑/↓ step through the
+/// pages while the strip has focus.
+struct ThumbnailSidebar: View {
+    let model: DocumentWindowModel
+    /// PDF files dropped on the strip; true if any was opened.
+    let onDropFiles: ([URL]) -> Bool
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        registerForDraggedTypes([.fileURL])
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let thumbnails = model.thumbnails
+        let count = thumbnails.pageCount
+        let current = model.currentPageIndex
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    ForEach(0..<count, id: \.self) { index in
+                        ThumbnailCell(thumbnails: thumbnails, index: index, pageCount: count,
+                                      isCurrent: index == current, emphasized: focused)
+                            .id(index)
+                            .onTapGesture {
+                                focused = true
+                                model.goToPage(index)
+                            }
+                            .accessibilityAction { model.goToPage(index) }
+                    }
+                }
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+            }
+            .onAppear { proxy.scrollTo(current) }
+            .onChange(of: current) { _, page in proxy.scrollTo(page) }
+        }
+        .accessibilityIdentifier(AXID.Doc.thumbnails)
+        .focusable(interactions: .edit)
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { step(-1) }
+        .onKeyPress(.downArrow) { step(1) }
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in onDropFiles(urls) }
     }
 
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
-    }
-
-    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
-    }
-
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let urls = PDFDrag.urls(in: sender)
-        guard !urls.isEmpty else { return false }
-        onDropFiles?(urls)
-        return true
+    private func step(_ delta: Int) -> KeyPress.Result {
+        model.goToPage(model.currentPageIndex + delta)
+        return .handled
     }
 }
 
-/// Holds the thumbnail strip with the drop view above it. The thumbnails' own registrations are cleared as well, on every
-/// layout pass, when a view is added and whenever the strip scrolls (the moments PDFKit creates thumbnails), so no
-/// thumbnail can refuse a PDF; this view is registered too, so a drop on the strip reaches it either way.
-final class ThumbnailContainerView: NSView {
-    let dropView = ThumbnailDropView(frame: .zero)
-    private let thumbnails: PDFThumbnailView
-    private var observedClip: NSClipView?
+/// One page: its picture in a fixed box (so every cell has the same height and the strip scrolls exactly to any page)
+/// and its label; the current page has a rounded highlight, in the accent colour while the strip has focus.
+private struct ThumbnailCell: View {
+    let thumbnails: PageThumbnails
+    let index: Int
+    let pageCount: Int
+    let isCurrent: Bool
+    let emphasized: Bool
 
-    init(thumbnails: PDFThumbnailView) {
-        self.thumbnails = thumbnails
-        super.init(frame: .zero)
-        registerForDraggedTypes([.fileURL])
-        for view in [thumbnails, dropView] {
-            view.frame = bounds
-            view.autoresizingMask = [.width, .height]
-            addSubview(view)
+    private struct Request: Equatable {
+        let revision: Int
+        let index: Int
+    }
+
+    @State private var loaded: (revision: Int, image: CGImage)?
+
+    var body: some View {
+        let revision = thumbnails.revision
+        // A cached picture is drawn at once, so a page that scrolls back into view does not flash its placeholder.
+        let image = loaded.flatMap { $0.revision == revision ? $0.image : nil } ?? thumbnails.cachedImage(index)
+        let highlight = emphasized ? Color.accentColor : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+        VStack(spacing: 3) {
+            Group {
+                if let image {
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+                } else {
+                    Rectangle()
+                        .fill(Color(nsColor: .textBackgroundColor).opacity(0.6))
+                        .aspectRatio(612.0 / 792.0, contentMode: .fit)
+                }
+            }
+            .frame(width: PageThumbnails.size.width, height: PageThumbnails.size.height)
+            .padding(5)
+            .background {
+                if isCurrent { RoundedRectangle(cornerRadius: 5).fill(highlight) }
+            }
+            Text(verbatim: thumbnails.label(index))
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(isCurrent && emphasized ? Color.white : Color.primary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background {
+                    if isCurrent { RoundedRectangle(cornerRadius: 4).fill(highlight) }
+                }
         }
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override func layout() {
-        super.layout()
-        refreshRegistrations()
-    }
-
-    override func didAddSubview(_ subview: NSView) {
-        super.didAddSubview(subview)
-        DispatchQueue.main.async { [weak self] in self?.refreshRegistrations() }
-    }
-
-    @objc private func stripScrolled(_ note: Notification) { refreshRegistrations() }
-
-    private func refreshRegistrations() {
-        clearRegistrations(in: thumbnails)
-        thumbnails.unregisterDraggedTypes()
-        if let clip = findClipView(in: thumbnails), clip !== observedClip {
-            observedClip = clip
-            clip.postsBoundsChangedNotifications = true
-            NotificationCenter.default.addObserver(self, selector: #selector(stripScrolled(_:)),
-                                                   name: NSView.boundsDidChangeNotification, object: clip)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Messages.pageIndicator(index + 1, of: pageCount))
+        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(AXID.Doc.thumbnail(page: index + 1))
+        .task(id: Request(revision: revision, index: index)) {
+            if let image = await thumbnails.image(index) { loaded = (revision, image) }
         }
-    }
-
-    private func clearRegistrations(in view: NSView) {
-        for child in view.subviews {
-            child.unregisterDraggedTypes()
-            clearRegistrations(in: child)
-        }
-    }
-
-    private func findClipView(in view: NSView) -> NSClipView? {
-        if let clip = view as? NSClipView { return clip }
-        for child in view.subviews { if let found = findClipView(in: child) { return found } }
-        return nil
-    }
-
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
-    }
-
-    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
-    }
-
-    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let urls = PDFDrag.urls(in: sender)
-        guard !urls.isEmpty else { return false }
-        dropView.onDropFiles?(urls)
-        return true
-    }
-
-    /// Takes the space the sidebar gives; the strip's own size must not size the window.
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
-}
-
-/// The thumbnail strip of the sidebar; it follows the stage's page view.
-struct ThumbnailSidebar: NSViewRepresentable {
-    let stage: PDFStageController
-
-    func makeNSView(context: Context) -> ThumbnailContainerView {
-        let container = ThumbnailContainerView(thumbnails: stage.thumbnailView)
-        container.dropView.onDropFiles = { stage.onDropFiles?($0) }
-        return container
-    }
-
-    func updateNSView(_ view: ThumbnailContainerView, context: Context) {}
-
-    /// An unspecified or infinite proposal means "as you wish": a modest size, not infinity.
-    private static func finite(_ value: CGFloat?, _ fallback: CGFloat) -> CGFloat {
-        guard let value, value.isFinite else { return fallback }
-        return value
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ThumbnailContainerView, context: Context) -> CGSize? {
-        CGSize(width: Self.finite(proposal.width, 140), height: Self.finite(proposal.height, 300))
+        // The cache keeps what is worth keeping; a cell that scrolled away holds nothing.
+        .onDisappear { loaded = nil }
     }
 }

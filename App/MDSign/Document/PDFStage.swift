@@ -54,9 +54,10 @@ final class StageContainerView: NSView, NSMenuItemValidation {
     }
 }
 
-/// Owns the page view, the thumbnail strip and the stamp overlay of one document window, and runs the stamp
-/// gestures. All geometry goes through PDFKit's `convert` and `PageGeometry`, so rotated pages and CropBoxes
-/// land where they are drawn: the overlay shows `session.effectivePlacement`, the same value the signature uses.
+/// Owns the page view and the stamp overlay of one document window, and runs the stamp gestures (the thumbnail strip
+/// is SwiftUI, `ThumbnailSidebar`). All geometry goes through PDFKit's `convert` and `PageGeometry`, so rotated pages
+/// and CropBoxes land where they are drawn: the overlay shows `session.effectivePlacement`, the same value the
+/// signature uses.
 @MainActor
 final class PDFStageController: NSObject {
     private struct Gesture {
@@ -67,7 +68,6 @@ final class PDFStageController: NSObject {
     }
 
     let pdfView = StampPDFView()
-    let thumbnailView = PDFThumbnailView()
     let containerView = StageContainerView()
     private(set) var overlay: StampOverlayView!
 
@@ -111,9 +111,6 @@ final class PDFStageController: NSObject {
         pdfView.backgroundColor = .underPageBackgroundColor
         pdfView.acceptsDraggedFiles = false
         pdfView.onDoubleClick = { [weak self] page, point in self?.doubleClick(on: page, at: point) }
-        thumbnailView.pdfView = pdfView
-        thumbnailView.thumbnailSize = CGSize(width: 96, height: 128)
-        thumbnailView.maximumNumberOfColumns = 1
 
         containerView.addSubview(pdfView)
         containerView.addSubview(overlay)

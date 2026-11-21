@@ -37,7 +37,7 @@ private struct DocumentContent: View {
 
     var body: some View {
         NavigationSplitView {
-            ThumbnailSidebar(stage: model.stage)
+            ThumbnailSidebar(model: model, onDropFiles: openPDFs)
                 .navigationSplitViewColumnWidth(min: 120, ideal: 140, max: 220)
         } detail: {
             VStack(spacing: 0) {
@@ -59,11 +59,15 @@ private struct DocumentContent: View {
             if case .success(let url) = result { open(url) }
         }
         // A PDF dropped on a document window opens in a window of its own (G15).
-        .dropDestination(for: URL.self) { urls, _ in
-            let pdfs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .pdf) == true }
-            pdfs.forEach(open)
-            return !pdfs.isEmpty
-        }
+        .dropDestination(for: URL.self) { urls, _ in openPDFs(urls) }
+    }
+
+    /// Opens the PDFs among dropped files, each in a window of its own; false if there were none. The window and the
+    /// thumbnail strip drop here; the page view filters its drops itself and calls `open`.
+    private func openPDFs(_ urls: [URL]) -> Bool {
+        let pdfs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .pdf) == true }
+        pdfs.forEach(open)
+        return !pdfs.isEmpty
     }
 
     private func open(_ url: URL) {

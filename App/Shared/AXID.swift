@@ -26,6 +26,10 @@ enum AXID {
         static let pdfaNote = "doc.pdfaNote"
         static let checking = "doc.checking"
         static let openAnother = "doc.openAnother"
+        /// The thumbnail strip (the sidebar's scroll view).
+        static let thumbnails = "doc.thumbnails"
+        /// The thumbnail of page `page` (1-based, as in «стр. N из M»). Label «стр. N из M»; the current page is selected.
+        static func thumbnail(page: Int) -> String { "doc.thumbnail.\(page)" }
     }
 
     enum Inspector {

@@ -64,13 +64,27 @@ import XCTest
         XCTAssertEqual(result, .completed, "page indicator is '\(element(app, AXID.Doc.pageIndicator).label)'")
     }
 
+    /// The thumbnail of page `page` (1-based).
+    private func thumbnail(_ app: XCUIApplication, _ page: Int) -> XCUIElement {
+        element(app, AXID.Doc.thumbnail(page: page))
+    }
+
+    /// Thumbnail `page` becomes the only highlighted (selected) thumbnail.
+    private func waitForCurrentThumbnail(_ app: XCUIApplication, _ page: Int, line: UInt = #line) {
+        let selected = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND selected == true", "doc.thumbnail."))
+        let expected = AXID.Doc.thumbnail(page: page)
+        let highlighted = { selected.allElementsBoundByIndex.map(\.identifier) }
+        XCTAssertTrue(waitUntil { highlighted() == [expected] }, "highlighted \(highlighted()), expected \(expected)", line: line)
+    }
+
     func testStampOnLastPageAtDefaultPlace() {
         let app = openDocument("multipage", as: "multi")
         waitForStamp(app)
-        attachScreenshot(app, "multipage-p5")
         let stamp = stampValue(app)
         XCTAssertEqual([stamp.page, stamp.x, stamp.y, stamp.w, stamp.h], [5, 368, 36, 200, 70])
         XCTAssertEqual(element(app, AXID.Doc.pageIndicator).label, "стр. 5 из 5")
+        attachScreenshot(app, "multipage-p5")
     }
 
     func testDragMovesStampAndIsRemembered() {
@@ -200,6 +214,67 @@ import XCTest
         stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
         XCTAssertEqual(stampValue(app).page, 3)
         attachScreenshot(app, "rotated-p3")
+    }
+
+    func testThumbnailStrip() {
+        let app = openDocument("multipage", as: "multi")
+        waitForStamp(app)
+        // One thumbnail per page.
+        for page in 1...5 {
+            XCTAssertTrue(thumbnail(app, page).waitForExistence(timeout: 5), "no thumbnail for page \(page)")
+            XCTAssertEqual(thumbnail(app, page).label, "стр. \(page) из 5")
+        }
+        XCTAssertFalse(thumbnail(app, 6).exists)
+        // The stamp's page is the current one at the start.
+        waitForCurrentThumbnail(app, 5)
+        // A click shows that page.
+        thumbnail(app, 3).click()
+        waitForIndicator(app, "стр. 3 из 5")
+        waitForCurrentThumbnail(app, 3)
+        // ↓/↑ step through the pages while the strip has focus.
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitForIndicator(app, "стр. 4 из 5")
+        waitForCurrentThumbnail(app, 4)
+        app.typeKey(.upArrow, modifierFlags: [])
+        waitForIndicator(app, "стр. 3 из 5")
+        waitForCurrentThumbnail(app, 3)
+        // The page buttons in the toolbar move the highlight.
+        app.buttons[AXID.Doc.previousPage].click()
+        waitForIndicator(app, "стр. 2 из 5")
+        waitForCurrentThumbnail(app, 2)
+        app.buttons[AXID.Doc.nextPage].click()
+        app.buttons[AXID.Doc.nextPage].click()
+        waitForIndicator(app, "стр. 4 из 5")
+        waitForCurrentThumbnail(app, 4)
+        // The toolbar's sidebar toggle hides the strip and shows it again.
+        toggleSidebar(app)
+        XCTAssertTrue(waitUntil { !self.thumbnail(app, 1).exists || !self.thumbnail(app, 1).isHittable }, "the strip is still shown")
+        toggleSidebar(app)
+        XCTAssertTrue(waitUntil { self.thumbnail(app, 1).exists && self.thumbnail(app, 1).isHittable }, "the strip did not come back")
+        waitForCurrentThumbnail(app, 4)
+        attachScreenshot(app, "thumbnails-p4")
+    }
+
+    /// Clicks the toolbar's sidebar toggle, «Скрыть / Показать боковое меню». While the sidebar is hidden the toolbar
+    /// keeps the toggle in its overflow menu (»), so it is clicked there.
+    private func toggleSidebar(_ app: XCUIApplication) {
+        let button = app.toolbars.buttons.matching(NSPredicate(format: "label CONTAINS %@", "боковое меню")).firstMatch
+        if button.exists {
+            button.click()
+            return
+        }
+        app.toolbars.popUpButtons.firstMatch.click()
+        app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", "боковое меню")).firstMatch.click()
+    }
+
+    /// Polls `condition` until it holds or `timeout` passes.
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
     }
 
     func testZoomCommands() {

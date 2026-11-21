@@ -13,6 +13,8 @@ final class DocumentWindowModel {
     /// nil while the document is being analysed.
     private(set) var session: DocumentSession?
     @ObservationIgnored let stage = PDFStageController()
+    /// The pictures of the thumbnail strip, rendered from the same bytes.
+    @ObservationIgnored let thumbnails = PageThumbnails()
     var currentPageIndex = 0
     var zoomPercent = 100
     /// The date shown in the stamp; moves to the next value at every minute boundary.
@@ -45,6 +47,7 @@ final class DocumentWindowModel {
         }
         stage.previewDate = { [weak self] in self?.previewDate ?? Date() }
         stage.setDocument(pdfDocument)
+        thumbnails.setDocument(pdfDocument, data: document.data)
         trackLibrary()
         startClock()
     }
@@ -94,8 +97,14 @@ final class DocumentWindowModel {
 
     var canGoToPreviousPage: Bool { currentPageIndex > 0 }
     var canGoToNextPage: Bool { currentPageIndex < pageCount - 1 }
-    func goToPreviousPage() { stage.goToPage(currentPageIndex - 1) }
-    func goToNextPage() { stage.goToPage(currentPageIndex + 1) }
+    func goToPreviousPage() { goToPage(currentPageIndex - 1) }
+    func goToNextPage() { goToPage(currentPageIndex + 1) }
+
+    /// Shows the page in the stage; an index outside the document does nothing.
+    func goToPage(_ index: Int) {
+        guard (0..<pageCount).contains(index) else { return }
+        stage.goToPage(index)
+    }
 }
 
 extension FocusedValues {
