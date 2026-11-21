@@ -19,6 +19,9 @@ final class ThumbnailContainerView: NSView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// Takes the space the sidebar gives; the strip's own size must not size the window.
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+
     override func layout() {
         super.layout()
         clearRegistrations(in: self)
@@ -62,4 +65,14 @@ struct ThumbnailSidebar: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ThumbnailContainerView, context: Context) {}
+
+    /// An unspecified or infinite proposal means "as you wish": a modest size, not infinity.
+    private static func finite(_ value: CGFloat?, _ fallback: CGFloat) -> CGFloat {
+        guard let value, value.isFinite else { return fallback }
+        return value
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ThumbnailContainerView, context: Context) -> CGSize? {
+        CGSize(width: Self.finite(proposal.width, 140), height: Self.finite(proposal.height, 300))
+    }
 }

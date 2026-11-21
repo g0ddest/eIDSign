@@ -25,6 +25,7 @@ enum AXID {
         static let signaturesHint = "doc.signaturesHint"
         static let pdfaNote = "doc.pdfaNote"
         static let checking = "doc.checking"
+        static let openAnother = "doc.openAnother"
     }
 
     enum Inspector {

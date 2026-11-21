@@ -43,6 +43,7 @@ private struct DocumentContent: View {
             VStack(spacing: 0) {
                 DocumentBanners(model: model) { showingImporter = true }
                 PDFStage(stage: model.stage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .inspector(isPresented: $inspectorShown) {
                 Color.clear   // the signer, template and output sections arrive with the inspector task

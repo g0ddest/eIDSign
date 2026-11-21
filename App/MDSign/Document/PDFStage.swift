@@ -39,6 +39,10 @@ final class StageContainerView: NSView, NSMenuItemValidation {
         }
     }
 
+    /// The stage takes whatever space it is given. Without this SwiftUI sized it by the page view's content (many
+    /// thousand points for a long document), which pushed the banners above the window.
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+
     override func layout() {
         super.layout()
         onLayout?()
@@ -336,5 +340,15 @@ struct PDFStage: NSViewRepresentable {
     let stage: PDFStageController
 
     func makeNSView(context: Context) -> StageContainerView { stage.containerView }
+
+    /// An unspecified or infinite proposal means "as you wish": a modest size, not infinity.
+    private static func finite(_ value: CGFloat?, _ fallback: CGFloat) -> CGFloat {
+        guard let value, value.isFinite else { return fallback }
+        return value
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: StageContainerView, context: Context) -> CGSize? {
+        CGSize(width: Self.finite(proposal.width, 400), height: Self.finite(proposal.height, 300))
+    }
     func updateNSView(_ view: StageContainerView, context: Context) {}
 }

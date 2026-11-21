@@ -36,9 +36,9 @@ private struct IssueBanner: View {
                 Text(text.detail).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
             .exposingText("\(text.title) \(text.detail)", as: AXID.Doc.issueBanner)
             Button(Messages.openAnother, action: openAnother)
+                .accessibilityIdentifier(AXID.Doc.openAnother)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

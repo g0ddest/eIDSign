@@ -15,6 +15,25 @@ import XCTest
         return app
     }
 
+    /// The element is really on screen: hittable, with a real size, inside the window (an element can exist in the
+    /// accessibility tree while it is clipped, collapsed or outside the window).
+    private func assertVisible(_ app: XCUIApplication, _ id: String, minHeight: CGFloat = 20, line: UInt = #line) {
+        let item = element(app, id)
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "\(id) does not exist", line: line)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(item.isHittable, "\(id) is not hittable, frame \(item.frame)", line: line)
+        XCTAssertGreaterThanOrEqual(item.frame.height, minHeight, "\(id) is collapsed: \(item.frame)", line: line)
+        XCTAssertTrue(window.contains(item.frame), "\(id) \(item.frame) is outside the window \(window)", line: line)
+    }
+
+    /// A red banner: visible, with a visible «Открыть другой…» button.
+    private func assertIssueBanner(_ app: XCUIApplication, contains text: String, line: UInt = #line) {
+        assertVisible(app, AXID.Doc.issueBanner, minHeight: 30, line: line)
+        XCTAssertTrue(element(app, AXID.Doc.issueBanner).label.contains(text), line: line)
+        assertVisible(app, AXID.Doc.openAnother, line: line)
+        XCTAssertEqual(element(app, AXID.Doc.openAnother).label, "Открыть другой…", line: line)
+    }
+
     private func waitForStamp(_ app: XCUIApplication) {
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15), "no stamp")
     }
@@ -117,8 +136,7 @@ import XCTest
     func testUnsignableDocuments() throws {
         // Password to open: red banner, no stamp, "Подписать…" disabled.
         let locked = openDocument("encrypted-user")
-        XCTAssertTrue(element(locked, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
-        XCTAssertTrue(element(locked, AXID.Doc.issueBanner).label.contains("защищён паролем"))
+        assertIssueBanner(locked, contains: "защищён паролем")
         XCTAssertFalse(locked.buttons[AXID.Doc.sign].isEnabled)
         XCTAssertFalse(element(locked, AXID.Doc.stamp).exists)
         attachScreenshot(locked, "encrypted-user")
@@ -126,8 +144,7 @@ import XCTest
 
         // Certified without changes.
         let certified = openDocument("docmdp-p1")
-        XCTAssertTrue(element(certified, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
-        XCTAssertTrue(element(certified, AXID.Doc.issueBanner).label.contains("сертифицирован"))
+        assertIssueBanner(certified, contains: "сертифицирован")
         XCTAssertFalse(certified.buttons[AXID.Doc.sign].isEnabled)
         XCTAssertFalse(element(certified, AXID.Doc.stamp).exists)
         attachScreenshot(certified, "docmdp-p1")
@@ -138,16 +155,15 @@ import XCTest
         try FileManager.default.createDirectory(at: text.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "this is not a PDF".write(to: text, atomically: true, encoding: .utf8)
         let notPDF = launch(open: text)
-        XCTAssertTrue(element(notPDF, AXID.Doc.issueBanner).waitForExistence(timeout: 15))
-        XCTAssertTrue(element(notPDF, AXID.Doc.issueBanner).label.contains("не PDF"))
+        assertIssueBanner(notPDF, contains: "не PDF")
         XCTAssertFalse(notPDF.buttons[AXID.Doc.sign].isEnabled)
         XCTAssertFalse(element(notPDF, AXID.Doc.stamp).exists)
+        attachScreenshot(notPDF, "not-pdf")
     }
 
     func testOwnerPasswordIsProtectedFromChanges() {
         let app = openDocument("encrypted-owner")
-        XCTAssertTrue(element(app, AXID.Doc.issueBanner).waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, AXID.Doc.issueBanner).label.contains("защищён от изменений"))
+        assertIssueBanner(app, contains: "защищён от изменений")
         XCTAssertFalse(element(app, AXID.Doc.stamp).exists)
         attachScreenshot(app, "encrypted-owner")
     }
@@ -155,7 +171,7 @@ import XCTest
     func testExistingSignaturesHint() {
         let app = openDocument("already-signed")
         let hint = element(app, AXID.Doc.signaturesHint)
-        XCTAssertTrue(hint.waitForExistence(timeout: 10))
+        assertVisible(app, AXID.Doc.signaturesHint)
         XCTAssertTrue(hint.label.hasPrefix("В документе уже 1 подпись — новая будет добавлена, прежние сохранятся"),
                       "hint is '\(hint.label)'")
         attachScreenshot(app, "already-signed")
@@ -164,7 +180,7 @@ import XCTest
     func testPDFANote() {
         let app = openDocument("pdfa1")
         let note = element(app, AXID.Doc.pdfaNote)
-        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        assertVisible(app, AXID.Doc.pdfaNote)
         XCTAssertEqual(note.label, "PDF/A-1: прозрачность штампа отключена")
         attachScreenshot(app, "pdfa1")
     }
