@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "MDSignCore", targets: ["MDSignCore"]),
         .library(name: "MDSignStamp", targets: ["MDSignStamp"]),
+        .library(name: "MDSignAppModel", targets: ["MDSignAppModel"]),
         .executable(name: "mdsign", targets: ["mdsign"]),
     ],
     dependencies: [
@@ -40,6 +41,8 @@ let package = Package(
         ),
         .target(name: "MDSignStamp"),
         .testTarget(name: "MDSignStampTests", dependencies: ["MDSignStamp"]),
+        .target(name: "MDSignAppModel", dependencies: ["MDSignCore", "MDSignStamp"]),
+        .testTarget(name: "MDSignAppModelTests", dependencies: ["MDSignAppModel", "MDSignCore", "MDSignStamp"]),
     ],
     swiftLanguageModes: [.v6]
 )
