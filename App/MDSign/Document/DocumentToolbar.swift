@@ -1,43 +1,90 @@
 import SwiftUI
 
-/// «‹ стр. N из M ›», «− 100% +» and the main button.
+/// «‹ стр. N из M ›», «− 100% +» and the main button. Each element is a View of its own: the observation of the
+/// model is only reliable inside a View body (a ToolbarContent body did not refresh when the page or zoom changed),
+/// and one View per item keeps each accessibility identifier on its own element.
 struct DocumentToolbar: ToolbarContent {
     let model: DocumentWindowModel
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .principal) {
-            Button { model.goToPreviousPage() } label: { Image(systemName: "chevron.left") }
-                .disabled(!model.canGoToPreviousPage)
-                .help(Text("Previous Page"))
-                .accessibilityLabel(Text("Previous Page"))
-                .accessibilityIdentifier(AXID.Doc.previousPage)
-            Text(model.pageCount > 0 ? Messages.pageIndicator(model.currentPageIndex + 1, of: model.pageCount) : "")
-                .monospacedDigit()
-                .accessibilityIdentifier(AXID.Doc.pageIndicator)
-            Button { model.goToNextPage() } label: { Image(systemName: "chevron.right") }
-                .disabled(!model.canGoToNextPage)
-                .help(Text("Next Page"))
-                .accessibilityLabel(Text("Next Page"))
-                .accessibilityIdentifier(AXID.Doc.nextPage)
+            PageStepButton(model: model, step: -1)
+            PageIndicator(model: model)
+            PageStepButton(model: model, step: 1)
         }
         ToolbarItemGroup(placement: .automatic) {
-            Button { model.stage.zoomOut() } label: { Image(systemName: "minus") }
-                .help(Text("Zoom Out"))
-                .accessibilityLabel(Text("Zoom Out"))
-                .accessibilityIdentifier(AXID.Doc.zoomOut)
-            Text(verbatim: "\(model.zoomPercent)%")
-                .monospacedDigit()
-                .accessibilityIdentifier(AXID.Doc.zoomLabel)
-            Button { model.stage.zoomIn() } label: { Image(systemName: "plus") }
-                .help(Text("Zoom In"))
-                .accessibilityLabel(Text("Zoom In"))
-                .accessibilityIdentifier(AXID.Doc.zoomIn)
+            ZoomButton(model: model, zoomsIn: false)
+            ZoomLabel(model: model)
+            ZoomButton(model: model, zoomsIn: true)
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button("Sign…") {}   // the signing flow arrives with the signing sheet
-                .buttonStyle(.borderedProminent)
-                .disabled(model.session.map { !$0.blockers.isEmpty } ?? true)
-                .accessibilityIdentifier(AXID.Doc.sign)
+        ToolbarItem(placement: .primaryAction) { SignButton(model: model) }
+    }
+}
+
+private struct PageStepButton: View {
+    let model: DocumentWindowModel
+    let step: Int
+
+    var body: some View {
+        let forward = step > 0
+        Button { forward ? model.goToNextPage() : model.goToPreviousPage() } label: {
+            Image(systemName: forward ? "chevron.right" : "chevron.left")
         }
+        .disabled(forward ? !model.canGoToNextPage : !model.canGoToPreviousPage)
+        .help(forward ? Text("Next Page") : Text("Previous Page"))
+        .accessibilityLabel(forward ? Text("Next Page") : Text("Previous Page"))
+        .accessibilityIdentifier(forward ? AXID.Doc.nextPage : AXID.Doc.previousPage)
+    }
+}
+
+private struct PageIndicator: View {
+    let model: DocumentWindowModel
+
+    var body: some View {
+        let text = model.pageCount > 0 ? Messages.pageIndicator(model.currentPageIndex + 1, of: model.pageCount) : ""
+        Text(text).monospacedDigit().exposingText(text, as: AXID.Doc.pageIndicator).id(text)
+    }
+}
+
+private struct ZoomButton: View {
+    let model: DocumentWindowModel
+    let zoomsIn: Bool
+
+    var body: some View {
+        Button { zoomsIn ? model.stage.zoomIn() : model.stage.zoomOut() } label: {
+            Image(systemName: zoomsIn ? "plus" : "minus")
+        }
+        .help(zoomsIn ? Text("Zoom In") : Text("Zoom Out"))
+        .accessibilityLabel(zoomsIn ? Text("Zoom In") : Text("Zoom Out"))
+        .accessibilityIdentifier(zoomsIn ? AXID.Doc.zoomIn : AXID.Doc.zoomOut)
+    }
+}
+
+private struct ZoomLabel: View {
+    let model: DocumentWindowModel
+
+    var body: some View {
+        let text = "\(model.zoomPercent)%"
+        Text(verbatim: text).monospacedDigit().fixedSize().exposingText(text, as: AXID.Doc.zoomLabel).id(text)
+    }
+}
+
+private struct SignButton: View {
+    let model: DocumentWindowModel
+
+    var body: some View {
+        Button("Sign…") {}   // the signing flow arrives with the signing sheet
+            .buttonStyle(.borderedProminent)
+            .disabled(model.session.map { !$0.blockers.isEmpty } ?? true)
+            .accessibilityIdentifier(AXID.Doc.sign)
+    }
+}
+
+extension View {
+    /// The visible text as the accessibility label (a plain Text exposes it as the value, and UI tests read the label).
+    func exposingText(_ text: String, as identifier: String) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+            .accessibilityIdentifier(identifier)
     }
 }

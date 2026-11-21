@@ -37,8 +37,7 @@ private struct IssueBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(AXID.Doc.issueBanner)
+            .exposingText("\(text.title) \(text.detail)", as: AXID.Doc.issueBanner)
             Button(Messages.openAnother, action: openAnother)
         }
         .padding(.horizontal, 14)
@@ -60,6 +59,6 @@ private struct InfoStrip: View {
             .padding(.vertical, 6)
             .background(.bar)
             .overlay(alignment: .bottom) { Divider() }
-            .accessibilityIdentifier(identifier ?? AXID.Doc.checking)
+            .exposingText(text, as: identifier ?? AXID.Doc.checking)
     }
 }

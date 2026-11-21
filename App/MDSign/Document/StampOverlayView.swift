@@ -94,8 +94,9 @@ final class StampOverlayView: NSView {
         stage.endGesture()
     }
 
-    override func scrollWheel(with event: NSEvent) { stage.pdfView.scrollWheel(with: event) }
-    override func magnify(with event: NSEvent) { stage.pdfView.magnify(with: event) }
+    // The page view itself neither scrolls nor zooms for these; its inner scroll view does.
+    override func scrollWheel(with event: NSEvent) { stage.pageScrollView?.scrollWheel(with: event) }
+    override func magnify(with event: NSEvent) { stage.pageScrollView?.magnify(with: event) }
 
     // MARK: Accessibility
 

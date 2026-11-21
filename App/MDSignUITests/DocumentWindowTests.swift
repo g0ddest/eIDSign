@@ -32,7 +32,7 @@ import XCTest
     private func dragStamp(_ app: XCUIApplication, by offset: CGVector) {
         let stamp = element(app, AXID.Doc.stamp)
         let start = stamp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.2, thenDragTo: start.withOffset(offset))
+        start.click(forDuration: 0.2, thenDragTo: start.withOffset(offset))
     }
 
     private func assertNear(_ actual: Int, _ expected: Double, _ message: String, line: UInt = #line) {
@@ -48,10 +48,10 @@ import XCTest
     func testStampOnLastPageAtDefaultPlace() {
         let app = openDocument("multipage", as: "multi")
         waitForStamp(app)
+        attachScreenshot(app, "multipage-p5")
         let stamp = stampValue(app)
         XCTAssertEqual([stamp.page, stamp.x, stamp.y, stamp.w, stamp.h], [5, 368, 36, 200, 70])
         XCTAssertEqual(element(app, AXID.Doc.pageIndicator).label, "стр. 5 из 5")
-        attachScreenshot(app, "multipage-p5")
     }
 
     func testDragMovesStampAndIsRemembered() {
@@ -94,7 +94,11 @@ import XCTest
         waitForStamp(app)
         dragStamp(app, by: CGVector(dx: -150, dy: 0))
         XCTAssertNotEqual(stampValue(app).x, 368)
-        app.typeKey("z", modifierFlags: .command)
+        // The Undo menu item, not ⌘Z (see testCloseAfterMoveDoesNotAskToSave); it also checks the item's title.
+        app.menuBars.menuBarItems["Правка"].click()
+        let undo = app.menuBars.menuItems.matching(identifier: "undo:").firstMatch
+        XCTAssertTrue(undo.isEnabled)
+        undo.click()
         let restored = stampValue(app)
         XCTAssertEqual([restored.page, restored.x, restored.y, restored.w, restored.h], [5, 368, 36, 200, 70])
     }
@@ -103,7 +107,9 @@ import XCTest
         let app = openDocument("multipage", as: "multi")
         waitForStamp(app)
         dragStamp(app, by: CGVector(dx: -150, dy: 0))
-        app.typeKey("w", modifierFlags: .command)
+        // The Close menu item, not ⌘W: typeKey does not match key equivalents on a non-Latin input source.
+        app.menuBars.menuBarItems["Файл"].click()
+        app.menuBars.menuItems.matching(identifier: "performClose:").firstMatch.click()
         XCTAssertTrue(element(app, AXID.Doc.stage).waitForNonExistence(timeout: 5), "the window stayed open")
         XCTAssertEqual(app.sheets.count, 0)
     }

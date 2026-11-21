@@ -5,9 +5,16 @@ import PDFKit
 import SwiftUI
 
 /// Holds the page view with the stamp overlay on top of it; reports layout changes to the stage.
-final class StageContainerView: NSView {
+final class StageContainerView: NSView, NSMenuItemValidation {
     var onLayout: (() -> Void)?
     var onAttach: (() -> Void)?
+    /// ⌘Z / ⇧⌘Z undo and redo the stamp moves here, in the window's own undo manager (the document's would mark
+    /// the read-only document as edited). This view is the page view's superview, so it is in the responder chain
+    /// whenever the page view has focus, and PDFView's own menu validation stays untouched.
+    var stampUndoManager: UndoManager?
+
+    @objc func undo(_ sender: Any?) { stampUndoManager?.undo() }
+    @objc func redo(_ sender: Any?) { stampUndoManager?.redo() }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -18,6 +25,19 @@ final class StageContainerView: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            if let manager = stampUndoManager { item.title = manager.undoMenuItemTitle }
+            return stampUndoManager?.canUndo ?? false
+        case #selector(redo(_:)):
+            if let manager = stampUndoManager { item.title = manager.redoMenuItemTitle }
+            return stampUndoManager?.canRedo ?? false
+        default:
+            return true
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -52,14 +72,25 @@ final class PDFStageController: NSObject {
     /// The date shown in the stamp; read inside the overlay refresh, so a change redraws it.
     var previewDate: () -> Date = { Date() }
     var undoManager: UndoManager? {
-        get { pdfView.stampUndoManager }
-        set { pdfView.stampUndoManager = newValue }
+        get { containerView.stampUndoManager }
+        set { containerView.stampUndoManager = newValue }
     }
+
+    /// PDF files dropped on the page.
+    var onDropFiles: (([URL]) -> Void)? {
+        get { pdfView.onDropFiles }
+        set { pdfView.onDropFiles = newValue }
+    }
+
+    /// PDFKit's inner scroll view: it scrolls and zooms (the PDFView itself does not handle those events).
+    var pageScrollView: NSScrollView? { pdfView.documentView?.enclosingScrollView }
 
     private(set) var session: DocumentSession?
     private var gesture: Gesture?
     private var observedClipView: NSClipView?
     private var wantsReveal = false
+    /// The stamp is not shown until the first reveal has put the page and zoom in their final place.
+    private var awaitingReveal = false
     private var observing = false
 
     private static let zoomStep = 1.25
@@ -75,8 +106,6 @@ final class PDFStageController: NSObject {
         pdfView.displaysPageBreaks = true
         pdfView.backgroundColor = .underPageBackgroundColor
         pdfView.acceptsDraggedFiles = false
-        pdfView.minScaleFactor = 0.1
-        pdfView.maxScaleFactor = 8
         pdfView.onDoubleClick = { [weak self] page, point in self?.doubleClick(on: page, at: point) }
         thumbnailView.pdfView = pdfView
         thumbnailView.thumbnailSize = CGSize(width: 96, height: 128)
@@ -110,6 +139,7 @@ final class PDFStageController: NSObject {
     func attach(session: DocumentSession) {
         self.session = session
         wantsReveal = session.analysis.issue == nil
+        awaitingReveal = wantsReveal
         refreshOverlay()
         if !observing {
             observing = true
@@ -135,7 +165,9 @@ final class PDFStageController: NSObject {
 
     private func setScale(_ scale: CGFloat) {
         pdfView.autoScales = false
-        pdfView.scaleFactor = min(max(scale, pdfView.minScaleFactor), pdfView.maxScaleFactor)
+        pdfView.minScaleFactor = 0.1
+        pdfView.maxScaleFactor = 8
+        pdfView.scaleFactor = min(max(scale, 0.1), 8)
         reportScale()
         refreshOverlay()
     }
@@ -149,6 +181,7 @@ final class PDFStageController: NSObject {
 
     /// Scrolls so that the stamp and a little of the page around it are visible.
     func revealStamp() {
+        awaitingReveal = false
         guard let session, session.analysis.issue == nil, let document = pdfView.document else { return }
         let placement = session.effectivePlacement
         guard let page = document.page(at: placement.pageIndex), let geometry = geometry(placement.pageIndex) else { return }
@@ -196,18 +229,12 @@ final class PDFStageController: NSObject {
 
     /// Scrolling moves the page under the overlay; the clip view says when.
     private func observeClipView() {
-        guard let clip = Self.scrollView(in: pdfView)?.contentView, clip !== observedClipView else { return }
+        guard let clip = pageScrollView?.contentView, clip !== observedClipView else { return }
         if let old = observedClipView { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: old) }
         observedClipView = clip
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged),
                                                name: NSView.boundsDidChangeNotification, object: clip)
-    }
-
-    private static func scrollView(in view: NSView) -> NSScrollView? {
-        if let scroll = view as? NSScrollView { return scroll }
-        for child in view.subviews { if let found = scrollView(in: child) { return found } }
-        return nil
     }
 
     // MARK: Overlay
@@ -219,7 +246,7 @@ final class PDFStageController: NSObject {
 
     /// Places the overlay over the stamp and renders its picture. Everything it reads from the session is tracked.
     private func refreshOverlay() {
-        guard let session, session.analysis.issue == nil, session.isVisible, let document = pdfView.document else {
+        guard let session, !awaitingReveal, session.analysis.issue == nil, session.isVisible, let document = pdfView.document else {
             overlay.isHidden = true
             return
         }

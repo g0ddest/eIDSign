@@ -53,12 +53,13 @@ private struct DocumentContent: View {
         .toolbar { DocumentToolbar(model: model) }
         .focusedSceneValue(\.documentWindow, model)
         .task { await model.load() }
+        .onAppear { model.stage.onDropFiles = { $0.forEach(open) } }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { open(url) }
         }
         // A PDF dropped on a document window opens in a window of its own (G15).
         .dropDestination(for: URL.self) { urls, _ in
-            let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
+            let pdfs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .pdf) == true }
             pdfs.forEach(open)
             return !pdfs.isEmpty
         }
