@@ -182,23 +182,34 @@ final class DocumentWindowModel {
         await model.prepare()
     }
 
-    /// The monitor the sheet checks the card with: the app's. A DEBUG build launched with MDSIGN_SHEET_TOKEN_FLAGS_OR
-    /// (hex) gives the sheet its own monitor that ORs those flags into the token, on the app's driver, so UI tests can
-    /// show a PIN that blocked between the click and the sheet (SoftHSM never blocks a PIN). Release builds ignore it.
+    /// The monitor the sheet checks the card with: the app's, except for the DEBUG-only test seam below.
     private func sheetMonitor() async -> CardMonitor {
         #if DEBUG
-        let value = ProcessInfo.processInfo.environment["MDSIGN_SHEET_TOKEN_FLAGS_OR"] ?? ""
-        let digits = value.hasPrefix("0x") || value.hasPrefix("0X") ? String(value.dropFirst(2)) : value
-        if let flags = UInt(digits, radix: 16), flags != 0 {
-            let monitor = CardMonitor(makeBackend: { path in
-                TokenFlagsOverlayBackend(base: try PKCS11CardBackend(libraryPath: path), extraFlags: flags)
-            })
-            await monitor.setDriver(app.driverChoice)
-            return monitor
-        }
+        if let monitor = await lockedSheetTestMonitor() { return monitor }
         #endif
         return app.monitor
     }
+
+    #if DEBUG
+    /// TEST-ONLY seam (ruling A41), compiled into DEBUG builds only: SoftHSM never blocks a PIN, so UI tests show a PIN
+    /// that blocked between «Подписать…» and the sheet's card check (P4) this way. Active only when
+    /// MDSIGN_SHEET_TOKEN_FLAGS_OR (hex) includes CKF_USER_PIN_LOCKED, so the sheet ends in `.locked` and nothing is
+    /// ever sent to the token; it only reads slots and identities. It loads only the library MDSIGN_PKCS11_LIBRARY
+    /// names (the app's own `.override` choice, never a path it resolves itself, never the real card driver), it never
+    /// polls by itself, and it goes away with the sheet that holds it.
+    private func lockedSheetTestMonitor() async -> CardMonitor? {
+        let pinLocked: UInt = 0x40000   // CKF_USER_PIN_LOCKED
+        let value = ProcessInfo.processInfo.environment["MDSIGN_SHEET_TOKEN_FLAGS_OR"] ?? ""
+        let digits = value.hasPrefix("0x") || value.hasPrefix("0X") ? String(value.dropFirst(2)) : value
+        guard let flags = UInt(digits, radix: 16), flags & pinLocked != 0,
+              case .override(let path) = app.driverChoice, !path.contains("bit4xpki") else { return nil }
+        let monitor = CardMonitor(makeBackend: { library in
+            TokenFlagsOverlayBackend(base: try PKCS11CardBackend(libraryPath: library), extraFlags: flags)
+        })
+        await monitor.setDriver(.override(path))
+        return monitor
+    }
+    #endif
 
     /// The sheet's «Подписать»: an active signing from the PIN leaving the field until the outcome is known (G16).
     func sign() async {

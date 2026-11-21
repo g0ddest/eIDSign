@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
+    /// Defence in depth (ruling A42): AppKit itself refuses to terminate while a sheet is attached ("App termination
+    /// blocked by modal sheet"), before this method is asked, and the signing sheet is attached whenever a signing runs
+    /// or a signed PDF is held only in memory. So these alerts cover only states without an attached sheet.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let activity = AppModel.shared.signingActivity

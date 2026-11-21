@@ -143,19 +143,23 @@ import XCTest
         attachScreenshot(app, "sheet-count-low")
     }
 
+    /// Ruling A41: a PIN blocked before signing is a blocker (no sheet); one that blocks between the click and the sheet's
+    /// card check gives the locked sheet (P4).
     func testLockedCardHasNoPINField() {
         requireTestEnv()
-        // A blocked PIN known before signing: «Подписать…» is unavailable and the inspector says why (§3.1).
+        // 1. A blocked PIN known before signing: «Подписать…» is unavailable, the inspector says why (§3.1), no sheet.
         let app = launch(open: document("multipage", as: "locked"), tokenFlags: "0x40000")
         waitForDocument(app, signable: false)
         waitForLabel(app, AXID.Inspector.blocker, contains: "PIN заблокирован, разблокировка — в ASP")
         XCTAssertFalse(app.buttons[AXID.Doc.sign].isEnabled)
         XCTAssertFalse(signMenuItem(app).isEnabled)
         app.typeKey(.escape, modifierFlags: [])
+        app.buttons[AXID.Doc.sign].click()
+        XCTAssertFalse(element(app, AXID.Sheet.summary).waitForExistence(timeout: 2), "a sheet opened for a blocked PIN")
         app.terminate()
 
-        // The PIN blocks between the click and the sheet (the sheet's own card check sees it; SoftHSM can't block a PIN,
-        // so a DEBUG-only variable shows the block to the sheet only): no PIN field, the spec's text, only «Закрыть».
+        // 2. The PIN blocks between the click and the sheet's card check. SoftHSM can't block a PIN, so the DEBUG-only
+        // MDSIGN_SHEET_TOKEN_FLAGS_OR shows the block to the sheet's check only: no PIN field, the spec's text, «Закрыть».
         let second = launch(open: document("multipage", as: "locked-later"),
                             environment: ["MDSIGN_SHEET_TOKEN_FLAGS_OR": "0x40000"])
         waitForDocument(second)
