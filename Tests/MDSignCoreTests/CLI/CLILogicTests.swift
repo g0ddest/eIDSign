@@ -87,6 +87,12 @@ private final class ReaderLog: @unchecked Sendable {
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() == ["existing.pdf", "fresh.pdf", "group.pdf"])
     }
 
+    @Test(arguments: [(mode_t(0o777), mode_t(0o022), mode_t(0o644)), (0o640, 0o022, 0o640),
+                      (0o600, 0o077, 0o600), (0o666, 0o002, 0o664), (0o755, 0o000, 0o644)])
+    func outputModeKeepsReadWriteBitsTheUmaskAllows(inputMode: mode_t, umask: mode_t, expected: mode_t) {
+        #expect(SignCommand.outputMode(inputMode: inputMode, umask: umask) == expected)
+    }
+
     // MARK: Messages for PIN errors
 
     @Test func pinFormatErrorsHaveClearMessages() {

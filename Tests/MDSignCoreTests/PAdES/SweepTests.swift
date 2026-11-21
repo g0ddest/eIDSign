@@ -150,15 +150,20 @@ import Testing
             guard listed - unsignedFields == expected, valid == expected else {
                 return ("FAILED(pdfsig: \(valid) valid of \(listed - unsignedFields) signatures, expected \(expected))", true)
             }
+            var pyhankoFailure: String?
             if mode == .blt {
                 // Only our field's verdict counts: earlier signatures chain to roots other than the test root.
                 let root = try Data(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/root-ca.pem"))
                 let ades = try await ExternalTools.pyhankoAdESVerify(signed.pdf, trust: root)
                 let verdict = adesVerdict(ades.stdout, field: fieldName) ?? "field not found (status \(ades.status))"
-                guard verdict == "VALID" else { return ("FAILED(pyHanko adesverify: \(verdict); \(adesReason(ades)))", true) }
+                // Recorded below, after qpdf has looked at the output too: a pyHanko failure must not skip qpdf.
+                if verdict != "VALID" { pyhankoFailure = "pyHanko adesverify: \(verdict); \(adesReason(ades))" }
             }
             let qIn = try await qpdfCheckInPlace(url), qOut = try await ExternalTools.qpdfCheck(signed.pdf)
             let q = qpdfSummary(input: qIn, output: qOut, inputHasAcroForm: hasAcroForm)
+            if let pyhankoFailure {
+                return ("FAILED(\(pyhankoFailure)" + (q.failure ? "; \(q.text)" : "") + ")", true)
+            }
             if q.failure { return ("FAILED(\(q.text))", true) }
             return ("signed+valid (\(signed.level.rawValue), \(valid) sig, \(q.text))", false)
         } catch {

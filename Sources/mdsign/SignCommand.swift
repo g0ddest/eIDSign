@@ -206,7 +206,7 @@ struct SignCommand: AsyncParsableCommand {
     /// Output checks that must pass before the driver is loaded or a PIN is read: the output may be a new file in a
     /// writable directory, or an existing regular file other than the input (compared by device and inode, so case
     /// variants, symlinks and hard links of the input are all caught). Nothing else is ever replaced.
-    /// Returns the input's permission bits, which the signed copy gets.
+    /// Returns the mode the signed copy gets (see `outputMode`).
     private static func validateOutput(_ output: URL, input: URL) throws -> mode_t {
         var inputInfo = stat()
         guard stat(input.path, &inputInfo) == 0, (inputInfo.st_mode & S_IFMT) == S_IFREG else {
@@ -235,11 +235,17 @@ struct SignCommand: AsyncParsableCommand {
         guard access(directory.path, W_OK | X_OK) == 0 else {
             throw CLIFailure(message: "the output directory is not writable")
         }
-        return inputInfo.st_mode & 0o777
+        let currentUmask = umask(0)   // the CLI is a short-lived process; restored at once
+        umask(currentUmask)
+        return outputMode(inputMode: inputInfo.st_mode, umask: currentUmask)
     }
 
+    /// The signed copy's mode: the input's read/write bits minus the umask. Volumes such as exFAT report 0666/0777 for
+    /// every file, and a PDF is never executable, so execute bits are dropped.
+    static func outputMode(inputMode: mode_t, umask: mode_t) -> mode_t { (inputMode & 0o666) & ~umask }
+
     /// Writes next to the target and replaces it only when the whole file is on disk (`rename(2)`). The file is created
-    /// private (0600) and gets `permissions` (the input's) just before it is moved into place, so the signed copy is
+    /// private (0600) and gets `permissions` (see `outputMode`) just before it is moved into place, so the signed copy is
     /// never more readable than the original, also when it replaces a more open existing file.
     static func writeAtomically(_ data: Data, to url: URL, permissions: mode_t) throws {
         let directory = url.deletingLastPathComponent()

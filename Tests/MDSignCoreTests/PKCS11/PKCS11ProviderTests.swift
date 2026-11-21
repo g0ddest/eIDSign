@@ -34,6 +34,31 @@ private final class FakeBackend: PKCS11Backend, @unchecked Sendable {
     }
 }
 
+/// Readers whose certificate reads are scripted per slot: a thrown error, or the certificates of the listed fixtures.
+private final class ScriptedBackend: PKCS11Backend, @unchecked Sendable {
+    enum Slot { case fails(SigningProviderError), certificates([String]) }
+    let slots: [Slot]
+    init(_ slots: [Slot]) { self.slots = slots }
+
+    func slotsWithTokens() async throws -> [PKCS11Slot] {
+        slots.indices.map { index in
+            PKCS11Slot(slotID: UInt(index + 1), slotDescription: "reader",
+                       token: PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0))
+        }
+    }
+    func tokenInfo(slot: UInt) async throws -> PKCS11TokenInfo {
+        PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0)
+    }
+    func certificates(slot: UInt) async throws -> [PKCS11Certificate] {
+        switch slots[Int(slot) - 1] {
+        case .fails(let error): throw error
+        case .certificates(let names):
+            return try names.enumerated().map { PKCS11Certificate(id: Data([UInt8($0.offset)]), label: $0.element, der: try TestEnv.der($0.element)) }
+        }
+    }
+    func sign(slot: UInt, keyID: Data, mechanism: PKCS11Mechanism, data: Data, pin: [UInt8]) async throws -> Data { Data() }
+}
+
 /// Two readers: slot 1 fails while its certificates are read, slot 2 holds the signer-rsa certificate.
 private final class TwoReaderBackend: PKCS11Backend, @unchecked Sendable {
     let failure: SigningProviderError
@@ -141,6 +166,26 @@ private func identity(
         let identities = try await provider.identities()
         #expect(identities.map(\.slotID) == [2])
         #expect(identities.first?.subjectCommonName == "Ion Popescu Ș")
+    }
+
+    /// When nothing was found and a token could not be read, that is the cause worth reporting, not "no identity".
+    @Test func identitiesSurfaceTheOnlySlotsError() async {
+        let failure = SigningProviderError.pkcs11(function: "C_FindObjects", rv: 0x30)
+        let provider = PKCS11Provider(backend: ScriptedBackend([.fails(failure)]), id: "pkcs11:fake")
+        await #expect(throws: failure) { _ = try await provider.identities() }
+    }
+
+    @Test func identitiesSkipFailedSlotWhenAnotherWorks() async throws {
+        let failure = SigningProviderError.pkcs11(function: "C_FindObjects", rv: 0x30)
+        let backend = ScriptedBackend([.fails(failure), .certificates(["signer-rsa"])])
+        let identities = try await PKCS11Provider(backend: backend, id: "pkcs11:fake").identities()
+        #expect(identities.map(\.slotID) == [2])
+    }
+
+    @Test func noIdentitiesWithoutErrorsIsEmpty() async throws {
+        // A token with only a CA certificate has no signing identity, and nothing failed.
+        let backend = ScriptedBackend([.certificates([]), .certificates(["sub-ca"])])
+        #expect(try await PKCS11Provider(backend: backend, id: "pkcs11:fake").identities().isEmpty)
     }
 
     /// An empty PIN is a cancellation: it never reaches the token, where it could count as a wrong attempt.

@@ -33,6 +33,60 @@ enum CLI {
         return try await ExternalTools.run(binary, args, stdin: stdin.map { Data($0.utf8) }, env: ["SOFTHSM2_CONF": conf])
     }
 
+    /// Like `run`, but the child starts in a new session (`POSIX_SPAWN_SETSID`) and therefore has no controlling terminal,
+    /// whatever way `swift test` was launched. stdin/stdout/stderr are files, so nothing depends on a pipe reader.
+    /// `shellPrologue` is an optional shell prologue (e.g. `umask 022`); mdsign is then started with `exec`.
+    static func runWithoutTerminal(_ args: [String], stdin: String, token: PrivateSoftHSMToken, shellPrologue: String? = nil)
+        async throws -> ExternalTools.Result {
+        guard let index = args.firstIndex(of: "--lib"), args.indices.contains(index + 1),
+              !args[index + 1].lowercased().contains("bit4xpki") else {
+            throw ExternalTools.ToolError(description: "refusing to launch mdsign without a safe explicit --lib")
+        }
+        let dir = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let inFile = dir.appendingPathComponent("stdin"), outFile = dir.appendingPathComponent("stdout"),
+            errFile = dir.appendingPathComponent("stderr")
+        try Data(stdin.utf8).write(to: inFile)
+
+        var actions: posix_spawn_file_actions_t? = nil
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, 0, inFile.path, O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 1, outFile.path, O_WRONLY | O_CREAT, 0o600)
+        posix_spawn_file_actions_addopen(&actions, 2, errFile.path, O_WRONLY | O_CREAT, 0o600)
+        var attributes: posix_spawnattr_t? = nil
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+
+        let argv: [String]
+        if let shellPrologue {
+            argv = ["/bin/sh", "-c", shellPrologue + "; exec \"$0\" \"$@\"", binary] + args
+        } else {
+            argv = [binary] + args
+        }
+        var environment = ProcessInfo.processInfo.environment
+        environment["SOFTHSM2_CONF"] = token.configPath
+        let envp = environment.map { "\($0.key)=\($0.value)" }
+
+        func cStrings(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] { strings.map { strdup($0) } + [nil] }
+        var cArgv = cStrings(argv), cEnv = cStrings(envp)
+        defer { (cArgv + cEnv).forEach { free($0) } }
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, argv[0], &actions, &attributes, cArgv, cEnv)
+        guard rc == 0 else { throw ExternalTools.ToolError(description: "posix_spawn failed: \(String(cString: strerror(rc)))") }
+        let status: Int32 = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                var raw: Int32 = 0
+                while waitpid(pid, &raw, 0) < 0 && errno == EINTR {}
+                // WIFEXITED / WEXITSTATUS; a signal death maps to 128 + signal.
+                continuation.resume(returning: (raw & 0x7f) == 0 ? (raw >> 8) & 0xff : 128 + (raw & 0x7f))
+            }
+        }
+        func text(_ url: URL) -> String { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        return ExternalTools.Result(status: status, stdout: text(outFile), stderr: text(errFile))
+    }
+
     static func temporaryDirectory() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdsign-cli-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

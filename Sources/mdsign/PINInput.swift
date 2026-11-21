@@ -12,7 +12,12 @@ enum PINInput {
         if fromStdin {
             ok = fgets(&buffer, Int32(buffer.count), stdin) != nil
         } else {
-            ok = readpassphrase(prompt, &buffer, buffer.count, RPP_ECHO_OFF) != nil
+            // RPP_REQUIRE_TTY: without a controlling terminal readpassphrase would read stdin, and a piped PIN
+            // would reach the card without --pin-stdin's attempts guard. It fails instead (ENOTTY or ENXIO, EINVAL on other systems).
+            ok = readpassphrase(prompt, &buffer, buffer.count, RPP_ECHO_OFF | RPP_REQUIRE_TTY) != nil
+            if !ok, [ENOTTY, ENXIO, EINVAL].contains(errno) {
+                throw CLIFailure(message: "a terminal is required to enter the PIN (use --pin-stdin only for test tokens)")
+            }
         }
         guard ok else { throw CLIFailure(message: "could not read the PIN") }
 

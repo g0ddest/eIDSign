@@ -51,6 +51,45 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)   // no temporary leftovers
     }
 
+    /// The interactive prompt needs a terminal (`RPP_REQUIRE_TTY`): without one it never falls back to reading a PIN from
+    /// stdin, so a piped PIN cannot reach the card without `--pin-stdin` (which has its own attempts guard).
+    @Test(.enabled(if: TestEnv.integration)) func pinPromptNeedsATerminal() async throws {
+        let dir = try CLI.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
+        let out = dir.appendingPathComponent("out.pdf")
+        let input = TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf")
+
+        let r = try await CLI.runWithoutTerminal(
+            ["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--invisible", "--no-tsa", "-o", out.path],
+            stdin: "1234\n", token: token)
+        #expect(r.status != 0, Comment(rawValue: r.stdout + r.stderr))
+        #expect(r.stderr.contains("terminal is required"), Comment(rawValue: r.stderr))
+        #expect(!FileManager.default.fileExists(atPath: out.path))
+    }
+
+    /// Exotic volumes (exFAT, some network shares) report 0666/0777: the signed copy keeps only the read/write bits the
+    /// umask allows, and never an execute bit.
+    @Test(.enabled(if: TestEnv.integration)) func signedCopyDropsLoosePermissions() async throws {
+        let dir = try CLI.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let token = try await PrivateSoftHSMToken.make()
+        defer { token.remove() }
+        let input = dir.appendingPathComponent("loose.pdf")
+        try FileManager.default.copyItem(at: TestEnv.fixtures.appendingPathComponent("pdf/classic.pdf"), to: input)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: input.path)
+        let out = dir.appendingPathComponent("out.pdf")
+
+        // The shell sets the umask for the child only; the test runner's own umask is never touched.
+        let args = ["sign", input.path, "--lib", TestEnv.softHSMLibrary, "--cert-id", "01", "--invisible", "--no-tsa",
+                    "--pin-stdin", "-o", out.path]
+        let r = try await CLI.runWithoutTerminal(args, stdin: "1234\n", token: token, shellPrologue: "umask 022")
+        #expect(r.status == 0, Comment(rawValue: r.stdout + r.stderr))
+        let mode = try #require(FileManager.default.attributesOfItem(atPath: out.path)[.posixPermissions] as? Int)
+        #expect(mode == 0o644, Comment(rawValue: String(mode, radix: 8)))
+    }
+
     // MARK: --pin-stdin is for test tokens: never sends a PIN when attempts are low (card safety)
 
     /// SoftHSM reports "user PIN count low" after one wrong PIN. A piped PIN must then never be sent; the flag is still

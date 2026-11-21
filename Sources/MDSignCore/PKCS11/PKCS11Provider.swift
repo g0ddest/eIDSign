@@ -37,6 +37,7 @@ public final class PKCS11Provider: SigningProvider {
 
     public func identities() async throws -> [SigningIdentity] {
         var result: [SigningIdentity] = []
+        var firstFailure: SigningProviderError?
         for slot in try await backend.slotsWithTokens() {
             let certificates: [PKCS11Certificate]
             do {
@@ -45,6 +46,7 @@ public final class PKCS11Provider: SigningProvider {
                 // Removed meanwhile, a foreign or uninitialized card in another reader, a device error...:
                 // one unreadable token never hides the others.
                 pkcs11Log.info("slot \(slot.slotID, privacy: .public) skipped: \(error.logDescription, privacy: .public)")
+                firstFailure = firstFailure ?? error
                 continue
             }
             // Certificates that do not parse or use an unsupported key are not identities.
@@ -59,6 +61,8 @@ public final class PKCS11Provider: SigningProvider {
                     subjectCommonName: fields.cn, isNonRepudiation: fields.nonRepudiation, notAfter: fields.notAfter))
             }
         }
+        // Nothing found while a token could not be read: that is the cause, not "no identity".
+        if result.isEmpty, let firstFailure { throw firstFailure }
         return result
     }
 
