@@ -89,6 +89,8 @@ keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, timeStamping
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always
+authorityInfoAccess = caIssuers;URI:http://127.0.0.1:18081/root-ca.der
+crlDistributionPoints = URI:http://127.0.0.1:18081/root-ca.crl
 CNF
 
 for d in root sub; do
