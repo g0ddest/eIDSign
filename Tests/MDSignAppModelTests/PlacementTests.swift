@@ -144,6 +144,19 @@ private typealias RGB = (r: Int, g: Int, b: Int)
         #expect(out.origin == r.origin)
     }
 
+    @Test func resizePastOppositeCornerStaysMinimum() {
+        let aspect: CGFloat = 200.0 / 70, size = CGSize(width: 1000, height: 1000)
+        let r = CGRect(x: 100, y: 100, width: 200, height: 70)
+        let out = PlacementMath.resized(r, dragging: .topRight, to: CGPoint(x: 50, y: 60), aspect: aspect, in: size)
+        #expect(out == CGRect(x: 100, y: 100, width: 40, height: 40 / aspect))
+        // left/bottom side: dragging bottomLeft past the fixed top-right corner
+        let past = PlacementMath.resized(r, dragging: .bottomLeft, to: CGPoint(x: 400, y: 300), aspect: aspect, in: size)
+        #expect(past == CGRect(x: 260, y: 170 - 40 / aspect, width: 40, height: 40 / aspect))
+        // and a normal bottomLeft growth follows the pointer
+        let grown = PlacementMath.resized(r, dragging: .bottomLeft, to: CGPoint(x: 100, y: 120), aspect: aspect, in: size)
+        #expect(grown.maxX == r.maxX && grown.maxY == r.maxY && grown.width == 200)
+    }
+
     @Test func centeredClamps() {
         let r = PlacementMath.centered(at: CGPoint(x: 5, y: 590), size: CGSize(width: 200, height: 70), in: CGSize(width: 400, height: 600))
         #expect(r == CGRect(x: 0, y: 530, width: 200, height: 70))

@@ -31,7 +31,8 @@ public enum PlacementMath {
         return out
     }
 
-    /// Противоположный угол неподвижен; ширина = max(|dx|, |dy| × aspect), не меньше minimumWidth; затем clamp.
+    /// Противоположный угол неподвижен; ширина = max(sdx, sdy × aspect), не меньше minimumWidth; затем clamp.
+    /// sdx/sdy — знаковые расстояния от неподвижного угла в сторону тянущегося: за неподвижный угол штамп не растёт.
     public static func resized(_ r: CGRect, dragging corner: Corner, to p: CGPoint, aspect: CGFloat, in size: CGSize) -> CGRect {
         let anchor: CGPoint
         switch corner {
@@ -40,10 +41,12 @@ public enum PlacementMath {
         case .bottomRight: anchor = CGPoint(x: r.minX, y: r.maxY)
         case .bottomLeft: anchor = CGPoint(x: r.maxX, y: r.maxY)
         }
-        let width = max(abs(p.x - anchor.x), abs(p.y - anchor.y) * aspect, minimumWidth)
-        let height = width / aspect
         let growsRight = corner == .topRight || corner == .bottomRight
         let growsUp = corner == .topRight || corner == .topLeft
+        let sdx = growsRight ? p.x - anchor.x : anchor.x - p.x
+        let sdy = growsUp ? p.y - anchor.y : anchor.y - p.y
+        let width = max(sdx, sdy * aspect, minimumWidth)
+        let height = width / aspect
         let moved = CGRect(x: growsRight ? anchor.x : anchor.x - width, y: growsUp ? anchor.y : anchor.y - height,
                            width: width, height: height)
         return clamp(moved, into: size)
