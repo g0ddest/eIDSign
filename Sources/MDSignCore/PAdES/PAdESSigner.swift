@@ -169,7 +169,8 @@ public final class PAdESSigner: Sendable {
         var pdf = signed
         var dssFailure: String?
         do { pdf = try DSSWriter.addDSS(to: signed, revocation: revocation) } catch { dssFailure = "dss: \(error)" }
-        let outcome = Self.ltvOutcome(revocation: revocation, tsaChainFound: tsaChain != nil, dssFailure: dssFailure)
+        let outcome = Self.ltvOutcome(revocation: revocation, incompleteChainEnds: Self.incompleteChainEnds(chains),
+                                      tsaChainFound: tsaChain != nil, dssFailure: dssFailure)
         return SigningResult(pdf: pdf, level: outcome.level, warnings: warnings + outcome.warnings)
     }
 }

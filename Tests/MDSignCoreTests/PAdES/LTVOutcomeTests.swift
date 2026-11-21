@@ -38,13 +38,40 @@ import Testing
     @Test func problemsComeInTheDocumentedOrder() throws {
         let revocation = RevocationData(revoked: [try TestEnv.der("tsa")], failures: ["crl x: y"],
                                         uncovered: [try TestEnv.cert("no-sources")])
-        let outcome = PAdESSigner.ltvOutcome(revocation: revocation, tsaChainFound: false, dssFailure: "dss: boom")
+        let outcome = PAdESSigner.ltvOutcome(revocation: revocation, incompleteChainEnds: [try TestEnv.der("sub-ca")],
+                                             tsaChainFound: false, dssFailure: "dss: boom")
         #expect(outcome.level == .bt)
         #expect(outcome.warnings == [.ltvIncomplete([
-            "No Revocation Sources: no revocation data", "crl x: y",
+            "No Revocation Sources: no revocation data", "MDSign Test Sub CA: issuer certificate not found", "crl x: y",
             "timestamp: the TSA certificate was not found in the token",
             "revoked certificate in a chain: MDSign Test TSA", "dss: boom",
         ])])
+    }
+
+    @Test func incompleteSignerChainGivesBT() async throws {
+        let revocation = await RevocationCollector(http: try FakeHTTPClient.pki()).collect(chains: [[try TestEnv.der("signer-rsa")]])
+        let ends = PAdESSigner.incompleteChainEnds([[try TestEnv.der("signer-rsa")]])
+        let outcome = PAdESSigner.ltvOutcome(revocation: revocation, incompleteChainEnds: ends, tsaChainFound: true, dssFailure: nil)
+        #expect(outcome.level == .bt)
+        #expect(problems(outcome.warnings).contains("Ion Popescu Ș: issuer certificate not found"), "\(outcome.warnings)")
+    }
+
+    @Test func chainMissingOnlyRootGivesBT() throws {
+        let chain = [try TestEnv.der("signer-rsa"), try TestEnv.der("sub-ca")]
+        let outcome = PAdESSigner.ltvOutcome(revocation: RevocationData(), incompleteChainEnds: PAdESSigner.incompleteChainEnds([chain]),
+                                             tsaChainFound: true, dssFailure: nil)
+        #expect(outcome.level == .bt)
+        #expect(problems(outcome.warnings) == ["MDSign Test Sub CA: issuer certificate not found"])
+    }
+
+    @Test func incompleteTSAChainGivesBT() throws {
+        let complete = [try TestEnv.der("signer-rsa"), try TestEnv.der("sub-ca"), try TestEnv.der("root-ca")]
+        #expect(PAdESSigner.incompleteChainEnds([complete, [try TestEnv.der("tsa"), try TestEnv.der("root-ca")]]).isEmpty)
+        let ends = PAdESSigner.incompleteChainEnds([complete, [try TestEnv.der("tsa")]])
+        #expect(ends == [try TestEnv.der("tsa")])
+        let outcome = PAdESSigner.ltvOutcome(revocation: RevocationData(), incompleteChainEnds: ends, tsaChainFound: true, dssFailure: nil)
+        #expect(outcome.level == .bt)
+        #expect(problems(outcome.warnings) == ["MDSign Test TSA: issuer certificate not found"])
     }
 
     @Test func missingTSAChainGivesBT() {
