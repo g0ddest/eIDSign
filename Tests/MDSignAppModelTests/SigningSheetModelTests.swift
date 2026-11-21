@@ -27,7 +27,7 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
     init(sourceName: String = "doc.pdf", flags: UInt = 0x400) async throws {
         dir = try AppTestEnv.tmpDir()
         let store = TemplateStore(directory: dir.appendingPathComponent("templates"))
-        try store.seedIfNeeded(language: .ro)
+        try store.seedIfNeeded()
         library = TemplateLibrary(store: store)
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!, languageDefaults: UserDefaults(suiteName: suite + ".lang")!)
         original = try AppTestEnv.pdf("multipage")

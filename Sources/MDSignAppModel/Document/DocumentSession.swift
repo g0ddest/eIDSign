@@ -22,7 +22,7 @@ public final class DocumentSession {
     public let data: Data
     public let analysis: DocumentAnalysis
 
-    /// At opening: the remembered placement, else `PlacementMemory.initial`, sized to the template's proportions.
+    /// At opening: the remembered placement, else `PlacementMemory.initial` at the template's canvas width.
     public private(set) var placement: StampPlacement
     public var isVisible = true
 
@@ -55,9 +55,13 @@ public final class DocumentSession {
         self.settings = settings
         self.card = card
         self.now = now
-        let aspect = library.template(nil)?.template.aspectRatio ?? Self.defaultAspect
+        let defaultTemplate = library.template(nil)?.template
+        let aspect = defaultTemplate?.aspectRatio ?? Self.defaultAspect
+        var memory = settings.placementMemory ?? .initial
+        // Nothing remembered yet: the template's own size, not the initial 200 pt width.
+        if settings.placementMemory == nil, let canvas = defaultTemplate?.canvas { memory.width = CGFloat(canvas.width) }
         let pages = analysis.pages
-        placement = (settings.placementMemory ?? .initial).placement(
+        placement = memory.placement(
             pageCount: pages.count, geometry: { pages.indices.contains($0) ? pages[$0] : Self.fallbackPage },
             aspect: aspect)
     }

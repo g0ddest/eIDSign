@@ -7,16 +7,17 @@ import Testing
     private func seeded() throws -> (TemplateLibrary, TemplateStore, URL) {
         let dir = try AppTestEnv.tmpDir()
         let store = TemplateStore(directory: dir)
-        try store.seedIfNeeded(language: .ro)
+        try store.seedIfNeeded()
         return (TemplateLibrary(store: store), store, dir)
     }
 
     @Test func loadsSeededTemplates() throws {
         let (library, _, dir) = try seeded()
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(library.templates.count == 3)
-        #expect(library.template(nil)?.template.seedID == "default-ro")
-        #expect(library.template(UUID())?.template.seedID == "default-ro")
+        #expect(library.templates.count == 4)
+        #expect(library.templates.first?.template.seedID == "default-moldsign")
+        #expect(library.template(nil)?.template.seedID == "default-moldsign")
+        #expect(library.template(UUID())?.template.seedID == "default-moldsign")
     }
 
     @Test func libraryChangeBumpsRevision() throws {
@@ -39,7 +40,7 @@ import Testing
         #expect(library.defaultID == other)
         #expect(library.revision == before + 1)
         try library.delete(other)
-        #expect(library.templates.count == 2)
+        #expect(library.templates.count == 3)
         #expect(library.template(other)?.template.id != other)
         #expect(library.defaultID != other)
     }
@@ -51,7 +52,7 @@ import Testing
         try library.delete(ru)
         let created = try library.restoreDefaults()
         #expect(created.count == 1)
-        #expect(library.templates.count == 3)
+        #expect(library.templates.count == 4)
     }
 
     @Test func emptyLibraryHasNoTemplate() throws {

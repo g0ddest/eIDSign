@@ -269,4 +269,74 @@ import Testing
         t.canvas = StampSize(width: -10, height: 20)
         _ = StampRenderer.render(t, images: [:], data: data, pixelSize: CGSize(width: 50, height: 50), opaque: false)
     }
+
+    // MARK: MoldSign look
+
+    @Test func exactMaximumSizeIsKeptWhenItFits() {
+        let content = TextContent(text: "Ab", fontSize: 7.8, fitToFrame: true)
+        #expect(StampRenderer.fittedFontSize(for: content, text: "Ab", frameSize: CGSize(width: 100, height: 20)) == 7.8)
+        let shrunk = StampRenderer.fittedFontSize(
+            for: content, text: String(repeating: "Ab ", count: 40), frameSize: CGSize(width: 100, height: 20))
+        #expect(shrunk < 7.8 && (shrunk * 4).rounded() == shrunk * 4)
+    }
+
+    private func inkWidth(_ content: TextContent) -> Int {
+        let element = element(.text(content))
+        let image = render(canvasTemplate(side: 100, [element]), width: 400)
+        return Int(StampTestEnv.inkRect(image)?.width ?? 0)
+    }
+
+    @Test func kerningCanBeSwitchedOff() throws {
+        let on = TextContent(text: "AVAVAV", fontFamily: "Times New Roman", fontSize: 20, fitToFrame: false)
+        var off = on
+        off.kerning = false
+        #expect(inkWidth(off) > inkWidth(on))
+
+        let json = Data(
+            ##"{"text":"x","fontSize":9,"fitToFrame":true,"bold":false,"italic":false,"color":"#000000","alignment":"left"}"##.utf8)
+        #expect(try JSONDecoder.stamp.decode(TextContent.self, from: json).kerning == nil)
+    }
+
+    private func moldSignTemplate(onlyLine1: Bool = false) -> StampTemplate {
+        var template = DefaultTemplates.makeMoldSign()
+        if onlyLine1 { template.elements = [template.elements[1]] }
+        return template
+    }
+
+    @Test func moldSignPlainText() {
+        let data = StampData(
+            name: "Ion Popescu", issuer: "", serial: "", idnp: "", reason: "MoldSign Signature", location: "Moldova",
+            date: Date(timeIntervalSince1970: 1_795_262_709), timeZone: StampTestEnv.chisinau)
+        #expect(
+            moldSignTemplate().plainText(data: data)
+                == """
+                Digitally signed by Ion Popescu
+                Date: 2026.11.21 14:05:09 EET
+                Reason: MoldSign Signature
+                Location: Moldova
+                MOLDOVA EUROPEANĂ
+                """)
+    }
+
+    @Test func moldSignFirstLineStartsAtTheITextOffset() {
+        // iText puts the ink 3.83 pt below the top edge.
+        let template = moldSignTemplate(onlyLine1: true)
+        let image = render(template, width: 1176)   // 6 px per pt
+        let top = (StampTestEnv.inkRect(image)?.minY ?? 0) / 6
+        #expect(top >= 3.8 && top <= 4.1, "ink starts \(top) pt from the top")
+    }
+
+    @Test func aVeryLongNameShrinksInsteadOfVanishing() {
+        let long = StampData(
+            name: String(repeating: "Popescu-Ștefănescu ", count: 4), issuer: "", serial: "", idnp: "", reason: "",
+            location: "", date: StampTestEnv.d, timeZone: StampTestEnv.chisinau)
+        let template = moldSignTemplate(onlyLine1: true)
+        let image = StampRenderer.render(
+            template, images: [:], data: long, pixelSize: CGSize(width: 1176, height: 336), opaque: false)
+        let ink = StampTestEnv.inkRect(image)
+        #expect(ink != nil)
+        // Line 1's frame: x 2...194 pt, y 2.38...11.88 pt.
+        #expect((ink?.minX ?? 0) >= 2 * 6 - 1 && (ink?.maxX ?? 9999) <= 194 * 6 + 1)
+        #expect((ink?.minY ?? 0) >= 2.38 * 6 - 1 && (ink?.maxY ?? 9999) <= 11.88 * 6 + 1)
+    }
 }

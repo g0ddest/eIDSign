@@ -31,7 +31,7 @@ import Testing
         }
 
         let store = TemplateStore(directory: dir.appendingPathComponent("templates"))
-        try store.seedIfNeeded(language: .ro)
+        try store.seedIfNeeded()
         let library = TemplateLibrary(store: store)
 
         let data = try AppTestEnv.pdf("multipage")

@@ -39,7 +39,7 @@ let package = Package(
             dependencies: ["MDSignCore", "CPKCS11", "mdsign"],
             resources: [.copy("Fixtures")]
         ),
-        .target(name: "MDSignStamp"),
+        .target(name: "MDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),
         .testTarget(name: "MDSignStampTests", dependencies: ["MDSignStamp"]),
         .target(name: "MDSignAppModel", dependencies: ["MDSignCore", "MDSignStamp"]),
         .testTarget(name: "MDSignAppModelTests", dependencies: ["MDSignAppModel", "MDSignCore", "MDSignStamp"]),

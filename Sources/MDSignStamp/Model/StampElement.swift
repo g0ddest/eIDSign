@@ -11,10 +11,12 @@ public struct TextContent: Codable, Sendable, Hashable {
     public var italic: Bool
     public var color: StampColor
     public var alignment: StampTextAlignment
+    /// `nil` means on. `false` turns pair kerning off (iText, which MoldSign uses, does not kern).
+    public var kerning: Bool?
 
     public init(
         text: String, fontFamily: String? = nil, fontSize: Double, fitToFrame: Bool = true, bold: Bool = false,
-        italic: Bool = false, color: StampColor = .navy, alignment: StampTextAlignment = .left
+        italic: Bool = false, color: StampColor = .navy, alignment: StampTextAlignment = .left, kerning: Bool? = nil
     ) {
         self.text = text
         self.fontFamily = fontFamily
@@ -24,6 +26,7 @@ public struct TextContent: Codable, Sendable, Hashable {
         self.italic = italic
         self.color = color
         self.alignment = alignment
+        self.kerning = kerning
     }
 }
 

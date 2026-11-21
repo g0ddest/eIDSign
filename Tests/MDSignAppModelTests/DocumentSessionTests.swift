@@ -14,10 +14,16 @@ import Testing
     let card = CardStatus()
     private let suite = TestPreferences.newSuite()
 
-    init() throws {
+    /// `moldSign: false` makes the 200 x 70 `default-ro` template the default, as most tests here assume that size.
+    init(moldSign: Bool = false) throws {
         dir = try AppTestEnv.tmpDir()
         store = TemplateStore(directory: dir)
-        try store.seedIfNeeded(language: .ro)
+        try store.seedIfNeeded()
+        if !moldSign {
+            let loaded = store.load()
+            let ro = try #require(loaded.templates.first { $0.template.seedID == "default-ro" })
+            try store.saveIndex(TemplateLibraryIndex(defaultID: ro.template.id, order: loaded.index.order))
+        }
         library = TemplateLibrary(store: store)
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!, languageDefaults: UserDefaults(suiteName: suite + ".lang")!)
     }
@@ -58,6 +64,14 @@ import Testing
         let env = try Env(); defer { env.cleanup() }
         let s = try env.session()
         #expect(s.placement == StampPlacement(pageIndex: 4, rect: CGRect(x: 368, y: 36, width: 200, height: 70)))
+    }
+
+    @Test func initialPlacementUsesTheTemplateCanvasSize() throws {
+        let env = try Env(moldSign: true); defer { env.cleanup() }
+        let s = try env.session()
+        #expect(s.template?.template.seedID == "default-moldsign")
+        #expect(s.placement.rect.size == CGSize(width: 196, height: 56))
+        #expect(s.placement.rect.minY == 36)   // the usual default place: 36 pt from the bottom
     }
 
     @Test func rememberedPlacementIsUsed() throws {

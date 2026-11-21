@@ -56,8 +56,7 @@ final class AppModel {
             try? FileManager.default.removeItem(at: environment.appSupportDirectory)
         }
         let store = TemplateStore(directory: environment.templatesDirectory)
-        let language = StampLanguage(preferredLocalization: Bundle.main.preferredLocalizations.first)
-        _ = try? store.seedIfNeeded(language: language)
+        _ = try? store.seedIfNeeded()
         library = TemplateLibrary(store: store)
         if let tsa = environment.initialTSAURL { settings.tsaURL = tsa }
 

@@ -82,9 +82,10 @@ import XCTest
         let app = openDocument("multipage", as: "multi")
         waitForStamp(app)
         let stamp = stampValue(app)
-        XCTAssertEqual([stamp.page, stamp.x, stamp.y, stamp.w, stamp.h], [5, 368, 36, 200, 70])
+        XCTAssertEqual([stamp.page, stamp.x, stamp.y, stamp.w, stamp.h], [5, 372, 36, 196, 56])
         XCTAssertEqual(element(app, AXID.Doc.pageIndicator).label, "стр. 5 из 5")
         attachScreenshot(app, "multipage-p5")
+        attachScreenshot(app, "moldsign-default")
     }
 
     func testDragMovesStampAndIsRemembered() {
@@ -104,7 +105,7 @@ import XCTest
         waitForStamp(second)
         let remembered = stampValue(second)
         XCTAssertEqual([remembered.page, remembered.x, remembered.y, remembered.w, remembered.h],
-                       [1, after.x + 8, after.y, 200, 70])
+                       [1, after.x + 8, after.y, 196, 56])
     }
 
     func testDoubleClickPlacesStamp() {
@@ -126,14 +127,14 @@ import XCTest
         let app = openDocument("multipage", as: "multi")
         waitForStamp(app)
         dragStamp(app, by: CGVector(dx: -150, dy: 0))
-        XCTAssertNotEqual(stampValue(app).x, 368)
+        XCTAssertNotEqual(stampValue(app).x, 372)
         // The Undo menu item, not ⌘Z (see testCloseAfterMoveDoesNotAskToSave); it also checks the item's title.
         app.menuBars.menuBarItems["Правка"].click()
         let undo = app.menuBars.menuItems.matching(identifier: "undo:").firstMatch
         XCTAssertTrue(undo.isEnabled)
         undo.click()
         let restored = stampValue(app)
-        XCTAssertEqual([restored.page, restored.x, restored.y, restored.w, restored.h], [5, 368, 36, 200, 70])
+        XCTAssertEqual([restored.page, restored.x, restored.y, restored.w, restored.h], [5, 372, 36, 196, 56])
     }
 
     func testCloseAfterMoveDoesNotAskToSave() {

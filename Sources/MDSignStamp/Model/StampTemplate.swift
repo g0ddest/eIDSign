@@ -7,7 +7,7 @@ public struct StampTemplate: Codable, Sendable, Hashable, Identifiable {
     public var version: Int
     public var id: UUID
     public var name: String
-    /// `default-ro`, `default-ru` or `default-en` for the built-in templates.
+    /// `default-moldsign`, `default-ro`, `default-ru` or `default-en` for the built-in templates.
     public var seedID: String?
     /// Base size in points.
     public var canvas: StampSize

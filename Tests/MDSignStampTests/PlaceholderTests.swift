@@ -34,7 +34,17 @@ import Testing
     }
 
     @Test func allAndChipsFollowSpec() {
-        #expect(Placeholders.all == ["{name}", "{date}", "{time}", "{reason}", "{location}", "{issuer}", "{serial}", "{idnp}"])
-        #expect(Placeholders.chips == ["{name}", "{date}", "{time}", "{reason}", "{location}", "{issuer}", "{idnp}"])
+        #expect(Placeholders.all == ["{name}", "{date}", "{time}", "{seconds}", "{zone}", "{reason}", "{location}", "{issuer}", "{serial}", "{idnp}"])
+        #expect(Placeholders.chips == ["{name}", "{date}", "{time}", "{seconds}", "{zone}", "{reason}", "{location}", "{issuer}", "{idnp}"])
+    }
+
+    @Test func secondsAndZone() {
+        // 2026-11-21 12:05:09 UTC
+        let winter = StampData.sample(date: Date(timeIntervalSince1970: 1_795_262_709), timeZone: StampTestEnv.chisinau)
+        #expect(Placeholders.substitute("{time}:{seconds} {zone}", data: winter) == "14:05:09 EET")
+        #expect(Placeholders.substitute("{date} {time}", data: winter) == "2026.11.21 14:05")
+        // 2026-07-21 12:05:09 UTC
+        let summer = StampData.sample(date: Date(timeIntervalSince1970: 1_784_635_509), timeZone: StampTestEnv.chisinau)
+        #expect(Placeholders.substitute("{time}:{seconds} {zone}", data: summer) == "15:05:09 EEST")
     }
 }

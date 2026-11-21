@@ -299,35 +299,57 @@ public struct TemplateStore: Sendable {
 
     // MARK: Seeding
 
-    /// Creates ro, ru and en when the library has neither an index nor any template folder.
-    /// The default is the template of `language`. Returns whether it seeded.
+    /// Creates MoldSign, ro, ru and en, in that order, when the library has neither an index nor any template folder.
+    /// MoldSign is the default. Returns whether it seeded.
     @discardableResult
-    public func seedIfNeeded(language: StampLanguage) throws -> Bool {
+    public func seedIfNeeded() throws -> Bool {
         let indexExists = FileManager.default.fileExists(atPath: directory.appendingPathComponent(Self.indexFile).path)
         guard !indexExists, templateDirectories().isEmpty else { return false }
-        var defaultID: UUID?
-        for each in StampLanguage.allCases {
-            let template = DefaultTemplates.make(each)
-            try save(template)
-            if each == language { defaultID = template.id }
-        }
+        let moldSign = try saveMoldSign()
+        for language in StampLanguage.allCases { try save(DefaultTemplates.make(language)) }
         var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
-        index.defaultID = defaultID
+        index.defaultID = moldSign.id
         try saveIndex(index)
         return true
     }
 
-    /// Re-creates the built-in templates whose `seedID` is not among the loadable ones. Leaves the default alone.
+    /// Re-creates the built-in templates whose `seedID` is not among the loadable ones.
+    /// The default changes only when the current one no longer exists: then it becomes MoldSign.
     @discardableResult
     public func restoreDefaults() throws -> [UUID] {
         let present = Set(load().templates.compactMap(\.template.seedID))
         var created: [UUID] = []
+        if !present.contains(DefaultTemplates.moldSignSeedID) { created.append(try saveMoldSign().id) }
         for language in StampLanguage.allCases where !present.contains(DefaultTemplates.seedID(language)) {
             let template = DefaultTemplates.make(language)
             try save(template)
             created.append(template.id)
         }
+        let loaded = load()
+        if let moldSign = loaded.templates.first(where: { $0.template.seedID == DefaultTemplates.moldSignSeedID }),
+            loaded.index.defaultID.map({ id in !loaded.templates.contains { $0.template.id == id } }) ?? true
+        {
+            var index = loaded.index
+            index.defaultID = moldSign.template.id
+            try saveIndex(index)
+        }
         return created
+    }
+
+    /// Saves MoldSign with its emblem next to it; the image goes first so the template never points at nothing.
+    private func saveMoldSign() throws -> StampTemplate {
+        var template = DefaultTemplates.makeMoldSign()
+        let fileName = try saveImage(
+            DefaultTemplates.moldSignEmblemPNG, preferredName: DefaultTemplates.moldSignImageName,
+            templateID: template.id)
+        for index in template.elements.indices {
+            if case .image(var content) = template.elements[index].content {
+                content.fileName = fileName
+                template.elements[index].content = .image(content)
+            }
+        }
+        try save(template)
+        return template
     }
 
     // MARK: Helpers

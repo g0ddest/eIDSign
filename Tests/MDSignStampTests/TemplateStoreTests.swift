@@ -10,13 +10,55 @@ import Testing
         try Data(json.utf8).write(to: d.appendingPathComponent("template.json"))
     }
 
-    @Test func seedsThreeDefaultsOnce() throws {
+    @Test func seedsFourDefaultsOnce() throws {
         let store = TemplateStore(directory: StampTestEnv.tmpDir())
-        #expect(try store.seedIfNeeded(language: .ru))
-        #expect(try !store.seedIfNeeded(language: .ro))
+        #expect(try store.seedIfNeeded())
+        #expect(try !store.seedIfNeeded())
         let r = store.load()
-        #expect(r.templates.map(\.template.seedID) == ["default-ro", "default-ru", "default-en"])
-        #expect(r.defaultID == r.templates[1].template.id)
+        #expect(r.templates.map(\.template.seedID) == ["default-moldsign", "default-ro", "default-ru", "default-en"])
+        #expect(r.defaultID == r.templates[0].template.id)
+        #expect(r.index.defaultID == r.templates[0].template.id)
+    }
+
+    @Test func seededMoldSignHasItsEmblem() throws {
+        let store = TemplateStore(directory: StampTestEnv.tmpDir())
+        try store.seedIfNeeded()
+        let moldSign = try #require(store.load().templates.first)
+        #expect(moldSign.problems.isEmpty)
+        let images = moldSign.template.elements.compactMap { element -> ImageContent? in
+            if case .image(let content) = element.content { return content } else { return nil }
+        }
+        #expect(images.map(\.fileName) == ["moldsign-emblem.png"])
+        #expect(images.first?.mode == .fill)
+        let emblem = try #require(moldSign.images["moldsign-emblem.png"])
+        #expect(emblem.width == 588 && emblem.height == 168)
+    }
+
+    @Test func restoreDefaultsRecreatesMoldSignWithItsImage() throws {
+        let store = TemplateStore(directory: StampTestEnv.tmpDir())
+        try store.seedIfNeeded()
+        let moldSign = try #require(store.load().templates.first)
+        try store.delete(id: moldSign.template.id)
+        // The default went with it: MoldSign takes the default back, since the old one no longer exists.
+        #expect(store.load().index.defaultID == nil)
+        let created = try store.restoreDefaults()
+        #expect(created.count == 1)
+        let after = store.load()
+        let restored = try #require(after.templates.first { $0.template.seedID == "default-moldsign" })
+        #expect(restored.problems.isEmpty && restored.images.count == 1)
+        #expect(after.index.defaultID == restored.template.id)
+    }
+
+    @Test func restoreDefaultsKeepsAnExistingDefault() throws {
+        let store = TemplateStore(directory: StampTestEnv.tmpDir())
+        try store.seedIfNeeded()
+        let loaded = store.load()
+        let ru = try #require(loaded.templates.first { $0.template.seedID == "default-ru" })
+        try store.saveIndex(TemplateLibraryIndex(defaultID: ru.template.id, order: loaded.index.order))
+        let moldSign = try #require(loaded.templates.first { $0.template.seedID == "default-moldsign" })
+        try store.delete(id: moldSign.template.id)
+        try store.restoreDefaults()
+        #expect(store.load().index.defaultID == ru.template.id)
     }
 
     @Test func loadOfMissingDirectoryIsEmpty() {
@@ -104,7 +146,7 @@ import Testing
 
     @Test func restoreDefaultsAddsOnlyMissing() throws {
         let store = TemplateStore(directory: StampTestEnv.tmpDir())
-        try store.seedIfNeeded(language: .ru)
+        try store.seedIfNeeded()
         let before = store.load()
         let ru = try #require(before.templates.first { $0.template.seedID == "default-ru" })
         var ro = try #require(before.templates.first { $0.template.seedID == "default-ro" }).template
@@ -115,7 +157,7 @@ import Testing
         let created = try store.restoreDefaults()
         #expect(created.count == 1)
         let after = store.load()
-        #expect(after.templates.count == 3)
+        #expect(after.templates.count == 4)
         #expect(after.templates.contains { $0.template.id == ro.id && $0.template.name == "Моя копия" })
         #expect(after.templates.contains { $0.template.seedID == "default-ru" })
         #expect(after.defaultID == defaultBefore)
@@ -123,7 +165,7 @@ import Testing
 
     @Test func deletingDefaultFallsBackToFirst() throws {
         let store = TemplateStore(directory: StampTestEnv.tmpDir())
-        try store.seedIfNeeded(language: .ru)
+        try store.seedIfNeeded()
         let r = store.load()
         let defaultID = try #require(r.defaultID)
         try store.delete(id: defaultID)
@@ -131,7 +173,7 @@ import Testing
         #expect(after.index.defaultID == nil)
         #expect(!after.index.order.contains(defaultID))
         #expect(after.defaultID == after.templates.first?.template.id)
-        #expect(after.templates.count == 2)
+        #expect(after.templates.count == 3)
     }
 
     @Test func saveImageValidatesAndDeduplicates() throws {

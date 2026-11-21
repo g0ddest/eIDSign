@@ -48,15 +48,17 @@ enum TextDrawing {
                 return CTParagraphStyleCreate(settings, settings.count)
             }
         }
-        let attributes: [NSAttributedString.Key: Any] = [
+        var attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font(for: content, size: size),
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): content.color.cgColor,
             NSAttributedString.Key(kCTParagraphStyleAttributeName as String): style,
         ]
+        if content.kerning == false { attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = 0 }
         return CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
     }
 
-    /// The largest size on the 0.25 pt grid, from `content.fontSize` down to 4 pt, whose wrapped text fits the frame.
+    /// `content.fontSize` itself when the wrapped text fits the frame at that size; otherwise the largest size on the
+    /// 0.25 pt grid, from there down to 4 pt, that fits.
     /// Text height only grows with the size, so a binary search over the grid finds it.
     static func fittedFontSize(for content: TextContent, text: String, frameSize: CGSize) -> CGFloat {
         let maximum = CGFloat(content.fontSize).isFinite ? min(max(CGFloat(content.fontSize), 0), maximumFontSize) : 0
@@ -73,6 +75,7 @@ enum TextDrawing {
                 CGSize(width: frameSize.width, height: .greatestFiniteMagnitude), nil)
             return measured.height <= frameSize.height + 0.01
         }
+        if fits(maximum) { return maximum }
         let steps = Int(((maximum - minimumFontSize) / fontSizeStep).rounded(.down))
         if fits(minimumFontSize + CGFloat(steps) * fontSizeStep) { return minimumFontSize + CGFloat(steps) * fontSizeStep }
         var low = 0  // always assumed to fit (or the floor)
