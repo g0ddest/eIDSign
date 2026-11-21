@@ -154,6 +154,10 @@ import XCTest
         assertIssueBanner(locked, contains: "защищён паролем")
         XCTAssertFalse(locked.buttons[AXID.Doc.sign].isEnabled)
         XCTAssertFalse(element(locked, AXID.Doc.stamp).exists)
+        // No pages: no page-navigation pill either.
+        XCTAssertFalse(element(locked, AXID.Doc.pageIndicator).exists, "a page indicator for a document without pages")
+        XCTAssertFalse(locked.buttons[AXID.Doc.nextPage].exists)
+        XCTAssertFalse(locked.buttons[AXID.Doc.previousPage].exists)
         attachScreenshot(locked, "encrypted-user")
         locked.terminate()
 
@@ -190,6 +194,19 @@ import XCTest
         XCTAssertTrue(hint.label.hasPrefix("В документе уже 1 подпись — новая будет добавлена, прежние сохранятся"),
                       "hint is '\(hint.label)'")
         attachScreenshot(app, "already-signed")
+    }
+
+    /// The grey and red strips sit above the page view, never over it: the stage starts under the last strip.
+    func testBannersNeverCoverThePage() {
+        let signed = openDocument("already-signed")
+        assertVisible(signed, AXID.Doc.signaturesHint)
+        XCTAssertGreaterThanOrEqual(element(signed, AXID.Doc.stage).frame.minY + 1,
+                                    element(signed, AXID.Doc.signaturesHint).frame.maxY, "the strip covers the page")
+        signed.terminate()
+        let certified = openDocument("docmdp-p1")
+        assertVisible(certified, AXID.Doc.issueBanner, minHeight: 30)
+        XCTAssertGreaterThanOrEqual(element(certified, AXID.Doc.stage).frame.minY + 1,
+                                    element(certified, AXID.Doc.issueBanner).frame.maxY, "the banner covers the page")
     }
 
     func testPDFANote() {

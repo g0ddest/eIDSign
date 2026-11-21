@@ -27,9 +27,12 @@ private struct InspectorContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 SignerSection(session: session)
-                VisibilitySection(session: session)
-                TemplateGallery(session: session)
-                ReasonLocationSection(session: session)
+                // A document that can't be signed has no stamp to set up: only the signer and its signatures stay.
+                if session.analysis.issue == nil {
+                    VisibilitySection(session: session)
+                    TemplateGallery(session: session)
+                    ReasonLocationSection(session: session)
+                }
                 SignaturesList(signatures: session.analysis.existingSignatures)
             }
             .padding(16)
@@ -54,9 +57,11 @@ struct SectionHeader: View {
 struct HintLine: View {
     let text: String
     let identifier: String
+    /// Drawn with non-breaking hyphens, so a file name wraps as a whole; the accessibility label keeps the real text.
+    var keepsHyphenedWordsWhole = false
 
     var body: some View {
-        Text(text)
+        Text(keepsHyphenedWordsWhole ? text.replacingOccurrences(of: "-", with: "\u{2011}") : text)
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -83,7 +88,7 @@ private struct VisibilitySection: View {
             .accessibilityIdentifier(AXID.Inspector.visibility)
             // An unsignable document has no stamp to move; and until the first card poll has finished nothing is said
             // about the card (G7), so "no card" does not flash at launch.
-            if session.isVisible, session.analysis.issue == nil {
+            if session.isVisible {
                 HintLine(text: String(localized: "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there."),
                          identifier: AXID.Inspector.moveHint)
                 if session.signingIdentity == nil, app.cardChecked {
@@ -140,7 +145,11 @@ private struct BottomBlock: View {
             if let blocker = shownBlocker {
                 HintLine(text: String(localized: Messages.text(for: blocker)), identifier: AXID.Inspector.blocker)
             }
-            HintLine(text: Messages.outputLine(session.outputPreview), identifier: AXID.Inspector.output)
+            // Nothing will be saved for a document that can't be signed, so no output line next to the reason why.
+            if session.analysis.issue == nil {
+                HintLine(text: Messages.outputLine(session.outputPreview), identifier: AXID.Inspector.output,
+                         keepsHyphenedWordsWhole: true)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

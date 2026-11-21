@@ -8,9 +8,7 @@ struct DocumentToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .principal) {
-            PageStepButton(model: model, step: -1)
-            PageIndicator(model: model)
-            PageStepButton(model: model, step: 1)
+            PageNavigator(model: model)
         }
         ToolbarItemGroup(placement: .automatic) {
             ZoomButton(model: model, zoomsIn: false)
@@ -18,6 +16,21 @@ struct DocumentToolbar: ToolbarContent {
             ZoomButton(model: model, zoomsIn: true)
         }
         ToolbarItem(placement: .primaryAction) { SignButton(model: model) }
+    }
+}
+
+/// «‹ стр. N из M ›»; nothing at all for a document without pages, so no empty pill is drawn.
+private struct PageNavigator: View {
+    let model: DocumentWindowModel
+
+    var body: some View {
+        if model.pageCount > 0 {
+            HStack(spacing: 4) {
+                PageStepButton(model: model, step: -1)
+                PageIndicator(model: model)
+                PageStepButton(model: model, step: 1)
+            }
+        }
     }
 }
 

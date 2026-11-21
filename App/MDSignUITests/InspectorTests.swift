@@ -187,12 +187,22 @@ import XCTest
         attachScreenshot(app, "ask-on-signing")
     }
 
-    func testUnsignableDocumentHasNoStampHints() {
-        let app = openDocument("docmdp-p1", as: nil)
-        waitForGallery(app)
-        waitForLabel(app, AXID.Inspector.blocker, contains: "красной плашке")
-        XCTAssertFalse(element(app, AXID.Inspector.moveHint).exists, "the move hint shows for a document without a stamp")
-        XCTAssertFalse(element(app, AXID.Inspector.sampleNameHint).exists)
+    /// A document that can't be signed shows no signing controls and no "will be saved" line next to the reason why:
+    /// only the signer and the blocker stay (and the signatures list, when the file has signatures).
+    func testUnsignableDocumentHasNoSigningControls() {
+        for fixture in ["docmdp-p1", "encrypted-user"] {
+            let app = openDocument(fixture, as: nil)
+            waitForLabel(app, AXID.Inspector.blocker, contains: "красной плашке")
+            assertVisible(app, AXID.Inspector.signer)
+            for id in [AXID.Inspector.visibility, AXID.Inspector.editTemplate, AXID.Inspector.reason,
+                       AXID.Inspector.location, AXID.Inspector.output, AXID.Inspector.moveHint,
+                       AXID.Inspector.sampleNameHint, AXID.Inspector.template(0)] {
+                XCTAssertFalse(element(app, id).exists, "\(id) is shown for \(fixture), which can't be signed")
+            }
+            XCTAssertEqual(templates(app).count, 0, "the gallery is shown for \(fixture)")
+            attachScreenshot(app, "unsignable-\(fixture)")
+            app.terminate()
+        }
     }
 
     func testGalleryIsReadableInDarkMode() {

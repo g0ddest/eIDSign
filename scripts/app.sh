@@ -87,7 +87,14 @@ case "$cmd" in
             args+=(--env "MDSIGN_PKCS11_LIBRARY=$SOFTHSM_LIB" --env "SOFTHSM2_CONF=$SOFTHSM_CONF"
                    --env "MDSIGN_APP_SUPPORT_DIR=$ROOT/.build/manual/AppSupport" --env "MDSIGN_DEFAULTS_SUITE=md.mdsign.manual")
         fi
-        if [[ $# -gt 0 ]]; then open "${args[@]}" -a "$app" "$1"; else open "${args[@]}" "$app"; fi
+        app="$ROOT/$app"
+        if [[ $# -gt 0 ]]; then
+            file="$1"
+            [[ "$file" = /* ]] || file="$PWD/$file"
+            open "${args[@]}" -a "$app" "$file"
+        else
+            open "${args[@]}" "$app"
+        fi
         ;;
 
     *) usage ;;
