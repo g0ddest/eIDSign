@@ -9,7 +9,6 @@ struct DocumentWindow: View {
     var body: some View {
         Text(verbatim: fileURL?.lastPathComponent ?? "")
             .frame(minWidth: 480, minHeight: 320)
-            .onAppear { model.presence.appeared(.document) }
-            .onDisappear { model.presence.disappeared(.document) }
+            .background(WindowAnchor(kind: .document, presence: model.presence))
     }
 }

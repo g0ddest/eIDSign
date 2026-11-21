@@ -8,8 +8,6 @@ struct TemplateEditorPlaceholder: View {
             .foregroundStyle(.secondary)
             .padding(40)
             .frame(minWidth: 420, minHeight: 200)
-            .background(WindowIdentifier(AXID.Editor.window))
-            .onAppear { model.presence.appeared(.editor) }
-            .onDisappear { model.presence.disappeared(.editor) }
+            .background(WindowAnchor(kind: .editor, presence: model.presence, identifier: AXID.Editor.window))
     }
 }

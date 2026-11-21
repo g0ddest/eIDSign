@@ -7,8 +7,7 @@ struct SettingsView: View {
     var body: some View {
         Text(verbatim: "MDSign")
             .frame(width: 420, height: 240)
-            .onAppear { model.presence.appeared(.settings) }
-            .onDisappear { model.presence.disappeared(.settings) }
+            .background(WindowAnchor(kind: .settings, presence: model.presence))
     }
 }
 

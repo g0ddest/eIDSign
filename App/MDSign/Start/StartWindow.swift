@@ -22,8 +22,6 @@ struct StartWindow: View {
         }
         .padding(40)
         .frame(minWidth: 480, minHeight: 320)
-        .background(WindowIdentifier(AXID.Start.window))
-        .onAppear { model.presence.appeared(.start) }
-        .onDisappear { model.presence.disappeared(.start) }
+        .background(WindowAnchor(kind: .start, presence: model.presence, identifier: AXID.Start.window))
     }
 }
