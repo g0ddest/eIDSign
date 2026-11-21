@@ -2,47 +2,27 @@ import AppKit
 import PDFKit
 import SwiftUI
 
-/// Holds the thumbnail strip. Every thumbnail is an image view registered for file drags that refuses PDFs, and a drag
-/// goes to the deepest registered view without falling back to a parent, so the strip's views are unregistered and
-/// this view takes PDF drops for the window (they open in a new window). Thumbnails are created lazily; the
-/// registration is cleared on every layout pass and when the page view reports a change.
-final class ThumbnailContainerView: NSView {
+/// A transparent view above the strip that takes PDF file drops. The thumbnails are image views registered for file
+/// drags that refuse PDFs, and PDFKit creates them lazily, so they cannot be cleaned up in advance. AppKit offers a drag
+/// to the topmost registered view under the pointer, which is this one; `hitTest` returns nil, so mouse events still
+/// reach the thumbnails.
+final class ThumbnailDropView: NSView {
     var onDropFiles: (([URL]) -> Void)?
 
-    init(thumbnails: PDFThumbnailView) {
-        super.init(frame: .zero)
-        thumbnails.frame = bounds
-        thumbnails.autoresizingMask = [.width, .height]
-        addSubview(thumbnails)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
         registerForDraggedTypes([.fileURL])
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    /// Takes the space the sidebar gives; the strip's own size must not size the window.
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
-
-    override func layout() {
-        super.layout()
-        clearRegistrations(in: self)
-    }
-
-    override func didAddSubview(_ subview: NSView) {
-        super.didAddSubview(subview)
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.clearRegistrations(in: self)
-        }
-    }
-
-    private func clearRegistrations(in view: NSView) {
-        for child in view.subviews {
-            child.unregisterDraggedTypes()
-            clearRegistrations(in: child)
-        }
-    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
     }
 
@@ -54,13 +34,89 @@ final class ThumbnailContainerView: NSView {
     }
 }
 
+/// Holds the thumbnail strip with the drop view above it. The thumbnails' own registrations are cleared as well, on every
+/// layout pass, when a view is added and whenever the strip scrolls (the moments PDFKit creates thumbnails), so no
+/// thumbnail can refuse a PDF; this view is registered too, so a drop on the strip reaches it either way.
+final class ThumbnailContainerView: NSView {
+    let dropView = ThumbnailDropView(frame: .zero)
+    private let thumbnails: PDFThumbnailView
+    private var observedClip: NSClipView?
+
+    init(thumbnails: PDFThumbnailView) {
+        self.thumbnails = thumbnails
+        super.init(frame: .zero)
+        registerForDraggedTypes([.fileURL])
+        for view in [thumbnails, dropView] {
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        refreshRegistrations()
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        DispatchQueue.main.async { [weak self] in self?.refreshRegistrations() }
+    }
+
+    @objc private func stripScrolled(_ note: Notification) { refreshRegistrations() }
+
+    private func refreshRegistrations() {
+        clearRegistrations(in: thumbnails)
+        thumbnails.unregisterDraggedTypes()
+        if let clip = findClipView(in: thumbnails), clip !== observedClip {
+            observedClip = clip
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(stripScrolled(_:)),
+                                                   name: NSView.boundsDidChangeNotification, object: clip)
+        }
+    }
+
+    private func clearRegistrations(in view: NSView) {
+        for child in view.subviews {
+            child.unregisterDraggedTypes()
+            clearRegistrations(in: child)
+        }
+    }
+
+    private func findClipView(in view: NSView) -> NSClipView? {
+        if let clip = view as? NSClipView { return clip }
+        for child in view.subviews { if let found = findClipView(in: child) { return found } }
+        return nil
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { PDFDrag.urls(in: sender).isEmpty ? [] : .copy }
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let urls = PDFDrag.urls(in: sender)
+        guard !urls.isEmpty else { return false }
+        dropView.onDropFiles?(urls)
+        return true
+    }
+
+    /// Takes the space the sidebar gives; the strip's own size must not size the window.
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
+}
+
 /// The thumbnail strip of the sidebar; it follows the stage's page view.
 struct ThumbnailSidebar: NSViewRepresentable {
     let stage: PDFStageController
 
     func makeNSView(context: Context) -> ThumbnailContainerView {
         let container = ThumbnailContainerView(thumbnails: stage.thumbnailView)
-        container.onDropFiles = { stage.onDropFiles?($0) }
+        container.dropView.onDropFiles = { stage.onDropFiles?($0) }
         return container
     }
 
