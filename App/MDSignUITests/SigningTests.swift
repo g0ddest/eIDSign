@@ -194,6 +194,10 @@ import XCTest
         assertVisible(app, AXID.Sheet.details)
         XCTAssertTrue(element(app, AXID.Sheet.details).label.hasPrefix("127.0.0.1"))
         attachScreenshot(app, "sheet-timestamp-failed")
+        // The card has signed: Escape doesn't discard that signature.
+        app.typeKey(.escape, modifierFlags: [])
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(app.buttons[AXID.Sheet.continueWithout].exists, "Escape closed the timestamp-failure choice")
 
         app.buttons[AXID.Sheet.continueWithout].click()
         XCTAssertTrue(app.windows["nots-signed.pdf"].waitForExistence(timeout: 60), "the signed document did not open")
@@ -378,6 +382,10 @@ import XCTest
         XCTAssertFalse(app.buttons[AXID.Sheet.close].exists)
         assertVisible(app, AXID.Sheet.details)
         attachScreenshot(app, "sheet-save-failed")
+        // Escape never throws the signed bytes away.
+        app.typeKey(.escape, modifierFlags: [])
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(app.buttons[AXID.Sheet.saveAs].exists, "Escape closed the save-failed sheet")
 
         // The signed PDF exists only in memory: a quit attempt must not lose it.
         attemptQuit(app)

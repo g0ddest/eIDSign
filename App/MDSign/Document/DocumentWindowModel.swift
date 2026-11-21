@@ -31,6 +31,8 @@ final class DocumentWindowModel {
     private(set) var sheetDestination: SaveDestination = .nextToOriginal
     /// Between «Подписать…» and the sheet (the save panel, the provider): a second request does nothing.
     private(set) var startingSheet = false
+    /// From a finished signing until the signed file's window has taken over (up to 5 s): no second signing meanwhile.
+    private(set) var switching = false
     /// The window's own undo manager: the document's would mark this read-only document as edited.
     @ObservationIgnored let undoManager = UndoManager()
     /// The window this model's view is in (`WindowAccessor`).
@@ -156,7 +158,7 @@ final class DocumentWindowModel {
 
     /// «Подписать…» (toolbar and menu): not in result mode, not twice, and only without blockers.
     var canBeginSigning: Bool {
-        result == nil && sheet == nil && !startingSheet && session?.blockers.isEmpty == true
+        result == nil && sheet == nil && !startingSheet && !switching && session?.blockers.isEmpty == true
     }
 
     /// In «ask every time» mode the save panel comes first (S3, S4; cancelling it does nothing), then the sheet with a
@@ -262,6 +264,8 @@ final class DocumentWindowModel {
         track(sheet.phase)
         guard case .finished(let outcome) = sheet.phase else { return }
         let details = pendingDetails
+        switching = true
+        defer { switching = false }
         self.sheet = nil
         if let window, let openDocument,
            await WindowSwitcher.switchToSigned(outcome, details: details, from: window, openDocument: openDocument) {

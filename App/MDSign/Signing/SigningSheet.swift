@@ -299,8 +299,8 @@ private struct SheetButtons: View {
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(AXID.Sheet.close)
             case .timestampFailed:
+                // The card has already signed: only a click discards that signature, never a reflexive Escape.
                 Button("Cancel") { window.dismissSheet() }
-                    .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier(AXID.Sheet.cancel)
                 Button("Save Without Timestamp") { Task { await window.continueWithoutTimestamp() } }
                     .accessibilityIdentifier(AXID.Sheet.continueWithout)
@@ -308,9 +308,9 @@ private struct SheetButtons: View {
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(AXID.Sheet.retry)
             case .failed(_, canSaveAs: true):
-                // G3 (S1): the button throws the ready signature away, and says so.
+                // G3 (S1): the button throws the ready signature away, and says so; no key equivalent, so Escape does
+                // nothing here.
                 Button("Don't Save") { window.dismissSheet() }
-                    .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier(AXID.Sheet.dontSave)
                 Button("Save As…") { Task { await window.saveAs() } }
                     .keyboardShortcut(.defaultAction)
