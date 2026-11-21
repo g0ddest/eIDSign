@@ -1,0 +1,138 @@
+import MDSignAppModel
+import SwiftUI
+
+/// The right-hand column of the document window, top to bottom: signer, visibility, template, reason and location,
+/// the signatures already in the file. The reason «Sign…» is unavailable and the output name sit below, outside the
+/// scroll view, so they never scroll away.
+struct SigningInspector: View {
+    let model: DocumentWindowModel
+
+    var body: some View {
+        if let session = model.session {
+            // The window's height bounds the column: without it a tall content stretched the whole window content.
+            GeometryReader { proxy in
+                InspectorContent(session: session)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+        } else {
+            Color.clear
+        }
+    }
+}
+
+private struct InspectorContent: View {
+    @Bindable var session: DocumentSession
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                SignerSection(session: session)
+                VisibilitySection(session: session)
+                TemplateGallery(session: session)
+                ReasonLocationSection(session: session)
+                SignaturesList(signatures: session.analysis.existingSignatures)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier(AXID.Inspector.scroll)
+        .safeAreaInset(edge: .bottom, spacing: 0) { BottomBlock(session: session) }
+    }
+}
+
+struct SectionHeader: View {
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+    }
+}
+
+/// A grey line of explanation; the text is also the accessibility label of the element with `identifier`.
+struct HintLine: View {
+    let text: String
+    let identifier: String
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .exposingText(text, as: identifier)
+            .id(text)
+    }
+}
+
+/// «Visible / Invisible» and the grey lines under it: how to move the stamp (G10) and why the name is a sample (G9).
+private struct VisibilitySection: View {
+    @Bindable var session: DocumentSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Signature on the page")
+            Picker("Signature on the page", selection: $session.isVisible) {
+                Text("Visible").tag(true)
+                Text("Invisible").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier(AXID.Inspector.visibility)
+            if session.isVisible {
+                HintLine(text: String(localized: "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there."),
+                         identifier: AXID.Inspector.moveHint)
+                if session.signingIdentity == nil {
+                    HintLine(text: String(localized: "Without a card, the stamp shows a sample name — yours appears once the card is in."),
+                             identifier: AXID.Inspector.sampleNameHint)
+                }
+            }
+        }
+    }
+}
+
+/// An empty field means the template's value, which is also the placeholder; «optional» when the template has none.
+private struct ReasonLocationSection: View {
+    @Bindable var session: DocumentSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            field("Reason", text: $session.reasonOverride, templateValue: session.template?.template.reason,
+                  identifier: AXID.Inspector.reason)
+            field("Location", text: $session.locationOverride, templateValue: session.template?.template.location,
+                  identifier: AXID.Inspector.location)
+        }
+    }
+
+    private func field(_ title: LocalizedStringKey, text: Binding<String?>, templateValue: String?,
+                       identifier: String) -> some View {
+        let placeholder = templateValue.flatMap { $0.isEmpty ? nil : $0 } ?? Messages.optionalField
+        return VStack(alignment: .leading, spacing: 4) {
+            SectionHeader(title)
+            TextField(title, text: Binding(get: { text.wrappedValue ?? "" }, set: { text.wrappedValue = $0 }),
+                      prompt: Text(verbatim: placeholder))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// Pinned under the scroll view: the first blocker (grey) and, below it, where the signed file will go.
+private struct BottomBlock: View {
+    let session: DocumentSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let blocker = session.blockers.first {
+                HintLine(text: String(localized: Messages.text(for: blocker)), identifier: AXID.Inspector.blocker)
+            }
+            HintLine(text: Messages.outputLine(session.outputPreview), identifier: AXID.Inspector.output)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}

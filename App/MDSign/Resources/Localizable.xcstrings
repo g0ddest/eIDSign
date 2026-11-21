@@ -877,6 +877,726 @@
           }
         }
       }
+    },
+    "This document can't be signed — see the red banner above the page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот документ подписать нельзя — причина в красной плашке над страницей."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest document nu poate fi semnat — motivul este în mesajul roșu de deasupra paginii."
+          }
+        }
+      }
+    },
+    "To sign, MDSign needs the card driver — see Settings → Card.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы подписать, нужен драйвер карты — см. Настройки → «Карта»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a semna, este nevoie de driverul cardului — vedeți Configurări → „Card”."
+          }
+        }
+      }
+    },
+    "To sign, the card driver must load — see Settings → Card.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы подписать, драйвер карты должен загрузиться — см. Настройки → «Карта»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a semna, driverul cardului trebuie să se încarce — vedeți Configurări → „Card”."
+          }
+        }
+      }
+    },
+    "To sign, insert the card into the reader.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы подписать, вставьте карту в ридер."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a semna, introduceți cardul în cititor."
+          }
+        }
+      }
+    },
+    "To sign, insert a card with a signing certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы подписать, вставьте карту с сертификатом подписи."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a semna, introduceți un card cu certificat de semnătură."
+          }
+        }
+      }
+    },
+    "To sign, remove and reinsert the card — it couldn't be read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы подписать, выньте карту и вставьте снова — её не удалось прочитать."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru a semna, scoateți cardul și introduceți-l din nou — nu a putut fi citit."
+          }
+        }
+      }
+    },
+    "Can't sign: the certificate expired on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать нельзя: срок сертификата истёк %@."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se poate semna: certificatul a expirat la %@."
+          }
+        }
+      }
+    },
+    "A visible signature needs a template — restore the defaults or choose Invisible.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для видимой подписи нужен шаблон — восстановите стандартные или выберите «Невидимая»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnătura vizibilă are nevoie de un șablon — restaurați-le pe cele standard sau alegeți „Invizibilă”."
+          }
+        }
+      }
+    },
+    "Fix template “%@” — the image “%@” is missing — or choose Invisible.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте шаблон «%@» — в нём нет картинки «%@» — или выберите «Невидимая»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectați șablonul „%@” — lipsește imaginea „%@” — sau alegeți „Invizibilă”."
+          }
+        }
+      }
+    },
+    "Fix template “%@” — the image “%@” is damaged — or choose Invisible.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте шаблон «%@» — картинка «%@» повреждена — или выберите «Невидимая»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectați șablonul „%@” — imaginea „%@” este deteriorată — sau alegeți „Invizibilă”."
+          }
+        }
+      }
+    },
+    "Can't sign: the PIN is blocked; ASP can unblock it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать нельзя: PIN заблокирован, разблокировка — в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se poate semna: PIN-ul este blocat, deblocarea se face la ASP."
+          }
+        }
+      }
+    },
+    "Insert the card into the reader.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте карту в ридер"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduceți cardul în cititor."
+          }
+        }
+      }
+    },
+    "Use the ID card with your electronic signature; the status updates by itself.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подойдёт ID-карта с электронной подписью; статус обновится сам."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosiți cartea de identitate cu semnătură electronică; starea se actualizează singură."
+          }
+        }
+      }
+    },
+    "Card driver not found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Драйвер карты не найден"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driverul cardului nu a fost găsit."
+          }
+        }
+      }
+    },
+    "Install MoldSign or Bit4id Universal Middleware, or choose the driver file in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установите MoldSign или Bit4id Universal Middleware либо укажите файл драйвера в настройках."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalați MoldSign sau Bit4id Universal Middleware ori indicați fișierul driverului în Configurări."
+          }
+        }
+      }
+    },
+    "Couldn't load the card driver.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить драйвер карты."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driverul cardului nu a putut fi încărcat."
+          }
+        }
+      }
+    },
+    "The file exists, but macOS can't load it. Reinstall MoldSign or choose another file in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл найден, но macOS не может его загрузить. Переустановите MoldSign или выберите другой файл в настройках."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul există, dar macOS nu îl poate încărca. Reinstalați MoldSign sau alegeți alt fișier în Configurări."
+          }
+        }
+      }
+    },
+    "The chosen driver file is missing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранный файл драйвера не найден."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul driverului ales nu a fost găsit."
+          }
+        }
+      }
+    },
+    "It was moved or deleted. Choose it again or switch to automatic search.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его переместили или удалили. Выберите файл снова или включите автоматический поиск."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fost mutat sau șters. Alegeți-l din nou sau activați căutarea automată."
+          }
+        }
+      }
+    },
+    "The card has no signing certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На карте нет сертификата для подписи."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe card nu există niciun certificat de semnătură."
+          }
+        }
+      }
+    },
+    "Insert the ID card with your electronic signature; if the card has none, contact ASP.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте ID-карту с электронной подписью; если подписи на карте нет — обратитесь в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduceți cartea de identitate cu semnătură electronică; dacă semnătura lipsește, adresați-vă la ASP."
+          }
+        }
+      }
+    },
+    "Couldn't read the card.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать карту."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cardul nu a putut fi citit."
+          }
+        }
+      }
+    },
+    "Remove it and insert it again; if that doesn't help, reconnect the reader.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выньте её и вставьте снова; если не помогло — переподключите ридер."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoateți-l și introduceți-l din nou; dacă nu ajută, reconectați cititorul."
+          }
+        }
+      }
+    },
+    "The certificate expired on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок сертификата истёк %@."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificatul a expirat la %@."
+          }
+        }
+      }
+    },
+    "It can't sign anymore; contact ASP for a new one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать им нельзя; за новым обратитесь в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se mai poate semna cu el; pentru unul nou, adresați-vă la ASP."
+          }
+        }
+      }
+    },
+    "The PIN is blocked.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN заблокирован."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-ul este blocat."
+          }
+        }
+      }
+    },
+    "This card can't sign until ASP unblocks the PIN.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписать этой картой нельзя, пока PIN не разблокируют в ASP."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu puteți semna cu acest card până la deblocarea PIN-ului la ASP."
+          }
+        }
+      }
+    },
+    "%@ · until %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · до %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · până la %@"
+          }
+        }
+      }
+    },
+    "Until %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Până la %@"
+          }
+        }
+      }
+    },
+    "Signer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписант"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnatar"
+          }
+        }
+      }
+    },
+    "Signature on the page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись на странице"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnătura pe pagină"
+          }
+        }
+      }
+    },
+    "Visible": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видимая"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vizibilă"
+          }
+        }
+      }
+    },
+    "Invisible": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Невидимая"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invizibilă"
+          }
+        }
+      }
+    },
+    "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетащите штамп, чтобы сдвинуть; потяните за угол — размер; двойной клик на странице переносит штамп туда."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trageți ștampila pentru a o muta, de un colț — pentru mărime; dublu clic pe pagină o mută acolo."
+          }
+        }
+      }
+    },
+    "Without a card, the stamp shows a sample name — yours appears once the card is in.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока карты нет, в штампе пример имени — ваше появится, когда вставите карту."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără card, ștampila arată un nume de exemplu — al dumneavoastră apare când introduceți cardul."
+          }
+        }
+      }
+    },
+    "Template": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șablon"
+          }
+        }
+      }
+    },
+    "Image missing": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет картинки"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește imaginea"
+          }
+        }
+      }
+    },
+    "Image damaged": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка повреждена"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagine deteriorată"
+          }
+        }
+      }
+    },
+    "Edit Template…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить шаблон…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editează șablonul…"
+          }
+        }
+      }
+    },
+    "Reason": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motiv"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Место"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locație"
+          }
+        }
+      }
+    },
+    "optional": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "необязательно"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "opțional"
+          }
+        }
+      }
+    },
+    "Will be saved next to the original: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранится рядом: %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se va salva lângă original: %@"
+          }
+        }
+      }
+    },
+    "We'll ask where to save when you sign": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Куда сохранить — спросим при подписи"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unde salvăm — vă întrebăm la semnare"
+          }
+        }
+      }
+    },
+    "Signatures in the document": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписи в документе"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnături în document"
+          }
+        }
+      }
     }
   }
 }

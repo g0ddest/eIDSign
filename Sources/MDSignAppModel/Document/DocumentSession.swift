@@ -77,7 +77,7 @@ public final class DocumentSession {
         return info.identities.first { $0.id == selectedIdentityID } ?? SigningIdentity.preferred(info.identities)
     }
 
-    /// Empty: "Подписать…" is enabled. Order: document, card, template (the template only for a visible signature).
+    /// Empty: "Подписать…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).
     public var blockers: [SignBlocker] {
         var result: [SignBlocker] = []
         if let issue = analysis.issue { result.append(.document(issue)) }
@@ -87,12 +87,13 @@ public final class DocumentSession {
         case .noCard: result.append(.noCard)
         case .noCertificate: result.append(.noCertificate)
         case .readError: result.append(.cardError)
-        case .card:
+        case .card(let info):
             if let identity = signingIdentity {
                 if identity.notAfter < now() { result.append(.certificateExpired(identity.notAfter)) }
             } else {
                 result.append(.noCertificate)
             }
+            if info.pinLocked { result.append(.pinLocked) }
         }
         if isVisible {
             if let loaded = template {

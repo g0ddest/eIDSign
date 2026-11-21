@@ -183,6 +183,21 @@ import Testing
         #expect(s.blockers.isEmpty)
     }
 
+    @Test func lockedPinIsABlockerAfterTheExpiryCheck() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        func card(_ identity: SigningIdentity, locked: Bool) {
+            env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                          identities: [identity], pinHint: .normal, pinLocked: locked)))
+        }
+        card(.fake(cn: "Ion"), locked: true)
+        #expect(s.blockers == [.pinLocked])
+        card(.fake(cn: "Old", notAfter: .distantPast), locked: true)
+        #expect(s.blockers == [.certificateExpired(.distantPast), .pinLocked])
+        card(.fake(cn: "Ion"), locked: false)
+        #expect(s.blockers.isEmpty)
+    }
+
     @Test func expiryUsesInjectedClock() throws {
         let env = try Env(); defer { env.cleanup() }
         env.card(.fake(cn: "Ion", notAfter: Date(timeIntervalSince1970: 1000)))

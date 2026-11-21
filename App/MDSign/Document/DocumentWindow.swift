@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 }
 
 /// A document window laid out like Preview: thumbnails on the left, the page with the stamp in the centre and
-/// the inspector (the signing task fills it) on the right.
+/// the signing inspector on the right.
 struct DocumentWindow: View {
     @Environment(AppModel.self) private var app
     let document: PDFFileDocument
@@ -46,8 +46,8 @@ private struct DocumentContent: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .inspector(isPresented: $inspectorShown) {
-                Color.clear   // the signer, template and output sections arrive with the inspector task
-                    .inspectorColumnWidth(min: 240, ideal: 280, max: 360)
+                SigningInspector(model: model)
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
             }
         }
         .frame(minWidth: 640, minHeight: 420)

@@ -1,0 +1,58 @@
+import MDSignAppModel
+import MDSignCore
+import SwiftUI
+
+/// «Signer»: a coloured dot, the name and the issuer with the validity, or what is missing (card, driver). With more
+/// than one identity on the card there is a picker. A driver problem offers «Settings…», like the start window.
+struct SignerSection: View {
+    @Bindable var session: DocumentSession
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        let status = Messages.signerStatus(app.card.state, driver: app.driverChoice, checked: app.cardChecked,
+                                           identity: session.signingIdentity)
+        let label = [status.title, status.detail, status.technical].compactMap { $0 }.joined(separator: " ")
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeader("Signer")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle()
+                    .fill(status.tone.color)
+                    .frame(width: 9, height: 9)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(status.title).fontWeight(.semibold)
+                    if let detail = status.detail { Text(detail).foregroundStyle(.secondary) }
+                    if let technical = status.technical { Text(technical).font(.caption).foregroundStyle(.secondary) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(status.tone == .pending ? .secondary : .primary)
+                .exposingText(label, as: AXID.Inspector.signer)
+                .id(label)
+            }
+            if status.offersSettings {
+                Button("Settings…") {
+                    app.settingsTab = .card
+                    openSettings()
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier(AXID.Inspector.openSettings)
+            }
+            if identities.count > 1 { picker }
+        }
+    }
+
+    private var identities: [SigningIdentity] {
+        if case .card(let info) = app.card.state { info.identities } else { [] }
+    }
+
+    private var picker: some View {
+        Picker("Signer", selection: Binding(get: { session.signingIdentity?.id ?? "" },
+                                            set: { session.selectedIdentityID = $0 })) {
+            ForEach(identities) { Text($0.subjectCommonName).tag($0.id) }
+        }
+        .labelsHidden()
+        .accessibilityIdentifier(AXID.Inspector.identityPicker)
+    }
+}

@@ -43,6 +43,14 @@ enum AXID {
         static let output = "inspector.output"
         static let blocker = "inspector.blocker"
         static let signatures = "inspector.signatures"
+        /// The inspector's scroll view; the bottom block (blocker and output line) sits outside it.
+        static let scroll = "inspector.scroll"
+        /// The «Settings…» link in the signer section (driver problems).
+        static let openSettings = "inspector.openSettings"
+        /// Grey line under «Visible / Invisible»: how to move and resize the stamp (G10).
+        static let moveHint = "inspector.moveHint"
+        /// Grey line shown while there is no card: the stamp carries a sample name (TM4, G9).
+        static let sampleNameHint = "inspector.sampleNameHint"
         static func template(_ index: Int) -> String { "inspector.template.\(index)" }
     }
 

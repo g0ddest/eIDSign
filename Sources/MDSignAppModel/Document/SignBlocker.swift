@@ -6,6 +6,8 @@ public enum SignBlocker: Sendable, Equatable {
     case document(DocumentIssue)
     case noDriver, driverFailed, noCard, noCertificate, cardError
     case certificateExpired(Date)
+    /// The card's PIN is blocked; only unblocking at ASP helps.
+    case pinLocked
     case noTemplate
     case templateProblem(templateName: String, TemplateProblem)
 }
