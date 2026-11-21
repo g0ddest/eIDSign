@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "MDSignCore", targets: ["MDSignCore"]),
+        .library(name: "MDSignStamp", targets: ["MDSignStamp"]),
         .executable(name: "mdsign", targets: ["mdsign"]),
     ],
     dependencies: [
@@ -37,6 +38,8 @@ let package = Package(
             dependencies: ["MDSignCore", "CPKCS11", "mdsign"],
             resources: [.copy("Fixtures")]
         ),
+        .target(name: "MDSignStamp"),
+        .testTarget(name: "MDSignStampTests", dependencies: ["MDSignStamp"]),
     ],
     swiftLanguageModes: [.v6]
 )

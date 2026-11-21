@@ -1,0 +1,51 @@
+import CoreGraphics
+import Foundation
+
+public struct StampTemplate: Codable, Sendable, Hashable, Identifiable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var id: UUID
+    public var name: String
+    /// `default-ro`, `default-ru` or `default-en` for the built-in templates.
+    public var seedID: String?
+    /// Base size in points.
+    public var canvas: StampSize
+    /// Layer order: the first element is the bottom one.
+    public var elements: [StampElement]
+    public var reason: String?
+    public var location: String?
+
+    public init(
+        version: Int = StampTemplate.currentVersion, id: UUID = UUID(), name: String, seedID: String? = nil,
+        canvas: StampSize, elements: [StampElement], reason: String? = nil, location: String? = nil
+    ) {
+        self.version = version
+        self.id = id
+        self.name = name
+        self.seedID = seedID
+        self.canvas = canvas
+        self.elements = elements
+        self.reason = reason
+        self.location = location
+    }
+
+    public var aspectRatio: CGFloat {
+        canvas.height > 0 ? CGFloat(canvas.width / canvas.height) : 1
+    }
+
+    /// Text elements after substitution, in reading order (top to bottom, then left to right), one per line.
+    public func plainText(data: StampData) -> String {
+        let texts: [(index: Int, frame: StampRect, text: String)] = elements.enumerated().compactMap { index, element in
+            guard case .text(let content) = element.content else { return nil }
+            return (index, element.frame, Placeholders.substitute(content.text, data: data))
+        }
+        return texts.sorted {
+            if $0.frame.y != $1.frame.y { return $0.frame.y < $1.frame.y }
+            if $0.frame.x != $1.frame.x { return $0.frame.x < $1.frame.x }
+            return $0.index < $1.index
+        }
+        .map(\.text)
+        .joined(separator: "\n")
+    }
+}

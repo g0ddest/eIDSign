@@ -1,0 +1,328 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+
+public extension JSONEncoder {
+    static var stamp: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+}
+
+public extension JSONDecoder {
+    static var stamp: JSONDecoder { JSONDecoder() }
+}
+
+public struct TemplateLibraryIndex: Codable, Sendable, Equatable {
+    public var defaultID: UUID?
+    public var order: [UUID]
+
+    public init(defaultID: UUID?, order: [UUID]) {
+        self.defaultID = defaultID
+        self.order = order
+    }
+}
+
+public enum TemplateProblem: Sendable, Hashable {
+    case missingImage(String)
+    case unreadableImage(String)
+}
+
+public struct LoadedTemplate: @unchecked Sendable {  // CGImage is immutable
+    public let template: StampTemplate
+    public let images: [String: CGImage]
+    public let problems: [TemplateProblem]
+
+    public init(template: StampTemplate, images: [String: CGImage], problems: [TemplateProblem]) {
+        self.template = template
+        self.images = images
+        self.problems = problems
+    }
+}
+
+public struct SkippedTemplate: Sendable, Equatable {
+    public enum Reason: Sendable, Equatable {
+        case unreadable
+        case unsupportedVersion(Int)
+    }
+
+    public let directoryName: String
+    public let reason: Reason
+
+    public init(directoryName: String, reason: Reason) {
+        self.directoryName = directoryName
+        self.reason = reason
+    }
+}
+
+public struct TemplateLoadResult: Sendable {
+    public let templates: [LoadedTemplate]
+    public let skipped: [SkippedTemplate]
+    public let index: TemplateLibraryIndex
+    /// The index's default if that template loaded, otherwise the first template.
+    public let defaultID: UUID?
+}
+
+public enum TemplateStoreError: Error, Equatable {
+    case unsupportedImage
+    case imageTooLarge
+    case io(String)
+}
+
+/// Templates on disk: `<directory>/<uuid>/template.json` plus the template's images beside it,
+/// and `<directory>/library.json` for the order and the default.
+public struct TemplateStore: Sendable {
+    public static let maxImageBytes = 20 * 1024 * 1024
+    private static let maxTemplateBytes = 2 * 1024 * 1024
+    private static let maxImagePixels = 100_000_000
+    private static let templateFile = "template.json"
+    private static let indexFile = "library.json"
+
+    private let directory: URL
+
+    public init(directory: URL) {
+        self.directory = directory
+    }
+
+    // MARK: Loading
+
+    public func load() -> TemplateLoadResult {
+        let index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+        var loaded: [(directoryName: String, template: LoadedTemplate)] = []
+        var skipped: [SkippedTemplate] = []
+        for url in templateDirectories() {
+            let name = url.lastPathComponent
+            switch loadTemplate(at: url) {
+            case .loaded(let template): loaded.append((name, template))
+            case .skipped(let reason): skipped.append(SkippedTemplate(directoryName: name, reason: reason))
+            }
+        }
+
+        var position: [UUID: Int] = [:]
+        for (offset, id) in index.order.enumerated() where position[id] == nil { position[id] = offset }
+        loaded.sort { lhs, rhs in
+            switch (position[lhs.template.template.id], position[rhs.template.template.id]) {
+            case (let l?, let r?): return l < r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil):
+                switch lhs.template.template.name.localizedStandardCompare(rhs.template.template.name) {
+                case .orderedAscending: return true
+                case .orderedDescending: return false
+                case .orderedSame: return lhs.directoryName < rhs.directoryName
+                }
+            }
+        }
+
+        let templates = loaded.map(\.template)
+        let defaultID =
+            index.defaultID.flatMap { id in templates.contains { $0.template.id == id } ? id : nil }
+            ?? templates.first?.template.id
+        return TemplateLoadResult(templates: templates, skipped: skipped, index: index, defaultID: defaultID)
+    }
+
+    private struct VersionProbe: Decodable { let version: Int }
+
+    private enum LoadOutcome {
+        case loaded(LoadedTemplate)
+        case skipped(SkippedTemplate.Reason)
+    }
+
+    private func templateDirectories() -> [URL] {
+        let entries =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return entries
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private func loadTemplate(at url: URL) -> LoadOutcome {
+        let file = url.appendingPathComponent(Self.templateFile)
+        guard let data = readFile(file, maxBytes: Self.maxTemplateBytes),
+            let probe = try? JSONDecoder.stamp.decode(VersionProbe.self, from: data)
+        else { return .skipped(.unreadable) }
+        if probe.version > StampTemplate.currentVersion { return .skipped(.unsupportedVersion(probe.version)) }
+        guard probe.version >= 1, let template = try? JSONDecoder.stamp.decode(StampTemplate.self, from: data),
+            template.id.uuidString.caseInsensitiveCompare(url.lastPathComponent) == .orderedSame,
+            template.canvas.width.isFinite, template.canvas.height.isFinite,
+            template.canvas.width > 0, template.canvas.height > 0
+        else { return .skipped(.unreadable) }
+
+        var images: [String: CGImage] = [:]
+        var problems: [TemplateProblem] = []
+        var seen = Set<String>()
+        for case let .image(content) in template.elements.map(\.content) where seen.insert(content.fileName).inserted {
+            let name = content.fileName
+            guard Self.isPlainFileName(name),
+                FileManager.default.fileExists(atPath: url.appendingPathComponent(name).path)
+            else {
+                problems.append(.missingImage(name))
+                continue
+            }
+            if let image = readImage(url.appendingPathComponent(name)) {
+                images[name] = image
+            } else {
+                problems.append(.unreadableImage(name))
+            }
+        }
+        return .loaded(LoadedTemplate(template: template, images: images, problems: problems))
+    }
+
+    private func readIndex() -> TemplateLibraryIndex? {
+        guard let data = readFile(directory.appendingPathComponent(Self.indexFile), maxBytes: Self.maxTemplateBytes)
+        else { return nil }
+        return try? JSONDecoder.stamp.decode(TemplateLibraryIndex.self, from: data)
+    }
+
+    private func readFile(_ url: URL, maxBytes: Int) -> Data? {
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size <= maxBytes
+        else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private func readImage(_ url: URL) -> CGImage? {
+        guard let data = readFile(url, maxBytes: Self.maxImageBytes),
+            let source = CGImageSourceCreateWithData(data as CFData, nil),
+            CGImageSourceGetCount(source) > 0,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int,
+            width > 0, height > 0, width <= Self.maxImagePixels / height
+        else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// A bare file name: no separators, nothing hidden and no `..`.
+    private static func isPlainFileName(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains(":") && !name.contains("\0")
+    }
+
+    // MARK: Writing
+
+    public func save(_ template: StampTemplate) throws {
+        try io {
+            let folder = templateFolder(template.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try JSONEncoder.stamp.encode(template).write(
+                to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
+            var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+            if !index.order.contains(template.id) {
+                index.order.append(template.id)
+                try writeIndex(index)
+            }
+        }
+    }
+
+    public func delete(id: UUID) throws {
+        try io {
+            let folder = templateFolder(id)
+            if FileManager.default.fileExists(atPath: folder.path) {
+                try FileManager.default.removeItem(at: folder)
+            }
+            var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+            index.order.removeAll { $0 == id }
+            if index.defaultID == id { index.defaultID = nil }
+            try writeIndex(index)
+        }
+    }
+
+    public func saveIndex(_ index: TemplateLibraryIndex) throws {
+        try io { try writeIndex(index) }
+    }
+
+    /// Stores a PNG or JPEG next to the template and returns its file name, made unique within the template.
+    public func saveImage(_ data: Data, preferredName: String, templateID: UUID) throws -> String {
+        guard data.count <= Self.maxImageBytes else { throw TemplateStoreError.imageTooLarge }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            CGImageSourceGetStatus(source) == .statusComplete,
+            CGImageSourceGetCount(source) > 0,
+            let type = CGImageSourceGetType(source) as String?,
+            let pathExtension = ["public.png": "png", "public.jpeg": "jpg"][type],
+            CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
+        else { throw TemplateStoreError.unsupportedImage }
+
+        return try io {
+            let folder = templateFolder(templateID)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let stem = Self.sanitizedStem(preferredName)
+            var name = "\(stem).\(pathExtension)"
+            var counter = 2
+            while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+                name = "\(stem)-\(counter).\(pathExtension)"
+                counter += 1
+            }
+            try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+            return name
+        }
+    }
+
+    private static func sanitizedStem(_ preferredName: String) -> String {
+        var name = String(preferredName.split(separator: "/", omittingEmptySubsequences: true).last ?? "")
+        name.removeAll { $0 == ":" || $0.unicodeScalars.contains { $0.properties.generalCategory == .control } }
+        name = name.trimmingCharacters(in: .whitespaces)
+        while name.hasPrefix(".") { name.removeFirst() }
+        let url = URL(fileURLWithPath: name)
+        if ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()) {
+            name = url.deletingPathExtension().lastPathComponent
+        }
+        let stem = String(name.prefix(80)).trimmingCharacters(in: .whitespaces)
+        return stem.isEmpty ? "image" : stem
+    }
+
+    // MARK: Seeding
+
+    /// Creates ro, ru and en when the library has neither an index nor any template folder.
+    /// The default is the template of `language`. Returns whether it seeded.
+    @discardableResult
+    public func seedIfNeeded(language: StampLanguage) throws -> Bool {
+        let indexExists = FileManager.default.fileExists(atPath: directory.appendingPathComponent(Self.indexFile).path)
+        guard !indexExists, templateDirectories().isEmpty else { return false }
+        var defaultID: UUID?
+        for each in StampLanguage.allCases {
+            let template = DefaultTemplates.make(each)
+            try save(template)
+            if each == language { defaultID = template.id }
+        }
+        var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+        index.defaultID = defaultID
+        try saveIndex(index)
+        return true
+    }
+
+    /// Re-creates the built-in templates whose `seedID` is not among the loadable ones. Leaves the default alone.
+    @discardableResult
+    public func restoreDefaults() throws -> [UUID] {
+        let present = Set(load().templates.compactMap(\.template.seedID))
+        var created: [UUID] = []
+        for language in StampLanguage.allCases where !present.contains(DefaultTemplates.seedID(language)) {
+            let template = DefaultTemplates.make(language)
+            try save(template)
+            created.append(template.id)
+        }
+        return created
+    }
+
+    // MARK: Helpers
+
+    private func templateFolder(_ id: UUID) -> URL {
+        directory.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    private func writeIndex(_ index: TemplateLibraryIndex) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder.stamp.encode(index).write(
+            to: directory.appendingPathComponent(Self.indexFile), options: .atomic)
+    }
+
+    private func io<T>(_ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let error as TemplateStoreError {
+            throw error
+        } catch {
+            throw TemplateStoreError.io(error.localizedDescription)
+        }
+    }
+}
