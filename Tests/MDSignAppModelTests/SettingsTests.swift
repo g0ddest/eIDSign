@@ -98,10 +98,16 @@ private struct TestSuite {
         let suite = TestSuite()
         suite.defaults.set("x", forKey: "k")
         #expect(suite.defaults.string(forKey: "k") == "x")
+        _ = suite.defaults.synchronize()
+        let temp = TestPreferences.plistURL(forSuite: suite.name)
+        // The data must provably live at the suite's own temp path, not in ~/Library/Preferences.
+        #expect(temp.path.hasPrefix(TestPreferences.directory.path))
+        #expect(FileManager.default.fileExists(atPath: temp.path))
         let prefs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
         let inPrefs = prefs.appendingPathComponent(URL(fileURLWithPath: suite.name).lastPathComponent + ".plist")
+        #expect(!FileManager.default.fileExists(atPath: inPrefs.path))
         suite.cleanup()
-        #expect(!FileManager.default.fileExists(atPath: TestPreferences.plistURL(forSuite: suite.name).path))
+        #expect(!FileManager.default.fileExists(atPath: temp.path))
         #expect(!FileManager.default.fileExists(atPath: inPrefs.path))
     }
 
