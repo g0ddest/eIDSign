@@ -10,4 +10,5 @@ python3 -m venv .venv
 if [ ! -x .venv/bin/pyhanko ]; then
   .venv/bin/pip install pyhanko-cli
 fi
+scripts/app.sh generate
 echo "Bootstrap complete."

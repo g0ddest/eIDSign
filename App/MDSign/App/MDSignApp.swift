@@ -1,0 +1,40 @@
+import SwiftUI
+
+enum SceneID {
+    static let start = "start"
+    static let templateEditor = "template-editor"
+}
+
+extension AppModel {
+    static let shared = AppModel.fromProcess()
+}
+
+@main
+struct MDSignApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private let model = AppModel.shared
+    private let appName = "MDSign"
+
+    var body: some Scene {
+        DocumentGroup(viewing: PDFFileDocument.self) { file in
+            DocumentWindow(document: file.document, fileURL: file.fileURL)
+                .environment(model)
+        }
+        .commands { MDSignCommands() }
+
+        Window(appName, id: SceneID.start) {
+            StartWindow().environment(model)
+        }
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
+        .windowResizability(.contentSize)
+
+        Window("Template Editor", id: SceneID.templateEditor) {
+            TemplateEditorPlaceholder().environment(model)
+        }
+
+        Settings {
+            SettingsView().environment(model)
+        }
+    }
+}

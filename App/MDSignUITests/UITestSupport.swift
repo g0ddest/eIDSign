@@ -1,0 +1,110 @@
+import Darwin
+import Foundation
+import XCTest
+
+/// Base class of the UI tests. Card safety: every launch points the app at SoftHSM (or "none" / a missing path),
+/// never at the real card driver; `launch` refuses a library path that names it.
+class MDSignUITestCase: XCTestCase {
+    static let repo = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    static let softHSM = "/opt/homebrew/lib/softhsm/libsofthsm2.so"
+
+    private(set) var runDir: URL!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        runDir = Self.repo.appendingPathComponent(".build/uitest/\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: runDir.appendingPathComponent("docs"), withIntermediateDirectories: true)
+    }
+
+    /// A copy of Tests/MDSignCoreTests/Fixtures/pdf/<fixture>.pdf as runDir/docs/<name ?? fixture>.pdf.
+    func document(_ fixture: String, as name: String? = nil) -> URL {
+        let source = Self.repo.appendingPathComponent("Tests/MDSignCoreTests/Fixtures/pdf/\(fixture).pdf")
+        let target = runDir.appendingPathComponent("docs/\(name ?? fixture).pdf")
+        do { try FileManager.default.copyItem(at: source, to: target) } catch { XCTFail("fixture \(fixture): \(error)") }
+        return target
+    }
+
+    func launch(open: URL? = nil, language: String = "ru", library: String = softHSM, softHSMConf: URL? = nil,
+                tsa: String? = "http://127.0.0.1:18083", tokenFlags: String? = nil, reset: Bool = true,
+                dark: Bool = false) -> XCUIApplication {
+        precondition(!library.contains("bit4xpki"), "UI tests must never load the real card driver")
+        let app = XCUIApplication()
+        let conf = softHSMConf ?? Self.repo.appendingPathComponent(".build/softhsm/softhsm2.conf")
+        var env = [
+            "MDSIGN_PKCS11_LIBRARY": library,
+            "SOFTHSM2_CONF": conf.path,
+            "MDSIGN_APP_SUPPORT_DIR": runDir.appendingPathComponent("AppSupport").path,
+            "MDSIGN_DEFAULTS_SUITE": "md.mdsign.uitest",
+        ]
+        if reset { env["MDSIGN_RESET_STATE"] = "1" }
+        if let tsa { env["MDSIGN_TSA_URL"] = tsa }
+        if let open { env["MDSIGN_OPEN"] = open.path }
+        if let tokenFlags { env["MDSIGN_TOKEN_FLAGS_OR"] = tokenFlags }
+        app.launchEnvironment = env
+        var arguments = ["-AppleLanguages", "(\(language))"]
+        if dark { arguments += ["-AppleInterfaceStyle", "Dark"] }
+        app.launchArguments = arguments
+        app.launch()
+        return app
+    }
+
+    /// A SoftHSM configuration whose token directory is empty: the driver loads, but there is no card.
+    func emptySoftHSMConf() -> URL {
+        let dir = runDir.appendingPathComponent("empty-softhsm")
+        let tokens = dir.appendingPathComponent("tokens")
+        let conf = dir.appendingPathComponent("softhsm2.conf")
+        do {
+            try FileManager.default.createDirectory(at: tokens, withIntermediateDirectories: true)
+            try "directories.tokendir = \(tokens.path)\nobjectstore.backend = file\nlog.level = ERROR\n"
+                .write(to: conf, atomically: true, encoding: .utf8)
+        } catch { XCTFail("empty SoftHSM conf: \(error)") }
+        return conf
+    }
+
+    /// The local PKI, OCSP and TSA servers (scripts/test-env.sh up) must be listening.
+    func requireTestEnv() {
+        for port in 18081...18083 where !Self.isListening(port: UInt16(port)) {
+            XCTFail("127.0.0.1:\(port) is not answering: run scripts/test-env.sh up")
+            return
+        }
+    }
+
+    func attachScreenshot(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Parses the value of AXID.Doc.stamp: "page=<n> x=<n> y=<n> w=<n> h=<n>".
+    func stampValue(_ app: XCUIApplication) -> (page: Int, x: Int, y: Int, w: Int, h: Int) {
+        let value = app.descendants(matching: .any)[AXID.Doc.stamp].firstMatch.value as? String ?? ""
+        func number(_ key: String) -> Int {
+            guard let range = value.range(of: "\(key)=-?[0-9]+", options: .regularExpression),
+                  let n = Int(value[range].dropFirst(key.count + 1)) else {
+                XCTFail("stamp value '\(value)' has no \(key)")
+                return 0
+            }
+            return n
+        }
+        return (number("page"), number("x"), number("y"), number("w"), number("h"))
+    }
+
+    private static func isListening(port: UInt16) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        return result == 0
+    }
+}

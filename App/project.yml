@@ -1,0 +1,43 @@
+name: MDSign
+options: { bundleIdPrefix: md.mdsign, deploymentTarget: { macOS: "15.0" }, developmentLanguage: en, createIntermediateGroups: true }
+packages: { MDSign: { path: .. } }
+settings: { base: { SWIFT_VERSION: "6.0", MACOSX_DEPLOYMENT_TARGET: "15.0", CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual,
+                    DEVELOPMENT_TEAM: "", ENABLE_APP_SANDBOX: NO } }
+targets:
+  MDSign:
+    type: application
+    platform: macOS
+    sources: [MDSign, Shared]
+    dependencies:
+      - { package: MDSign, product: MDSignCore }
+      - { package: MDSign, product: MDSignStamp }
+      - { package: MDSign, product: MDSignAppModel }
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: MDSign
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, ru, ro]
+        LSApplicationCategoryType: public.app-category.productivity
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        CFBundleDocumentTypes:
+          - { CFBundleTypeName: PDF, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [com.adobe.pdf] }
+    entitlements:
+      path: Generated/MDSign.entitlements
+      properties: { com.apple.security.cs.disable-library-validation: true }
+    settings:
+      base: { PRODUCT_NAME: MDSign, PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.app, MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1",
+              ENABLE_HARDENED_RUNTIME: YES, OTHER_CODE_SIGN_FLAGS: "-o runtime", LOCALIZATION_PREFERS_STRING_CATALOGS: YES, SWIFT_EMIT_LOC_STRINGS: YES }
+  MDSignUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [MDSignUITests, Shared]
+    dependencies: [{ target: MDSign }]
+    entitlements:
+      path: Generated/MDSignUITests.entitlements
+      properties: { com.apple.security.app-sandbox: false }
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.uitests, ENABLE_APP_SANDBOX: NO, ENABLE_HARDENED_RUNTIME: NO } }
+schemes:
+  MDSign:
+    build: { targets: { MDSign: all, MDSignUITests: [test] } }
+    test: { config: Debug, targets: [MDSignUITests] }
