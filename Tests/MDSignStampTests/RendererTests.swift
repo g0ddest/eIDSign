@@ -220,6 +220,30 @@ import Testing
         #expect(StampTestEnv.alpha(image, x: 70, y: 50) == 0)
     }
 
+    @Test func negativeOrNonFiniteFramesDrawNothing() {
+        let fill = StampContent.shape(ShapeContent(kind: .rectangle, fillColor: .navy))
+        let line = StampContent.shape(ShapeContent(kind: .line, strokeColor: .black, strokeWidth: 4))
+        let text = StampContent.text(TextContent(text: "Hg", fontSize: 20, fitToFrame: false))
+        let qr = StampContent.qr(QRContent(text: "x"))
+        let img = StampContent.image(ImageContent(fileName: "a", mode: .fill))
+        let red = solid(red: 1, width: 2, height: 2)
+        let frames: [(Double, Double, Double, Double)] = [
+            (0.5, 0, -0.2, 1), (0.5, 0.5, 0.4, -0.4), (0.5, 0.5, -0.4, -0.4), (0, 0, .nan, 1), (0, 0, 1, .infinity),
+        ]
+        for content in [fill, text, qr, img, line] {
+            for (x, y, w, h) in frames {
+                let image = render(
+                    canvasTemplate([element(content, x: x, y: y, w: w, h: h)]), width: 100, images: ["a": red])
+                #expect(StampTestEnv.inkRect(image) == nil, "\(content) frame \((x, y, w, h))")
+            }
+        }
+        // A line with a negative width draws nothing, while a zero-height line is still a line.
+        let negativeLine = render(canvasTemplate([element(line, x: 0.5, y: 0.5, w: -0.4, h: 0)]), width: 100)
+        #expect(StampTestEnv.inkRect(negativeLine) == nil)
+        let flatLine = render(canvasTemplate([element(line, x: 0, y: 0.5, w: 1, h: 0)]), width: 100)
+        #expect(StampTestEnv.inkRect(flatLine) != nil)
+    }
+
     @Test func oddTemplatesNeverCrash() {
         let weird: [StampElement] = [
             element(.text(TextContent(text: "x", fontSize: 12)), w: 0, h: 0),

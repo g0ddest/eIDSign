@@ -78,7 +78,8 @@ public enum StampRenderer {
         _ element: StampElement, canvas: CGRect, images: [String: CGImage], data: StampData, context: CGContext
     ) {
         let f = element.frame
-        guard f.x.isFinite, f.y.isFinite, f.width.isFinite, f.height.isFinite else { return }
+        // Check the raw values: CGRect.width/height are absolute, so a negative size would otherwise be drawn mirrored.
+        guard f.x.isFinite, f.y.isFinite, f.width.isFinite, f.height.isFinite, f.width >= 0, f.height >= 0 else { return }
         let rect = CGRect(
             x: f.x * canvas.width, y: f.y * canvas.height, width: f.width * canvas.width,
             height: f.height * canvas.height)
