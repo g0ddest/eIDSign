@@ -1,0 +1,329 @@
+import CoreGraphics
+import Foundation
+import MDSignCore
+import MDSignStamp
+import PDFKit
+import Testing
+@testable import MDSignAppModel
+
+@MainActor private final class Env {
+    let dir: URL
+    let store: TemplateStore
+    let library: TemplateLibrary
+    let settings: AppSettings
+    let card = CardStatus()
+    private let suite = "md.mdsign.test.\(UUID())"
+
+    init() throws {
+        dir = try AppTestEnv.tmpDir()
+        store = TemplateStore(directory: dir)
+        try store.seedIfNeeded(language: .ro)
+        library = TemplateLibrary(store: store)
+        settings = AppSettings(defaults: UserDefaults(suiteName: suite)!, languageDefaults: UserDefaults(suiteName: suite + ".lang")!)
+    }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: dir)
+        UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)
+        UserDefaults(suiteName: suite + ".lang")!.removePersistentDomain(forName: suite + ".lang")
+    }
+
+    func card(_ identity: SigningIdentity = .fake(cn: "Ion Popescu")) {
+        card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                  identities: [identity], pinHint: .normal, pinLocked: false)))
+    }
+
+    func session(_ pdf: String = "multipage", now: Date = Date(timeIntervalSince1970: 1_800_000_000)) throws -> DocumentSession {
+        let data = try AppTestEnv.pdf(pdf)
+        let doc = try #require(PDFDocument(data: data))
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(PageGeometry.init(pdfKitPage:))
+        let analysis = DocumentAnalysis.analyze(data: data, pdfKitPages: pages)
+        return DocumentSession(sourceURL: URL(fileURLWithPath: "/tmp/\(pdf).pdf"), data: data, analysis: analysis,
+                               library: library, settings: settings, card: card, now: { now })
+    }
+
+    /// Replaces the default template by one with the given reason, location and elements.
+    func customTemplate(name: String = "T", reason: String? = nil, location: String? = nil,
+                        elements: [StampElement] = []) throws -> UUID {
+        let t = StampTemplate(name: name, canvas: StampSize(width: 200, height: 70), elements: elements,
+                              reason: reason, location: location)
+        try library.save(t)
+        try library.setDefault(t.id)
+        return t.id
+    }
+}
+
+@MainActor @Suite struct DocumentSessionTests {
+    @Test func initialPlacementOnLastPage() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        #expect(s.placement == StampPlacement(pageIndex: 4, rect: CGRect(x: 368, y: 36, width: 200, height: 70)))
+    }
+
+    @Test func rememberedPlacementIsUsed() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.settings.placementMemory = PlacementMemory(corner: .topLeft, offset: CGSize(width: 10, height: 20),
+                                                       width: 100, pageRule: .index(1))
+        let s = try env.session()
+        #expect(s.placement.pageIndex == 1)
+        #expect(s.placement.rect.size == CGSize(width: 100, height: 100 / (200.0 / 70.0)))
+        #expect(s.placement.rect.minX == 10)
+    }
+
+    @Test func commitRemembersAndUndoRestores() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        let um = UndoManager()
+        um.groupsByEvent = false
+        let start = s.placement
+        let moved = StampPlacement(pageIndex: 0, rect: CGRect(x: 100, y: 100, width: 200, height: 70))
+
+        s.setPlacement(moved)
+        #expect(env.settings.placementMemory == nil)   // gestures remember nothing
+        #expect(!um.canUndo)
+
+        um.beginUndoGrouping()
+        s.commitPlacement(from: start, undoManager: um, actionName: "Move")
+        um.endUndoGrouping()
+        #expect(env.settings.placementMemory?.pageRule == .index(0))
+        #expect(um.undoActionName == "Move")
+
+        um.undo()
+        #expect(s.placement == start)
+        // Undo leaves the memory mirroring the restored placement: the last page again.
+        #expect(env.settings.placementMemory?.pageRule == .last)
+        #expect(um.canRedo)
+
+        um.redo()
+        #expect(s.placement == moved)
+        #expect(env.settings.placementMemory?.pageRule == .index(0))
+    }
+
+    @Test func commitWithoutChangeRegistersNothing() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        let um = UndoManager()
+        um.groupsByEvent = false
+        // No open group: registering anything would raise, so reaching the end proves nothing was registered.
+        s.commitPlacement(from: s.placement, undoManager: um, actionName: "Move")
+        #expect(!um.canUndo)
+        #expect(env.settings.placementMemory == nil)
+    }
+
+    @Test func setPlacementClampsIntoPage() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        s.setPlacement(StampPlacement(pageIndex: 99, rect: CGRect(x: -50, y: 5000, width: 200, height: 70)))
+        #expect(s.placement.pageIndex == 4)
+        let size = s.analysis.pages[4].visibleSize
+        #expect(s.placement.rect.minX == 0 && s.placement.rect.maxY == size.height)
+    }
+
+    @Test func doubleClickPlacesCentered() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        s.placeStamp(centeredAt: CGPoint(x: 300, y: 400), page: 2, undoManager: nil, actionName: "Place")
+        #expect(s.placement.pageIndex == 2)
+        #expect(s.placement.rect.midX == 300 && s.placement.rect.midY == 400)
+        #expect(env.settings.placementMemory?.pageRule == .index(2))
+    }
+
+    @Test func reasonAndLocationOverrides() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        _ = try env.customTemplate(reason: "R")
+        let s = try env.session()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(s.reason == "R")
+        s.reasonOverride = "Sunt de acord"
+        #expect(s.stampData(at: date).reason == "Sunt de acord")
+        #expect(s.makeFieldSpec(date: date)?.reason == "Sunt de acord")
+        s.reasonOverride = ""
+        #expect(s.reasonOverride == nil)
+        #expect(s.reason == "R")
+        s.locationOverride = ""
+        #expect(s.locationOverride == nil)
+
+        _ = try env.customTemplate(name: "Plain")
+        let plain = try env.session()
+        #expect(plain.makeFieldSpec(date: date)?.reason == nil)
+        #expect(plain.makeFieldSpec(date: date)?.location == nil)
+    }
+
+    @Test func blockersFromCardState() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        env.card.apply(.noCard)
+        #expect(s.blockers == [.noCard])
+        env.card.apply(.noDriver)
+        #expect(s.blockers == [.noDriver])
+        env.card.apply(.driverFailed(path: "/x"))
+        #expect(s.blockers == [.driverFailed])
+        env.card.apply(.noCertificate(tokenLabel: "Card"))
+        #expect(s.blockers == [.noCertificate])
+        env.card.apply(.readError(.tokenRemoved))
+        #expect(s.blockers == [.cardError])
+        env.card(.fake(cn: "Old", notAfter: .distantPast))
+        #expect(s.blockers == [.certificateExpired(.distantPast)])
+        env.card()
+        #expect(s.blockers.isEmpty)
+    }
+
+    @Test func expiryUsesInjectedClock() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card(.fake(cn: "Ion", notAfter: Date(timeIntervalSince1970: 1000)))
+        #expect(try env.session(now: Date(timeIntervalSince1970: 999)).blockers.isEmpty)
+        #expect(try env.session(now: Date(timeIntervalSince1970: 1001)).blockers == [.certificateExpired(Date(timeIntervalSince1970: 1000))])
+    }
+
+    @Test func blockerOrderIsDocumentCardTemplate() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let image = StampElement(frame: StampRect(x: 0, y: 0, width: 10, height: 10), content: .image(ImageContent(fileName: "sig.png", mode: .fit)))
+        _ = try env.customTemplate(elements: [image])
+        env.card.apply(.noCard)
+        let data = try AppTestEnv.pdf("docmdp-p1")
+        let doc = try #require(PDFDocument(data: data))
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(PageGeometry.init(pdfKitPage:))
+        let s = DocumentSession(sourceURL: URL(fileURLWithPath: "/tmp/a.pdf"), data: data,
+                                analysis: .analyze(data: data, pdfKitPages: pages), library: env.library,
+                                settings: env.settings, card: env.card)
+        #expect(s.blockers == [.document(.certifiedNoChanges), .noCard, .templateProblem(templateName: "T", .missingImage("sig.png"))])
+    }
+
+    @Test func protectedDocumentBlocks() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let data = try AppTestEnv.pdf("encrypted-owner")
+        let doc = try #require(PDFDocument(data: data))
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(PageGeometry.init(pdfKitPage:))
+        let s = DocumentSession(sourceURL: URL(fileURLWithPath: "/tmp/a.pdf"), data: data,
+                                analysis: .analyze(data: data, pdfKitPages: pages), library: env.library,
+                                settings: env.settings, card: env.card)
+        #expect(s.blockers == [.document(.protectedFromChanges)])
+        #expect(s.makeFieldSpec(date: Date()) == nil)
+    }
+
+    @Test func templateProblemBlocksOnlyVisible() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let image = StampElement(frame: StampRect(x: 0, y: 0, width: 10, height: 10), content: .image(ImageContent(fileName: "sig.png", mode: .fit)))
+        _ = try env.customTemplate(elements: [image])
+        let s = try env.session()
+        #expect(s.blockers == [.templateProblem(templateName: "T", .missingImage("sig.png"))])
+        s.isVisible = false
+        #expect(s.blockers.isEmpty)
+    }
+
+    @Test func noTemplateBlocksVisibleOnly() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        for t in env.library.templates { try env.library.delete(t.template.id) }
+        let s = try env.session()
+        #expect(s.blockers == [.noTemplate])
+        s.isVisible = false
+        #expect(s.blockers.isEmpty)
+    }
+
+    @Test func visibleFieldSpec() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let spec = try #require(s.makeFieldSpec(date: date))
+        #expect(spec.pageIndex == 4)
+        #expect(spec.rect == s.analysis.pages[4].pageRect(fromVisible: s.placement.rect))
+        let appearance = try #require(spec.appearance)
+        #expect(appearance.image.width == 834 && appearance.image.height == 292)
+        #expect(spec.signerName == "Ion Popescu")
+        #expect(spec.signingDate == date)
+        #expect(appearance.opaque == false)
+    }
+
+    @Test func invisibleFieldSpec() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        s.isVisible = false
+        let spec = try #require(s.makeFieldSpec(date: Date()))
+        #expect(spec.pageIndex == 0 && spec.rect == nil && spec.appearance == nil)
+    }
+
+    @Test func pdfa1AppearanceIsOpaque() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session("pdfa1")
+        let appearance = try #require(s.makeFieldSpec(date: Date())?.appearance)
+        #expect(appearance.opaque)
+        #expect([.none, .noneSkipFirst, .noneSkipLast].contains(appearance.image.alphaInfo))
+    }
+
+    @Test func templateSwitchKeepsCenterAndWidth() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        s.setPlacement(StampPlacement(pageIndex: 4, rect: CGRect(x: 200, y: 300, width: 200, height: 70)))
+        let before = s.placement.rect
+        let tall = StampTemplate(name: "Tall", canvas: StampSize(width: 100, height: 100), elements: [])
+        try env.library.save(tall)
+        s.selectedTemplateID = tall.id
+        let after = s.placement.rect
+        #expect(after.width == before.width && after.height == 200)
+        #expect(after.midX == before.midX && after.midY == before.midY)
+    }
+
+    @Test func outputPreviewFollowsSettings() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.settings.fileSuffix = "-semnat"
+        let s = try env.session()
+        #expect(s.outputPreview == .nextToOriginal(fileName: "multipage-semnat.pdf"))
+        env.settings.saveLocation = .ask
+        #expect(s.outputPreview == .askOnSigning)
+    }
+
+    @Test func stampDataFromIdentity() throws {
+        let der = try AppTestEnv.der("signer-rsa")
+        let identity = SigningIdentity(providerID: "fake", tokenLabel: "Card", slotID: 1, keyID: Data([1]),
+                                       certificateDER: der, chainDER: [], keyAlgorithm: .rsa(bits: 2048),
+                                       subjectCommonName: "Ion Popescu Ș", isNonRepudiation: true,
+                                       notAfter: .distantFuture)
+        let date = Date(timeIntervalSince1970: 0)
+        let d = StampData(identity: identity, reason: "r", location: "l", date: date)
+        #expect(d.name == "Ion Popescu Ș" && d.issuer == "MDSign Test Sub CA" && d.serial == "1000" && d.idnp == "")
+        #expect(d.reason == "r" && d.location == "l" && d.date == date)
+        let sample = StampData(identity: nil, reason: "", location: "", date: date)
+        #expect(sample.name == "Ion Popescu")
+    }
+
+    @Test func imageCacheReusesAndEvicts() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let size = CGSize(width: 100, height: 35)
+        let first = try #require(s.stampImage(pixelSize: size, date: date))
+        #expect(s.stampImage(pixelSize: size, date: date) === first)
+        for i in 1...8 { _ = s.stampImage(pixelSize: CGSize(width: 100 + CGFloat(i), height: 35), date: date) }
+        #expect(s.stampImage(pixelSize: size, date: date) !== first)   // the oldest of 9 was evicted
+    }
+
+    @Test func libraryChangeInvalidatesImageCache() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let size = CGSize(width: 100, height: 35)
+        let date = Date(timeIntervalSince1970: 0)
+        let first = try #require(s.stampImage(pixelSize: size, date: date))
+        env.library.reload()
+        #expect(s.stampImage(pixelSize: size, date: date) !== first)
+    }
+
+    @Test func selectedIdentityOverridesPreferred() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let a = SigningIdentity.fake(cn: "A", slotID: 1), b = SigningIdentity.fake(cn: "B", nonRepudiation: false, slotID: 2)
+        env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                      identities: [a, b], pinHint: .normal, pinLocked: false)))
+        let s = try env.session()
+        #expect(s.signingIdentity == a)
+        s.selectedIdentityID = b.id
+        #expect(s.signingIdentity == b)
+    }
+}
