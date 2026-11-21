@@ -43,11 +43,11 @@ private final class ScriptedBackend: PKCS11Backend, @unchecked Sendable {
     func slotsWithTokens() async throws -> [PKCS11Slot] {
         slots.indices.map { index in
             PKCS11Slot(slotID: UInt(index + 1), slotDescription: "reader",
-                       token: PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0))
+                       token: PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0x400))
         }
     }
     func tokenInfo(slot: UInt) async throws -> PKCS11TokenInfo {
-        PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0)
+        PKCS11TokenInfo(label: "token", manufacturer: "", model: "", serial: "", flags: 0x400)
     }
     func certificates(slot: UInt) async throws -> [PKCS11Certificate] {
         switch slots[Int(slot) - 1] {
@@ -67,15 +67,38 @@ private final class TwoReaderBackend: PKCS11Backend, @unchecked Sendable {
     func slotsWithTokens() async throws -> [PKCS11Slot] {
         [1, 2].map { id in
             PKCS11Slot(slotID: id, slotDescription: "reader \(id)",
-                       token: PKCS11TokenInfo(label: "token \(id)", manufacturer: "", model: "", serial: "", flags: 0))
+                       token: PKCS11TokenInfo(label: "token \(id)", manufacturer: "", model: "", serial: "", flags: 0x400))
         }
     }
     func tokenInfo(slot: UInt) async throws -> PKCS11TokenInfo {
-        PKCS11TokenInfo(label: "token \(slot)", manufacturer: "", model: "", serial: "", flags: 0)
+        PKCS11TokenInfo(label: "token \(slot)", manufacturer: "", model: "", serial: "", flags: 0x400)
     }
     func certificates(slot: UInt) async throws -> [PKCS11Certificate] {
         if slot == 1 { throw failure }
         return [PKCS11Certificate(id: Data([0x01]), label: "signer-rsa", der: try TestEnv.der("signer-rsa"))]
+    }
+    func sign(slot: UInt, keyID: Data, mechanism: PKCS11Mechanism, data: Data, pin: [UInt8]) async throws -> Data { Data() }
+}
+
+/// Slot 1: uninitialized token whose certificate read fails; slot 2: initialized token with no certificates.
+private final class UninitializedPlusEmptyBackend: PKCS11Backend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var read: [UInt] = []
+    var certificateReads: [UInt] { lock.withLock { read } }
+
+    func slotsWithTokens() async throws -> [PKCS11Slot] {
+        [(1, UInt(0)), (2, UInt(0x400))].map { id, flags in
+            PKCS11Slot(slotID: UInt(id), slotDescription: "reader \(id)",
+                       token: PKCS11TokenInfo(label: "token \(id)", manufacturer: "", model: "", serial: "", flags: flags))
+        }
+    }
+    func tokenInfo(slot: UInt) async throws -> PKCS11TokenInfo {
+        PKCS11TokenInfo(label: "token \(slot)", manufacturer: "", model: "", serial: "", flags: 0x400)
+    }
+    func certificates(slot: UInt) async throws -> [PKCS11Certificate] {
+        lock.withLock { read.append(slot) }
+        if slot == 1 { throw SigningProviderError.pkcs11(function: "C_FindObjectsInit", rv: 0xE1) }
+        return []
     }
     func sign(slot: UInt, keyID: Data, mechanism: PKCS11Mechanism, data: Data, pin: [UInt8]) async throws -> Data { Data() }
 }
@@ -111,6 +134,13 @@ private func identity(
 
         let lowKey = identity(keyID: 1, slot: 1), highKey = identity(keyID: 2, slot: 1)
         #expect(SigningIdentity.preferred([highKey, lowKey]) == lowKey)
+    }
+
+    @Test func uninitializedTokenIsSkippedNotSurfaced() async throws {
+        let backend = UninitializedPlusEmptyBackend()
+        let provider = PKCS11Provider(backend: backend, id: "pkcs11:fake")
+        #expect(try await provider.identities().isEmpty)
+        #expect(backend.certificateReads == [2])   // the uninitialized token was never read
     }
 
     @Test func lockedTokenDoesNotAskForPIN() async {

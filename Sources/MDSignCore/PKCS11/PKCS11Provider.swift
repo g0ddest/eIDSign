@@ -39,6 +39,8 @@ public final class PKCS11Provider: SigningProvider {
         var result: [SigningIdentity] = []
         var firstFailure: SigningProviderError?
         for slot in try await backend.slotsWithTokens() {
+            // A blank or foreign token holds no identities and its read errors are no news: skipped, not surfaced.
+            guard slot.token.flags & PKCS11TokenFlag.tokenInitialized != 0 else { continue }
             let certificates: [PKCS11Certificate]
             do {
                 certificates = try await backend.certificates(slot: slot.slotID)
@@ -61,7 +63,7 @@ public final class PKCS11Provider: SigningProvider {
                     subjectCommonName: fields.cn, isNonRepudiation: fields.nonRepudiation, notAfter: fields.notAfter))
             }
         }
-        // Nothing found while a token could not be read: that is the cause, not "no identity".
+        // Nothing found while an initialized token could not be read: that is the cause, not "no identity".
         if result.isEmpty, let firstFailure { throw firstFailure }
         return result
     }

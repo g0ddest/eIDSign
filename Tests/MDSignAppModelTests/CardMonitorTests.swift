@@ -71,6 +71,14 @@ private func monitor(with backend: FakeCardBackend, onChange: @escaping @Sendabl
         #expect(await monitor.state == .noCertificate(tokenLabel: "Empty"))
     }
 
+    @Test func noCertificateDespiteForeignUninitializedToken() async {
+        // Mirrors the core contract (PKCS11Provider.identities() skips uninitialized tokens): [] and no error.
+        let backend = FakeCardBackend(polls: [[.fake(id: 1, label: "Empty"), .fake(id: 2, label: "Foreign", flags: 0)]])
+        let monitor = await monitor(with: backend)
+        await monitor.pollOnce()
+        #expect(await monitor.state == .noCertificate(tokenLabel: "Empty"))
+    }
+
     @Test func identitiesReadOnlyOnTokenChange() async {
         let backend = FakeCardBackend(
             polls: [[.fake(id: 1)], [.fake(id: 1)], [.fake(id: 1, flags: 0x10400)]], identities: [.fake(cn: "A")])

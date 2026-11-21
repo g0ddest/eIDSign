@@ -2,6 +2,7 @@ import Foundation
 
 /// CKF_* token flags used for PIN state (PKCS#11 v2.40 section 4.3).
 enum PKCS11TokenFlag {
+    static let tokenInitialized: UInt = 0x0000_0400
     static let userPINCountLow: UInt = 0x0001_0000
     static let userPINFinalTry: UInt = 0x0002_0000
     static let userPINLocked: UInt = 0x0004_0000
