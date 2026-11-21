@@ -9,13 +9,18 @@ public struct RevocationData: Sendable, Equatable {
     public var revoked: [Data]
     /// Diagnostics for fetches that failed (English, for logs; not user-facing).
     public var failures: [String]
+    /// DER of every non-self-signed chain certificate whose status no enabled source established: no definitive OCSP
+    /// answer and no CRL fetched from its distribution points (including certificates that have no usable URL at all).
+    public var uncovered: [Data]
 
-    public init(certificates: [Data] = [], ocsps: [Data] = [], crls: [Data] = [], revoked: [Data] = [], failures: [String] = []) {
+    public init(certificates: [Data] = [], ocsps: [Data] = [], crls: [Data] = [], revoked: [Data] = [],
+                failures: [String] = [], uncovered: [Data] = []) {
         self.certificates = certificates
         self.ocsps = ocsps
         self.crls = crls
         self.revoked = revoked
         self.failures = failures
+        self.uncovered = uncovered
     }
 }
 
@@ -55,8 +60,10 @@ public struct RevocationCollector: Sendable {
                 data.certificates.append(cert.der)
                 guard !cert.isSelfSigned else { continue }
                 let issuer = Self.issuer(of: cert, in: chain, pool: pool)
-                if sources.contains(.ocsp) { await collectOCSP(for: cert, issuer: issuer, into: &data) }
-                if sources.contains(.crl) { await collectCRLs(for: cert, into: &data) }
+                var covered = false
+                if sources.contains(.ocsp) { covered = await collectOCSP(for: cert, issuer: issuer, into: &data) }
+                if sources.contains(.crl), await collectCRLs(for: cert, into: &data) { covered = true }
+                if !covered { data.uncovered.append(cert.der) }
                 if let disabled = Self.onlyDisabledSource(of: cert, sources: sources) {
                     let name = CertificateInfo.commonName(cert.certificate.subject) ?? "?"
                     record(["\(name): \(disabled) disabled"], in: &data)
@@ -81,11 +88,12 @@ public struct RevocationCollector: Sendable {
         return candidates.first { cert.isSigned(by: $0) } ?? candidates.first
     }
 
-    private func collectOCSP(for cert: CertificateFacts, issuer: CertificateFacts?, into data: inout RevocationData) async {
-        guard !cert.ocspURLs.isEmpty else { return }
+    @discardableResult
+    private func collectOCSP(for cert: CertificateFacts, issuer: CertificateFacts?, into data: inout RevocationData) async -> Bool {
+        guard !cert.ocspURLs.isEmpty else { return false }
         guard let issuer else {
             record(["ocsp \(cert.ocspURLs[0].absoluteString): issuer not found"], in: &data)
-            return
+            return false
         }
         // Policy: the first answering URL wins; failures of alternates it superseded are not recorded.
         var failures: [String] = []
@@ -94,16 +102,18 @@ public struct RevocationCollector: Sendable {
                 let result = try await ocsp.query(certDER: cert.der, issuerDER: issuer.der, url: url)
                 if !data.ocsps.contains(result.response) { data.ocsps.append(result.response) }
                 if result.isRevoked { markRevoked(cert, in: &data) }
-                return                                                        // alternates: one answer is enough
+                return true                                                   // alternates: one answer is enough
             } catch {
                 failures.append("ocsp \(url.absoluteString): \(describe(error))")
             }
         }
         record(failures, in: &data)
+        return false
     }
 
-    private func collectCRLs(for cert: CertificateFacts, into data: inout RevocationData) async {
-        guard !cert.crlURLs.isEmpty else { return }
+    /// True when a CRL was fetched from one of the distribution points.
+    private func collectCRLs(for cert: CertificateFacts, into data: inout RevocationData) async -> Bool {
+        guard !cert.crlURLs.isEmpty else { return false }
         // Same policy as OCSP: the first answering distribution point wins.
         var failures: [String] = []
         for url in cert.crlURLs {
@@ -112,12 +122,13 @@ public struct RevocationCollector: Sendable {
                     if !data.crls.contains(fetched) { data.crls.append(fetched) }
                     if CRLFetcher.lists(cert, in: fetched) { markRevoked(cert, in: &data) }
                 }
-                return
+                return true
             } catch {
                 failures.append("crl \(url.absoluteString): \(describe(error))")
             }
         }
         record(failures, in: &data)
+        return false
     }
 
     private func markRevoked(_ cert: CertificateFacts, in data: inout RevocationData) {

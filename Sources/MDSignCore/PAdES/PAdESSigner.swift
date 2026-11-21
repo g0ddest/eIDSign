@@ -12,6 +12,8 @@ public enum SigningWarning: Sendable, Equatable {
     case timestampSkipped
     /// Diagnostics (English, for logs) about revocation data that could not be collected.
     case ltvIncomplete([String])
+    /// Informational: some revocation source failed, but every certificate is covered by another one (level stays B-LT).
+    case revocationSourceFailed([String])
 }
 
 public struct SigningResult: Sendable {
@@ -43,6 +45,14 @@ public struct SigningOptions: Sendable {
     public var includeCRLs = true
     public var reservedBytes = SignaturePreparer.defaultReservedBytes
 
+    /// The enabled revocation sources.
+    var revocationSources: RevocationSources {
+        var sources: RevocationSources = []
+        if includeOCSP { sources.insert(.ocsp) }
+        if includeCRLs { sources.insert(.crl) }
+        return sources
+    }
+
     public init() {}
 }
 
@@ -51,6 +61,8 @@ public enum PAdESError: Error {
     case timestampFailed(TimestampRecovery)
     /// The signer's certificate is revoked (OCSP or CRL); no PDF is produced.
     case signerCertificateRevoked
+    /// A certificate above the signer (an issuing or intermediate CA) is revoked; no PDF is produced.
+    case issuerCertificateRevoked
 }
 
 /// Everything signed so far; a timestamp is the only thing missing.
@@ -131,37 +143,34 @@ public final class PAdESSigner: Sendable {
 
     func finish(_ pending: PendingSignature, token: TimestampToken?, skippedTimestamp: Bool) async throws -> SigningResult {
         let cms = try pending.draft.encodedContentInfo(timestampToken: token?.der)
-        let signed = try pending.prepared.embedding(cms: cms)
-        var warnings: [SigningWarning] = skippedTimestamp ? [.timestampSkipped] : []
+        let signed: Data
+        do {
+            signed = try pending.prepared.embedding(cms: cms)
+        } catch PDFError.contentsOverflow where token != nil {
+            // The card signature exists: offer the usual recovery instead of losing it.
+            throw PAdESError.timestampFailed(TimestampRecovery(underlying: .tokenTooLarge, signer: self, pending: pending))
+        }
+        let warnings: [SigningWarning] = skippedTimestamp ? [.timestampSkipped] : []
         guard let token else { return SigningResult(pdf: signed, level: .bb, warnings: warnings) }
         let options = pending.options
-        guard options.addLTV, options.includeOCSP || options.includeCRLs else {
+        let sources = options.revocationSources
+        guard options.addLTV, !sources.isEmpty else {
             return SigningResult(pdf: signed, level: .bt, warnings: warnings)
         }
         pending.progress?(.revocation)
 
         var chains = [pending.signerChain]
-        var problems: [String] = []
-        if let tsaChain = await Self.tsaChain(for: token, builder: CertificateChainBuilder(http: http)) {
-            chains.append(tsaChain)
-        } else {
-            problems.append("timestamp: the TSA certificate was not found in the token")
-        }
-        var sources: RevocationSources = []
-        if options.includeOCSP { sources.insert(.ocsp) }
-        if options.includeCRLs { sources.insert(.crl) }
+        let tsaChain = await Self.tsaChain(for: token, builder: CertificateChainBuilder(http: http))
+        if let tsaChain { chains.append(tsaChain) }
         let revocation = await RevocationCollector(http: http).collect(chains: chains, sources: sources)
-        if revocation.revoked.contains(pending.identity.certificateDER) { throw PAdESError.signerCertificateRevoked }
-        problems += revocation.failures
-        for der in revocation.revoked {
-            let name = (try? CertificateFacts(der: der)).flatMap { CertificateInfo.commonName($0.certificate.subject) } ?? "?"
-            problems.append("revoked certificate in a chain: \(name)")
-        }
+        try Self.refuseRevoked(revocation, signer: pending.identity.certificateDER, signerChain: pending.signerChain)
 
-        let pdf = try DSSWriter.addDSS(to: signed, revocation: revocation)
-        if problems.isEmpty { return SigningResult(pdf: pdf, level: .blt, warnings: warnings) }
-        warnings.append(.ltvIncomplete(problems))
-        return SigningResult(pdf: pdf, level: .bt, warnings: warnings)
+        // From here on the card signature is never lost: a DSS problem only lowers the level.
+        var pdf = signed
+        var dssFailure: String?
+        do { pdf = try DSSWriter.addDSS(to: signed, revocation: revocation) } catch { dssFailure = "dss: \(error)" }
+        let outcome = Self.ltvOutcome(revocation: revocation, tsaChainFound: tsaChain != nil, dssFailure: dssFailure)
+        return SigningResult(pdf: pdf, level: outcome.level, warnings: warnings + outcome.warnings)
     }
 }
 

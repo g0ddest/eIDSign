@@ -37,6 +37,11 @@ enum TestEnv {
         try Data(contentsOf: fixtures.appendingPathComponent("pki/\(name).der"))
     }
 
+    /// Extra certificates under Fixtures/certs (see the generation command in `LTVOutcomeTests`).
+    static func cert(_ name: String) throws -> Data {
+        try Data(contentsOf: fixtures.appendingPathComponent("certs/\(name).der"))
+    }
+
     static func net(_ name: String) throws -> Data {
         try Data(contentsOf: fixtures.appendingPathComponent("net/\(name)"))
     }

@@ -16,6 +16,8 @@ public enum TSAError: Error, Equatable {
     case malformed
     case nonceMismatch
     case imprintMismatch
+    /// The token does not fit the space reserved for the signature (raised by the signer, never by the client).
+    case tokenTooLarge
 }
 
 /// RFC 3161 time-stamp client (SHA-256, certReq = TRUE). The TSA signature is not verified here.

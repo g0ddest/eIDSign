@@ -1,3 +1,4 @@
+import ArgumentParser
 import Foundation
 import Testing
 @testable import MDSignCore
@@ -35,6 +36,21 @@ private final class ReaderLog: @unchecked Sendable {
         let pin = try await makePinSource(fromStdin: true, read: log.reader)(PinRequest(tokenLabel: "T", hint: .normal))
         #expect(pin == Array("1234".utf8))
         #expect(log.count == 1)
+    }
+
+    // MARK: Failure reporting
+
+    @Test func revokedCertificatesEndInAFailureExit() async {
+        for error in [PAdESError.issuerCertificateRevoked, .signerCertificateRevoked] {
+            do {
+                try await reportingFailures { throw error }
+                Issue.record("expected a failure exit for \(error)")
+            } catch let exit as ExitCode {
+                #expect(exit == .failure)
+            } catch {
+                Issue.record("unexpected error \(error)")
+            }
+        }
     }
 
     // MARK: Certificate validity (checked before any PIN prompt)

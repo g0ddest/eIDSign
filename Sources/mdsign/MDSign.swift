@@ -19,6 +19,10 @@ func printError(_ message: String) {
     FileHandle.standardError.write(Data(("error: " + message + "\n").utf8))
 }
 
+func printNote(_ message: String) {
+    FileHandle.standardError.write(Data(("note: " + message + "\n").utf8))
+}
+
 func printWarning(_ message: String) {
     FileHandle.standardError.write(Data(("warning: " + message + "\n").utf8))
 }
@@ -82,6 +86,7 @@ func describe(_ error: TSAError) -> String {
     case .malformed: return "the timestamp server sent a malformed response"
     case .nonceMismatch: return "the timestamp response does not match the request (nonce)"
     case .imprintMismatch: return "the timestamp response does not match the request (imprint)"
+    case .tokenTooLarge: return "the timestamp does not fit in the space reserved for the signature"
     }
 }
 
@@ -97,6 +102,9 @@ func reportingFailures(_ body: () async throws -> Void) async throws {
         throw ExitCode.failure
     } catch PAdESError.signerCertificateRevoked {
         printError("the signing certificate is revoked; nothing was signed")
+        throw ExitCode.failure
+    } catch PAdESError.issuerCertificateRevoked {
+        printError("an issuing CA certificate of the signing certificate is revoked; nothing was signed")
         throw ExitCode.failure
     } catch PAdESError.timestampFailed(let recovery) {
         printError(describe(recovery.underlying))

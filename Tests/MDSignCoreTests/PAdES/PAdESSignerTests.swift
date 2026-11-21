@@ -157,16 +157,75 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         #expect(sig.stdout.contains("Signature is Valid.")); #expect(sig.stdout.contains("Total document signed"))
     }
 
-    @Test(.enabled(if: TestEnv.integration)) func ocspDownGivesBT() async throws {
+    /// Replaces plan 1's `ocspDownGivesBT` (old rule: any fetch failure gives B-T): the CRLs cover every certificate.
+    @Test(.enabled(if: TestEnv.integration)) func ocspDownStillBLT() async throws {
         let signer = try TestEnv.signer(http: liveHTTP(failures: ["127.0.0.1:18082": 99]))
         let r = try await signer.sign(pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),
+                                      options: .test, pin: TestEnv.pin)
+        #expect(r.level == .blt)
+        guard case .revocationSourceFailed(let failures)? = r.warnings.first, r.warnings.count == 1 else {
+            Issue.record("expected a single .revocationSourceFailed, got \(r.warnings)"); return
+        }
+        #expect(!failures.isEmpty)
+        let dss = try #require(try TestPDF.catalog(r.pdf)["DSS"])
+        let dict = try #require(try TestPDF.resolve(r.pdf, dss).dictValue)
+        #expect(try !TestPDF.streams(r.pdf, dict, "CRLs").isEmpty)
+        #expect(try timestampAttributes(r.pdf) == 1)
+        let sig = try await ExternalTools.pdfsig(r.pdf)
+        #expect(sig.stdout.contains("Signature is Valid."))
+    }
+
+    /// classic.pdf plus an update whose catalog /DSS points at an object that references itself: signing works,
+    /// but `DSSWriter` cannot follow the reference.
+    private static func brokenDSSInput() throws -> Data {
+        let classic = try TestEnv.pdf("classic")
+        let model = try PDFDocumentModel(data: classic)
+        var update = IncrementalUpdate(file: model.file)
+        var catalog = try #require(try model.file.object(model.catalogRef).dictValue)
+        let loop = update.allocate()
+        update.set(loop, .ref(loop))
+        catalog["DSS"] = .ref(loop)
+        update.set(model.catalogRef, .dict(catalog))
+        return update.write().data
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func dssFailureKeepsSignature() async throws {
+        let provider = try SoftwareSigningProvider(name: "signer-rsa")
+        let signer = try TestEnv.signer(http: URLSessionHTTPClient(), provider: provider)
+        let r = try await signer.sign(pdf: Self.brokenDSSInput(), field: field, identity: TestEnv.identity("signer-rsa"),
                                       options: .test, pin: TestEnv.pin)
         #expect(r.level == .bt)
         guard case .ltvIncomplete(let problems)? = r.warnings.first, r.warnings.count == 1 else {
             Issue.record("expected a single .ltvIncomplete, got \(r.warnings)"); return
         }
-        #expect(!problems.isEmpty)
-        #expect(try hasDSS(r.pdf)); #expect(try timestampAttributes(r.pdf) == 1)
+        #expect(problems.contains { $0.hasPrefix("dss:") }, "\(problems)")
+        #expect(provider.pinCalls == 1)
+        let sig = try await ExternalTools.pdfsig(r.pdf)
+        #expect(sig.stdout.contains("Signature is Valid."))
+    }
+
+    @Test(.enabled(if: TestEnv.integration)) func oversizedTokenOffersRecovery() async throws {
+        let provider = try SoftwareSigningProvider(name: "signer-rsa")
+        let signer = try TestEnv.signer(http: URLSessionHTTPClient(), provider: provider)
+        let identity = try TestEnv.identity("signer-rsa")
+        // Size the reservation from a run without a timestamp: it fits that CMS but not the one with the token.
+        var bare = SigningOptions.test; bare.tsaURL = nil
+        let probe = try await signer.sign(pdf: TestEnv.pdf("classic"), field: field, identity: identity, options: bare, pin: TestEnv.pin)
+        let needed = try TestCMS.contentsCMS(probe.pdf).count
+        var o = SigningOptions.test; o.reservedBytes = needed + 16
+        let stages = StageRecorder()
+        let rec = try await recovery {
+            try await signer.sign(pdf: TestEnv.pdf("classic"), field: field, identity: identity, options: o,
+                                  pin: TestEnv.pin, progress: stages.record)
+        }
+        #expect(rec.underlying == .tokenTooLarge)
+        let again = try await recovery { try await rec.retry() }
+        #expect(again.underlying == .tokenTooLarge)
+        let before = stages.all
+        let r = try await again.continueWithoutTimestamp()
+        #expect(r.level == .bb); #expect(r.warnings == [.timestampSkipped])
+        #expect(stages.all == before)
+        #expect(provider.pinCalls == 2)   // one for the probe, one for the oversized run
     }
 
     @Test(.enabled(if: TestEnv.integration)) func noLTVOptionGivesBTWithoutDSS() async throws {

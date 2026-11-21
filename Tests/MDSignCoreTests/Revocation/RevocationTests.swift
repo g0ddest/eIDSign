@@ -512,6 +512,38 @@ struct RevocationTests {
         #expect(r.certificates.count == 3)   // the non-certificate entry is skipped
     }
 
+    @Test func uncoveredWhenOnlySourceDisabled() async throws {
+        let subCA = try TestEnv.der("sub-ca")   // only has a CRL distribution point
+        let http = try FakeHTTPClient.pki()
+        let ocspOnly = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()], sources: .ocsp)
+        #expect(ocspOnly.uncovered == [subCA])
+        let all = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()], sources: .all)
+        #expect(all.uncovered.isEmpty)
+        let crlOnly = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()], sources: .crl)
+        #expect(crlOnly.uncovered.isEmpty)
+    }
+
+    @Test func ocspFailureCoveredByCRL() async throws {
+        let http = try FakeHTTPClient.pki()
+        http.setRoute("127.0.0.1:18082", (500, Data()))
+        let r = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()])
+        #expect(r.failures == ["ocsp http://127.0.0.1:18082: http(500)"])
+        #expect(r.uncovered.isEmpty)
+    }
+
+    @Test func failureOfTheOnlySourceIsUncovered() async throws {
+        let http = FakeHTTPClient(failures: ["127.0.0.1:18081": 100, "127.0.0.1:18082": 100])
+        let r = await RevocationCollector(http: http).collect(chains: [try chainOfFixtures()])
+        #expect(r.uncovered == [try TestEnv.der("signer-rsa"), try TestEnv.der("sub-ca")])   // root is self-signed
+    }
+
+    @Test func certificateWithoutSourcesIsUncovered() async throws {
+        let bare = try TestEnv.cert("no-sources")
+        let r = await RevocationCollector(http: try FakeHTTPClient.pki()).collect(chains: [[bare, try TestEnv.der("sub-ca"), try TestEnv.der("root-ca")]])
+        #expect(r.uncovered == [bare])
+        #expect(r.failures.isEmpty, "\(r.failures)")
+    }
+
     @Test(.enabled(if: TestEnv.integration)) func againstLocalServers() async throws {
         let http = URLSessionHTTPClient()
         for leaf in ["signer-rsa", "signer-ec"] {

@@ -200,6 +200,8 @@ struct SignCommand: AsyncParsableCommand {
         case .ltvIncomplete(let problems):
             printWarning("revocation data is incomplete; the signature is PAdES B-T, not B-LT")
             for problem in problems { printWarning("  \(problem)") }
+        case .revocationSourceFailed(let failures):
+            for failure in failures { printNote(failure) }
         }
     }
 
