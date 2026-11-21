@@ -34,6 +34,40 @@ enum StampTestEnv {
         return out as Data
     }
 
+    /// A small PNG (about 17 KB for 12000) that declares `side` x `side` pixels: a valid 1-bit grayscale image of
+    /// zeros, so ImageIO reports its size, but the tests never decode it to a bitmap.
+    static func hugeDeclaredPNG(side: UInt32) -> Data {
+        func be(_ v: UInt32) -> [UInt8] { [UInt8(v >> 24), UInt8((v >> 16) & 255), UInt8((v >> 8) & 255), UInt8(v & 255)] }
+        func crc(_ bytes: [UInt8]) -> UInt32 {
+            var c: UInt32 = 0xFFFF_FFFF
+            for b in bytes {
+                c ^= UInt32(b)
+                for _ in 0..<8 { c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB8_8320 : c >> 1 }
+            }
+            return ~c
+        }
+        func chunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
+            let typed = Array(type.utf8) + body
+            return be(UInt32(body.count)) + typed + be(crc(typed))
+        }
+        let ihdr = be(side) + be(side) + [1, 0, 0, 0, 0]  // 1-bit grayscale
+        let raw = Data(count: (Int(side + 7) / 8 + 1) * Int(side))  // filter byte + zero row, per row
+        // zlib stream: header, deflate, Adler-32. For all-zero data Adler-32 is a = 1, b = length mod 65521.
+        let adler = (UInt32(raw.count % 65521) << 16) | 1
+        let deflated = try! (raw as NSData).compressed(using: .zlib) as Data
+        let idat = [0x78, 0x9C] + [UInt8](deflated) + be(adler)
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        return Data(signature + chunk("IHDR", ihdr) + chunk("IDAT", idat) + chunk("IEND", []))
+    }
+
+    /// A sparse regular file larger than the image and template caps.
+    static func oversizedFile(at url: URL) throws {
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(TemplateStore.maxImageBytes + 1024))
+        try handle.close()
+    }
+
     static func imageElement(_ fileName: String) -> StampElement {
         StampElement(
             id: UUID(), frame: StampRect(x: 0, y: 0, width: 0.5, height: 0.5), opacity: 1,

@@ -175,6 +175,93 @@ import Testing
         #expect(store.load().templates.map(\.template.id) == expected)
     }
 
+    // MARK: Symlinks and bounds
+
+    @Test func symlinkedTemplateFileIsSkipped() throws {
+        let dir = StampTestEnv.tmpDir()
+        let store = TemplateStore(directory: dir)
+        let big = StampTestEnv.template(name: "big")
+        let target = dir.appendingPathComponent("target-big.json")
+        try StampTestEnv.oversizedFile(at: target)
+        let bigFolder = dir.appendingPathComponent(big.id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: bigFolder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: bigFolder.appendingPathComponent("template.json"), withDestinationURL: target)
+        // Even a link to a small, valid template is refused: symlinks are never followed.
+        let valid = StampTestEnv.template(name: "valid")
+        let validFile = dir.appendingPathComponent("valid.json")
+        try JSONEncoder.stamp.encode(valid).write(to: validFile)
+        let linked = dir.appendingPathComponent(valid.id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linked.appendingPathComponent("template.json"), withDestinationURL: validFile)
+        let r = store.load()
+        #expect(r.templates.isEmpty)
+        #expect(Set(r.skipped.map(\.directoryName)) == [big.id.uuidString, valid.id.uuidString])
+        #expect(r.skipped.allSatisfy { $0.reason == .unreadable })
+    }
+
+    @Test func oversizedRegularTemplateFileIsSkipped() throws {
+        let dir = StampTestEnv.tmpDir()
+        let id = UUID()
+        let folder = dir.appendingPathComponent(id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try StampTestEnv.oversizedFile(at: folder.appendingPathComponent("template.json"))
+        #expect(TemplateStore(directory: dir).load().skipped == [SkippedTemplate(directoryName: id.uuidString, reason: .unreadable)])
+    }
+
+    @Test func symlinkedImageIsUnreadable() throws {
+        let dir = StampTestEnv.tmpDir()
+        let store = TemplateStore(directory: dir)
+        let t = StampTestEnv.template(name: "t", elements: [StampTestEnv.imageElement("big.png"), StampTestEnv.imageElement("small.png")])
+        try store.save(t)
+        let folder = dir.appendingPathComponent(t.id.uuidString, isDirectory: true)
+        let big = dir.appendingPathComponent("big-target.png")
+        try StampTestEnv.oversizedFile(at: big)
+        let small = dir.appendingPathComponent("small-target.png")
+        try StampTestEnv.imageData(png: true).write(to: small)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("big.png"), withDestinationURL: big)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("small.png"), withDestinationURL: small)
+        let loaded = try #require(store.load().templates.first)
+        #expect(loaded.images.isEmpty)
+        #expect(loaded.problems == [.unreadableImage("big.png"), .unreadableImage("small.png")])
+    }
+
+    @Test func symlinkedIndexIsIgnored() throws {
+        let dir = StampTestEnv.tmpDir()
+        let store = TemplateStore(directory: dir)
+        let t = StampTestEnv.template(name: "t")
+        let target = dir.appendingPathComponent("elsewhere.json")
+        try StampTestEnv.oversizedFile(at: target)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try store.save(t)
+        // Replace the index written by save() with a link to an oversized file.
+        let index = dir.appendingPathComponent("library.json")
+        try Data().write(to: index)
+        try FileManager.default.moveItem(at: index, to: dir.appendingPathComponent("library.old"))
+        try FileManager.default.createSymbolicLink(at: index, withDestinationURL: target)
+        let r = store.load()
+        #expect(r.index.order.isEmpty)
+        #expect(r.templates.map(\.template.id) == [t.id])
+    }
+
+    @Test func hugeDeclaredImageIsRejectedWithoutDecoding() throws {
+        let dir = StampTestEnv.tmpDir()
+        let store = TemplateStore(directory: dir)
+        let bomb = StampTestEnv.hugeDeclaredPNG(side: 12000)
+        #expect(bomb.count < 100_000)
+        let t = StampTestEnv.template(name: "t", elements: [StampTestEnv.imageElement("bomb.png")])
+        try store.save(t)
+        let folder = dir.appendingPathComponent(t.id.uuidString, isDirectory: true)
+        #expect(throws: TemplateStoreError.imageTooLarge) {
+            try store.saveImage(bomb, preferredName: "bomb.png", templateID: t.id)
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("bomb.png").path))
+        // The same bytes placed by hand are reported, not decoded.
+        try bomb.write(to: folder.appendingPathComponent("bomb.png"))
+        let loaded = try #require(store.load().templates.first)
+        #expect(loaded.problems == [.unreadableImage("bomb.png")])
+        #expect(loaded.images.isEmpty)
+    }
+
     @Test func unreadableIndexIsIgnored() throws {
         let dir = StampTestEnv.tmpDir()
         let store = TemplateStore(directory: dir)

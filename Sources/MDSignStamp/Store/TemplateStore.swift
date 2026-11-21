@@ -176,22 +176,47 @@ public struct TemplateStore: Sendable {
         return try? JSONDecoder.stamp.decode(TemplateLibraryIndex.self, from: data)
     }
 
+    /// Reads a regular file of at most `maxBytes`. Symbolic links, special files, oversized and unreadable files give `nil`.
+    /// Never reads more than `maxBytes + 1` bytes.
     private func readFile(_ url: URL, maxBytes: Int) -> Data? {
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size <= maxBytes
+        guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
+            values.isSymbolicLink != true, values.isRegularFile == true,
+            let handle = try? FileHandle(forReadingFrom: url)
         else { return nil }
-        return try? Data(contentsOf: url)
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes + 1), data.count <= maxBytes else { return nil }
+        return data
     }
 
     private func readImage(_ url: URL) -> CGImage? {
         guard let data = readFile(url, maxBytes: Self.maxImageBytes),
-            let source = CGImageSourceCreateWithData(data as CFData, nil),
+            case .valid(let source, _) = Self.inspectImage(data)
+        else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    private enum ImageInspection {
+        case valid(CGImageSource, pathExtension: String)
+        case unsupported
+        case tooLarge
+    }
+
+    /// The one image check for saving and loading: PNG or JPEG, within the byte cap, and with pixel dimensions
+    /// (read from the properties, before any decode) within the pixel cap.
+    private static func inspectImage(_ data: Data) -> ImageInspection {
+        guard data.count <= maxImageBytes else { return .tooLarge }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             CGImageSourceGetCount(source) > 0,
+            let type = CGImageSourceGetType(source) as String?,
+            let pathExtension = ["public.png": "png", "public.jpeg": "jpg"][type],
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int,
-            width > 0, height > 0, width <= Self.maxImagePixels / height
-        else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+            width > 0, height > 0
+        else { return .unsupported }
+        guard width <= maxImagePixels / height else { return .tooLarge }
+        guard CGImageSourceGetStatus(source) == .statusComplete else { return .unsupported }
+        return .valid(source, pathExtension: pathExtension)
     }
 
     /// A bare file name: no separators, nothing hidden and no `..`.
@@ -234,14 +259,15 @@ public struct TemplateStore: Sendable {
 
     /// Stores a PNG or JPEG next to the template and returns its file name, made unique within the template.
     public func saveImage(_ data: Data, preferredName: String, templateID: UUID) throws -> String {
-        guard data.count <= Self.maxImageBytes else { throw TemplateStoreError.imageTooLarge }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            CGImageSourceGetStatus(source) == .statusComplete,
-            CGImageSourceGetCount(source) > 0,
-            let type = CGImageSourceGetType(source) as String?,
-            let pathExtension = ["public.png": "png", "public.jpeg": "jpg"][type],
-            CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
-        else { throw TemplateStoreError.unsupportedImage }
+        let pathExtension: String
+        switch Self.inspectImage(data) {
+        case .valid(let source, let found):
+            // Pixel size is already capped, so a full decode is bounded; it proves the data really decodes.
+            guard CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { throw TemplateStoreError.unsupportedImage }
+            pathExtension = found
+        case .unsupported: throw TemplateStoreError.unsupportedImage
+        case .tooLarge: throw TemplateStoreError.imageTooLarge
+        }
 
         return try io {
             let folder = templateFolder(templateID)
