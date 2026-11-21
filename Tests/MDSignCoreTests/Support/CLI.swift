@@ -70,15 +70,16 @@ enum CLI {
         let envp = environment.map { "\($0.key)=\($0.value)" }
 
         func cStrings(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] { strings.map { strdup($0) } + [nil] }
-        var cArgv = cStrings(argv), cEnv = cStrings(envp)
+        let cArgv = cStrings(argv), cEnv = cStrings(envp)
         defer { (cArgv + cEnv).forEach { free($0) } }
         var pid: pid_t = 0
         let rc = posix_spawn(&pid, argv[0], &actions, &attributes, cArgv, cEnv)
         guard rc == 0 else { throw ExternalTools.ToolError(description: "posix_spawn failed: \(String(cString: strerror(rc)))") }
+        let child = pid
         let status: Int32 = await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
                 var raw: Int32 = 0
-                while waitpid(pid, &raw, 0) < 0 && errno == EINTR {}
+                while waitpid(child, &raw, 0) < 0 && errno == EINTR {}
                 // WIFEXITED / WEXITSTATUS; a signal death maps to 128 + signal.
                 continuation.resume(returning: (raw & 0x7f) == 0 ? (raw >> 8) & 0xff : 128 + (raw & 0x7f))
             }
