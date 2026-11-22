@@ -102,27 +102,42 @@ private struct VisibilitySection: View {
 }
 
 /// An empty field means the template's value, which is also the placeholder; «optional» when the template has none.
+/// «Leave Out» takes the value out of the signature altogether.
 private struct ReasonLocationSection: View {
     @Bindable var session: DocumentSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            field("Reason", text: $session.reasonOverride, templateValue: session.template?.template.reason,
-                  identifier: AXID.Inspector.reason)
-            field("Location", text: $session.locationOverride, templateValue: session.template?.template.location,
-                  identifier: AXID.Inspector.location)
+            field("Reason", choice: $session.reasonChoice, templateValue: session.template?.template.reason,
+                  identifier: AXID.Inspector.reason, omitIdentifier: AXID.Inspector.reasonOmit)
+            field("Location", choice: $session.locationChoice, templateValue: session.template?.template.location,
+                  identifier: AXID.Inspector.location, omitIdentifier: AXID.Inspector.locationOmit)
         }
     }
 
-    private func field(_ title: LocalizedStringKey, text: Binding<String?>, templateValue: String?,
-                       identifier: String) -> some View {
-        let placeholder = templateValue.flatMap { $0.isEmpty ? nil : $0 } ?? Messages.optionalField
+    private func field(_ title: LocalizedStringKey, choice: Binding<FieldChoice>, templateValue: String?,
+                       identifier: String, omitIdentifier: String) -> some View {
+        let omitted = choice.wrappedValue == .omitted
+        let placeholder = omitted ? Messages.leftOutPrompt
+            : templateValue.flatMap { $0.isEmpty ? nil : $0 } ?? Messages.optionalField
+        let text = Binding<String>(
+            get: { if case .custom(let value) = choice.wrappedValue { value } else { "" } },
+            set: { choice.wrappedValue = .custom($0) })
         return VStack(alignment: .leading, spacing: 4) {
-            SectionHeader(title)
-            TextField(title, text: Binding(get: { text.wrappedValue ?? "" }, set: { text.wrappedValue = $0 }),
-                      prompt: Text(verbatim: placeholder))
+            HStack {
+                SectionHeader(title)
+                Spacer()
+                Toggle("Leave Out", isOn: Binding(
+                    get: { choice.wrappedValue == .omitted },
+                    set: { choice.wrappedValue = $0 ? .omitted : .fromTemplate }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .accessibilityIdentifier(omitIdentifier)
+            }
+            TextField(title, text: text, prompt: Text(verbatim: placeholder))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+                .disabled(omitted)
                 .accessibilityIdentifier(identifier)
         }
     }

@@ -33,12 +33,12 @@ public final class DocumentSession {
     }
     /// nil = `SigningIdentity.preferred`.
     public var selectedIdentityID: String?
-    /// An empty string is stored as nil: an empty field means the template's value.
-    public var reasonOverride: String? {
-        didSet { if reasonOverride == "" { reasonOverride = nil } }
+    /// Where the signature's reason and location come from; `.custom("")` is stored as `.fromTemplate`.
+    public var reasonChoice: FieldChoice = .fromTemplate {
+        didSet { if reasonChoice == .custom("") { reasonChoice = .fromTemplate } }
     }
-    public var locationOverride: String? {
-        didSet { if locationOverride == "" { locationOverride = nil } }
+    public var locationChoice: FieldChoice = .fromTemplate {
+        didSet { if locationChoice == .custom("") { locationChoice = .fromTemplate } }
     }
 
     @ObservationIgnored private let library: TemplateLibrary
@@ -84,8 +84,9 @@ public final class DocumentSession {
     // MARK: Resolved values
 
     public var template: LoadedTemplate? { library.template(selectedTemplateID) }
-    public var reason: String { reasonOverride ?? template?.template.reason ?? "" }
-    public var location: String { locationOverride ?? template?.template.location ?? "" }
+    /// nil = not in the signature: left out, or the template's value is empty.
+    public var reason: String? { reasonChoice.resolved(template?.template.reason) }
+    public var location: String? { locationChoice.resolved(template?.template.location) }
 
     public var signingIdentity: SigningIdentity? {
         guard case .card(let info) = card.state else { return nil }
@@ -137,7 +138,7 @@ public final class DocumentSession {
     // MARK: Stamp
 
     public func stampData(at date: Date) -> StampData {
-        StampData(identity: signingIdentity, reason: reason, location: location, date: date)
+        StampData(identity: signingIdentity, reason: reason ?? "", location: location ?? "", date: date)
     }
 
     /// Renders the stamp; keeps the last 8 renders. PDF/A-1 documents get an opaque image.
@@ -202,10 +203,8 @@ public final class DocumentSession {
     /// the stamp rendered at 300 dpi.
     public func makeFieldSpec(date: Date) -> SignatureFieldSpec? {
         guard blockers.isEmpty, let identity = signingIdentity else { return nil }
-        let reason = reason, location = location
         var spec = SignatureFieldSpec(
-            pageIndex: 0, signerName: identity.subjectCommonName, reason: reason.isEmpty ? nil : reason,
-            location: location.isEmpty ? nil : location, signingDate: date)
+            pageIndex: 0, signerName: identity.subjectCommonName, reason: reason, location: location, signingDate: date)
         guard isVisible else { return spec }
         let placed = effectivePlacement
         let pixels = StampRenderer.pixelSize(forPoints: placed.rect.size)
@@ -253,5 +252,23 @@ public final class DocumentSession {
         let oldAspect = library.template(old)?.template.aspectRatio
         guard template?.template.aspectRatio != oldAspect else { return }
         normalizeAspect()
+    }
+}
+
+/// How a signature's Reason or Location is decided in the document window.
+public enum FieldChoice: Sendable, Equatable {
+    case fromTemplate
+    case custom(String)
+    /// Not in the signature at all: no /Reason (/Location), and the stamp's line collapses.
+    case omitted
+
+    func resolved(_ templateValue: String?) -> String? {
+        let value: String?
+        switch self {
+        case .omitted: value = nil
+        case .custom(let text): value = text
+        case .fromTemplate: value = templateValue
+        }
+        return value.flatMap { $0.isEmpty ? nil : $0 }
     }
 }

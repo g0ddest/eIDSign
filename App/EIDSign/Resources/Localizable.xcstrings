@@ -3427,6 +3427,38 @@
           }
         }
       }
+    },
+    "Leave Out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не указывать"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se indică"
+          }
+        }
+      }
+    },
+    "Won't appear in the signature": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не будет в подписи"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu va apărea în semnătură"
+          }
+        }
+      }
     }
   }
 }

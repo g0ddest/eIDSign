@@ -229,19 +229,58 @@ import Testing
         let s = try env.session()
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(s.reason == "R")
-        s.reasonOverride = "Sunt de acord"
+        s.reasonChoice = .custom("Sunt de acord")
+        #expect(s.reason == "Sunt de acord")
         #expect(s.stampData(at: date).reason == "Sunt de acord")
         #expect(s.makeFieldSpec(date: date)?.reason == "Sunt de acord")
-        s.reasonOverride = ""
-        #expect(s.reasonOverride == nil)
+        s.reasonChoice = .custom("")
+        #expect(s.reasonChoice == .fromTemplate)
         #expect(s.reason == "R")
-        s.locationOverride = ""
-        #expect(s.locationOverride == nil)
+        s.locationChoice = .custom("")
+        #expect(s.locationChoice == .fromTemplate)
 
         _ = try env.customTemplate(name: "Plain")
         let plain = try env.session()
         #expect(plain.makeFieldSpec(date: date)?.reason == nil)
         #expect(plain.makeFieldSpec(date: date)?.location == nil)
+    }
+
+    @Test func omittedReasonLeavesNoTrace() throws {
+        let env = try Env(moldSign: true); defer { env.cleanup() }
+        env.card()
+        let s = try env.session()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(s.reason == "eIDSign Signature")
+        s.reasonChoice = .omitted
+        #expect(s.reason == nil)
+        #expect(s.location == "Moldova")
+        let spec = try #require(s.makeFieldSpec(date: date))
+        #expect(spec.reason == nil)
+        #expect(spec.location == "Moldova")
+        let text = try #require(s.template).template.plainText(data: s.stampData(at: date))
+        #expect(!text.contains("Reason:"), "\(text)")
+        #expect(text.contains("Location: Moldova"), "\(text)")
+        s.locationChoice = .omitted
+        #expect(s.makeFieldSpec(date: date)?.location == nil)
+        s.reasonChoice = .fromTemplate
+        #expect(s.reason == "eIDSign Signature")
+    }
+
+    @Test func emptyCustomFallsBackToTemplate() throws {
+        let env = try Env(moldSign: true); defer { env.cleanup() }
+        let s = try env.session()
+        s.reasonChoice = .custom("")
+        #expect(s.reasonChoice == .fromTemplate)
+        #expect(s.reason == "eIDSign Signature")
+    }
+
+    @Test func emptyTemplateReasonIsOmitted() throws {
+        let env = try Env(); defer { env.cleanup() }
+        _ = try env.customTemplate(reason: "", location: "")
+        let s = try env.session()
+        #expect(s.reasonChoice == .fromTemplate)
+        #expect(s.reason == nil)
+        #expect(s.location == nil)
     }
 
     @Test func blockersFromCardState() throws {

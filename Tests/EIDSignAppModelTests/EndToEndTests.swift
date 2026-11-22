@@ -8,6 +8,15 @@ import Testing
 
 @MainActor @Suite struct EndToEndTests {
     @Test(.enabled(if: AppTestEnv.integration)) func endToEndWithSoftHSM() async throws {
+        try await run(leavingOut: false)
+    }
+
+    /// MoldSign with «Leave Out» on the reason: the signed file has /Location but no /Reason.
+    @Test(.enabled(if: AppTestEnv.integration)) func omittedReasonIsNotInTheSignedFile() async throws {
+        try await run(leavingOut: true)
+    }
+
+    private func run(leavingOut: Bool) async throws {
         AppTestEnv.configureSoftHSM()
         let path = AppTestEnv.softHSMLibrary
         precondition(!path.contains("bit4xpki"))
@@ -42,6 +51,11 @@ import Testing
         let analysis = DocumentAnalysis.analyze(data: data, pdfKitPages: pages)
         let session = DocumentSession(sourceURL: source, data: data, analysis: analysis, library: library,
                                       settings: settings, card: status)
+        if leavingOut {
+            let moldSign = try #require(library.templates.first { $0.template.seedID == "default-moldsign" })
+            session.selectedTemplateID = moldSign.template.id
+            session.reasonChoice = .omitted
+        }
         session.selectedIdentityID = try #require(info.identities.first { $0.subjectCommonName == "Ion Popescu Ș" }).id
 
         let model = SigningSheetModel(session: session, monitor: monitor,
@@ -56,6 +70,13 @@ import Testing
 
         let sig = try await AppTestEnv.pdfsig(signedData)
         #expect(sig.stdout.contains("Signature is Valid."), "\(sig.stdout) \(sig.stderr)")
+        if leavingOut {
+            // This pdfsig prints neither entry, so the signature dictionary's keys are looked up in the bytes.
+            let raw = String(decoding: try Data(contentsOf: dir.appendingPathComponent("multipage-signed.pdf")), as: UTF8.self)
+            #expect(!raw.contains("/Reason"))
+            #expect(raw.contains("/Location"))
+            #expect(raw.contains("Moldova"))
+        }
 
         let signedModel = try PDFDocumentModel(data: signedData)
         #expect(signedModel.existingSignatures().last?.signerName == "Ion Popescu Ș")

@@ -195,6 +195,30 @@ import XCTest
         attachScreenshot(app, "reason-location")
     }
 
+    func testReasonCanBeLeftOut() {
+        let app = openDocument()
+        waitForGallery(app)
+        let stamp = element(app, AXID.Doc.stamp)
+        XCTAssertTrue(stamp.waitForExistence(timeout: 15), "no stamp")
+        XCTAssertTrue(waitUntil { stamp.label.contains("Reason: eIDSign Signature") }, "stamp label '\(stamp.label)'")
+
+        assertVisible(app, AXID.Inspector.reasonOmit)
+        assertVisible(app, AXID.Inspector.locationOmit)
+        XCTAssertTrue(element(app, AXID.Inspector.reason).isEnabled)
+        element(app, AXID.Inspector.reasonOmit).click()
+        XCTAssertTrue(waitUntil { !self.element(app, AXID.Inspector.reason).isEnabled }, "the reason field stayed enabled")
+        XCTAssertTrue(element(app, AXID.Inspector.location).isEnabled)
+        XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "Не будет в подписи")
+        XCTAssertEqual(element(app, AXID.Inspector.reason).value as? String, "", "the omitted field is empty")
+        XCTAssertTrue(waitUntil { !stamp.label.contains("Reason:") }, "stamp label still has the reason: '\(stamp.label)'")
+        XCTAssertTrue(stamp.label.contains("Location: Moldova"), "stamp label '\(stamp.label)'")
+        attachScreenshot(app, "reason-left-out")
+
+        element(app, AXID.Inspector.reasonOmit).click()
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Inspector.reason).isEnabled })
+        XCTAssertTrue(waitUntil { stamp.label.contains("Reason: eIDSign Signature") }, "stamp label '\(stamp.label)'")
+    }
+
     func testAskWhereToSaveLine() throws {
         let suite = try XCTUnwrap(UserDefaults(suiteName: "md.eidsign.uitest"))
         suite.set("ask", forKey: "saveLocation")
@@ -213,7 +237,7 @@ import XCTest
             waitForLabel(app, AXID.Inspector.blocker, contains: "красной плашке")
             assertVisible(app, AXID.Inspector.signer)
             for id in [AXID.Inspector.visibility, AXID.Inspector.editTemplate, AXID.Inspector.reason,
-                       AXID.Inspector.location, AXID.Inspector.output, AXID.Inspector.moveHint,
+                       AXID.Inspector.location, AXID.Inspector.reasonOmit, AXID.Inspector.locationOmit, AXID.Inspector.output, AXID.Inspector.moveHint,
                        AXID.Inspector.sampleNameHint, AXID.Inspector.template(0)] {
                 XCTAssertFalse(element(app, id).exists, "\(id) is shown for \(fixture), which can't be signed")
             }

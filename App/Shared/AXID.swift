@@ -40,6 +40,8 @@ enum AXID {
         static let editTemplate = "inspector.editTemplate"
         static let reason = "inspector.reason"
         static let location = "inspector.location"
+        static let reasonOmit = "inspector.reasonOmit"
+        static let locationOmit = "inspector.locationOmit"
         static let output = "inspector.output"
         static let blocker = "inspector.blocker"
         static let signatures = "inspector.signatures"

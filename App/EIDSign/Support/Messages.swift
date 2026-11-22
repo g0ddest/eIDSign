@@ -206,6 +206,7 @@ enum Messages {
 
     // Inspector.
     static var optionalField: String { String(localized: "optional") }
+    static var leftOutPrompt: String { String(localized: "Won't appear in the signature") }
     static func outputLine(_ preview: OutputPreview) -> String {
         switch preview {
         case .nextToOriginal(let name): String(localized: "Will be saved next to the original: \(name)")
