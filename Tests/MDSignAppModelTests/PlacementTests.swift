@@ -167,6 +167,74 @@ private typealias RGB = (r: Int, g: Int, b: Int)
                                                 in: CGSize(width: 612, height: 792)) == CGRect(x: 100, y: 35, width: 200, height: 200))
     }
 
+    // MARK: Avoiding existing stamps
+
+    private static let letter = CGSize(width: 612, height: 792)
+    private static let stamp = CGRect(x: 376, y: 36, width: 200, height: 70)
+
+    @Test func freeRectStaysWhereItIs() {
+        let other = CGRect(x: 36, y: 36, width: 200, height: 70)
+        #expect(PlacementMath.avoiding([other], Self.stamp, in: Self.letter) == Self.stamp)
+    }
+
+    @Test func coveredStampGoesAboveTheExistingOne() {
+        let existing = CGRect(x: 360, y: 30, width: 200, height: 70)
+        #expect(PlacementMath.avoiding([existing], Self.stamp, in: Self.letter)
+                == CGRect(x: 376, y: 108, width: 200, height: 70))   // existing.maxY + 8, the stamp's own x
+    }
+
+    @Test func aboveBlockedGoesBelow() {
+        let existing = CGRect(x: 376, y: 400, width: 200, height: 70)
+        let start = CGRect(x: 376, y: 420, width: 200, height: 70)
+        let aboveIt = CGRect(x: 300, y: 478, width: 300, height: 100)
+        #expect(PlacementMath.avoiding([existing, aboveIt], start, in: Self.letter)
+                == CGRect(x: 376, y: 322, width: 200, height: 70))   // existing.minY − 8 − height
+    }
+
+    @Test func aboveAndBelowBlockedGoesLeftThenRight() {
+        let existing = CGRect(x: 220, y: 400, width: 150, height: 70)
+        let start = CGRect(x: 230, y: 405, width: 200, height: 70)
+        let band = [CGRect(x: 150, y: 478, width: 300, height: 100), CGRect(x: 150, y: 300, width: 300, height: 92)]
+        #expect(PlacementMath.avoiding([existing] + band, start, in: Self.letter)
+                == CGRect(x: 12, y: 405, width: 200, height: 70))    // existing.minX − 8 − width, the stamp's own y
+        let leftBlocked = band + [CGRect(x: 0, y: 380, width: 100, height: 120)]
+        #expect(PlacementMath.avoiding([existing] + leftBlocked, start, in: Self.letter)
+                == CGRect(x: 378, y: 405, width: 200, height: 70))   // existing.maxX + 8
+    }
+
+    @Test func touchingEdgesDoNotCount() {
+        let existing = CGRect(x: 376, y: 106, width: 200, height: 70)   // its bottom edge is the stamp's top edge
+        #expect(PlacementMath.avoiding([existing], Self.stamp, in: Self.letter) == Self.stamp)
+    }
+
+    @Test func candidatesAreClampedIntoThePage() {
+        // Above the existing stamp at the top of the page there is no room: clamping pushes the candidate back onto
+        // it, so it is refused; below is free.
+        let existing = CGRect(x: 376, y: 700, width: 200, height: 70)
+        #expect(PlacementMath.avoiding([existing], CGRect(x: 376, y: 710, width: 200, height: 70), in: Self.letter)
+                == CGRect(x: 376, y: 622, width: 200, height: 70))
+    }
+
+    @Test func allBlockedKeepsTheRect() {
+        let existing = CGRect(x: 300, y: 400, width: 200, height: 70)
+        let start = CGRect(x: 310, y: 405, width: 200, height: 70)
+        // Other stamps fill the page around it without touching the start rect: every candidate overlaps one.
+        let others = [CGRect(x: 0, y: 478, width: 612, height: 314), CGRect(x: 0, y: 0, width: 612, height: 392),
+                      CGRect(x: 0, y: 392, width: 290, height: 86), CGRect(x: 520, y: 392, width: 92, height: 86)]
+        #expect(PlacementMath.avoiding([existing] + others, start, in: Self.letter) == start)
+    }
+
+    @Test func secondOverlappedStampIsTriedWhenTheFirstHasNoRoom() {
+        // Two stamps stacked over the start rect: around the first there is no room, above the second there is.
+        let first = CGRect(x: 300, y: 400, width: 200, height: 70)
+        let second = CGRect(x: 300, y: 380, width: 200, height: 160)
+        let start = CGRect(x: 310, y: 405, width: 200, height: 70)
+        let walls = [CGRect(x: 0, y: 380, width: 290, height: 160), CGRect(x: 520, y: 380, width: 92, height: 160),
+                     CGRect(x: 0, y: 0, width: 612, height: 372)]
+        #expect(PlacementMath.avoiding([first, second] + walls, start, in: Self.letter)
+                == CGRect(x: 310, y: 548, width: 200, height: 70))
+    }
+
     // MARK: Placement memory
 
     @Test func memoryNearestCorner() {

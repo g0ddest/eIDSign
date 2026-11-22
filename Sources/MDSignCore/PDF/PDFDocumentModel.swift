@@ -23,6 +23,9 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
     public let signedFieldCount: Int
     /// Parallel to `signatureFieldNames`: the resolved `/V` dictionary of each field, nil when unsigned.
     let signatureValues: [PDFDict?]
+    /// Parallel to `signatureFieldNames`: the field's widget (the field itself when merged, else its first widget kid)
+    /// and the object holding it when indirect; nil when the field has no widget.
+    let signatureWidgets: [(ref: ObjRef?, widget: PDFDict)?]
 
     private let allFieldNames: Set<String>
     /// Per page (same order as `pages`): the object holding the page's /Annots array when it is indirect.
@@ -47,8 +50,8 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
 
         var fields = FieldWalker(reader: reader, limit: file.objectRefs.count)
         if let fieldArray = reader.dict(catalog["AcroForm"])?["Fields"] {
-            for (_, node) in fields.claim(reader.array(fieldArray) ?? []) {
-                fields.visit(node, parentName: nil, inheritedType: nil, depth: 0)
+            for (ref, node) in fields.claim(reader.array(fieldArray) ?? []) {
+                fields.visit(node, ref: ref, parentName: nil, inheritedType: nil, depth: 0)
             }
         }
 
@@ -61,6 +64,7 @@ public final class PDFDocumentModel: @unchecked Sendable {   // immutable after 
         self.signatureFieldNames = fields.signatureNames
         self.signedFieldCount = fields.signedCount
         self.signatureValues = fields.signatureValues
+        self.signatureWidgets = fields.signatureWidgets
         self.allFieldNames = fields.allNames
     }
 
@@ -246,6 +250,7 @@ private struct FieldWalker {
     var signatureNames: [String] = []
     var signedCount = 0
     var signatureValues: [PDFDict?] = []
+    var signatureWidgets: [(ref: ObjRef?, widget: PDFDict)?] = []
     var allNames: Set<String> = []
     private var visited: Set<ObjRef> = []
     private var count = 0
@@ -267,7 +272,7 @@ private struct FieldWalker {
         return result
     }
 
-    mutating func visit(_ node: PDFDict, parentName: String?, inheritedType: String?, depth: Int) {
+    mutating func visit(_ node: PDFDict, ref: ObjRef?, parentName: String?, inheritedType: String?, depth: Int) {
         guard depth <= PDFDocumentModel.maxDepth, count < limit else { return }
         count += 1
 
@@ -288,9 +293,16 @@ private struct FieldWalker {
                 let value = reader.dict(node["V"])
                 signatureValues.append(value)
                 if value != nil { signedCount += 1 }
+                signatureWidgets.append(Self.isWidget(node, reader) ? (ref, node)
+                                        : kids.first { Self.isWidget($0.node, reader) }.map { ($0.ref, $0.node) })
             }
         }
-        for kid in kids { visit(kid.node, parentName: name, inheritedType: type, depth: depth + 1) }
+        for kid in kids { visit(kid.node, ref: kid.ref, parentName: name, inheritedType: type, depth: depth + 1) }
+    }
+
+    /// A widget annotation: `/Subtype /Widget`, or (writers omit it) a `/Rect` on the field.
+    private static func isWidget(_ node: PDFDict, _ reader: Reader) -> Bool {
+        reader.resolve(node["Subtype"]).nameValue == "Widget" || node["Rect"] != nil
     }
 }
 

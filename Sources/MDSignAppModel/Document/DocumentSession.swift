@@ -22,7 +22,8 @@ public final class DocumentSession {
     public let data: Data
     public let analysis: DocumentAnalysis
 
-    /// At opening: the remembered placement, else `PlacementMemory.initial` at the template's canvas width.
+    /// At opening: the remembered placement, else `PlacementMemory.initial` at the template's canvas width; moved off
+    /// the stamps of signatures already on that page (`PlacementMath.avoiding`).
     public private(set) var placement: StampPlacement
     public var isVisible = true
 
@@ -61,9 +62,23 @@ public final class DocumentSession {
         // Nothing remembered yet: the template's own size, not the initial 200 pt width.
         if settings.placementMemory == nil, let canvas = defaultTemplate?.canvas { memory.width = CGFloat(canvas.width) }
         let pages = analysis.pages
-        placement = memory.placement(
+        let initial = memory.placement(
             pageCount: pages.count, geometry: { pages.indices.contains($0) ? pages[$0] : Self.fallbackPage },
             aspect: aspect)
+        placement = Self.avoidingExistingStamps(initial, analysis: analysis)
+    }
+
+    /// Only at opening, and never remembered: the person's own moves are what `PlacementMemory` keeps.
+    private static func avoidingExistingStamps(_ p: StampPlacement, analysis: DocumentAnalysis) -> StampPlacement {
+        guard analysis.pages.indices.contains(p.pageIndex) else { return p }
+        let geometry = analysis.pages[p.pageIndex]
+        let stamps = analysis.existingSignatures.compactMap { signature -> CGRect? in
+            guard signature.pageIndex == p.pageIndex, let rect = signature.rect else { return nil }
+            return geometry.visibleRect(fromPage: rect)
+        }
+        guard !stamps.isEmpty else { return p }
+        return StampPlacement(pageIndex: p.pageIndex,
+                              rect: PlacementMath.avoiding(stamps, p.rect, in: geometry.visibleSize))
     }
 
     // MARK: Resolved values

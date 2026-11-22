@@ -48,6 +48,13 @@ import Testing
                                library: library, settings: settings, card: card, now: { now })
     }
 
+    /// A session over `pages` with the given signatures already in the document (no file behind it).
+    func session(pages: [PageGeometry], existing: [ExistingSignature]) -> DocumentSession {
+        let analysis = DocumentAnalysis(model: nil, issue: nil, pages: pages, existingSignatures: existing, isPDFA1: false)
+        return DocumentSession(sourceURL: URL(fileURLWithPath: "/tmp/signed.pdf"), data: Data(), analysis: analysis,
+                               library: library, settings: settings, card: card)
+    }
+
     /// Replaces the default template by one with the given reason, location and elements.
     func customTemplate(name: String = "T", reason: String? = nil, location: String? = nil,
                         elements: [StampElement] = []) throws -> UUID {
@@ -72,6 +79,60 @@ import Testing
         #expect(s.template?.template.seedID == "default-moldsign")
         #expect(s.placement.rect.size == CGSize(width: 196, height: 56))
         #expect(s.placement.rect.minY == 36)   // the usual default place: 36 pt from the bottom
+    }
+
+    // MARK: Existing stamps (a second signature)
+
+    private static let letter = CGRect(x: 0, y: 0, width: 612, height: 792)
+
+    private static func signature(page: Int?, rect: CGRect?) -> ExistingSignature {
+        ExistingSignature(fieldName: "Signature1", signerName: "Ion Popescu", signingDate: nil, pageIndex: page, rect: rect)
+    }
+
+    @Test func initialPlacementAvoidsAnExistingStamp() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let pages = Array(repeating: PageGeometry(cropBox: Self.letter, rotation: 0), count: 3)
+        let base = env.session(pages: pages, existing: []).placement
+        #expect(base == StampPlacement(pageIndex: 2, rect: CGRect(x: 376, y: 36, width: 200, height: 70)))
+        // The first signature where the default stamp would go: the new one goes right above it, 8 pt apart.
+        let s = env.session(pages: pages, existing: [Self.signature(page: 2, rect: base.rect)])
+        #expect(s.placement == StampPlacement(pageIndex: 2, rect: CGRect(x: 376, y: 114, width: 200, height: 70)))
+        #expect(env.settings.placementMemory == nil, "the avoidance is not a move of the person's own")
+    }
+
+    @Test func existingStampOnAnotherPageChangesNothing() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let pages = Array(repeating: PageGeometry(cropBox: Self.letter, rotation: 0), count: 3)
+        let base = env.session(pages: pages, existing: []).placement
+        let s = env.session(pages: pages, existing: [Self.signature(page: 1, rect: base.rect),
+                                                     Self.signature(page: nil, rect: nil)])
+        #expect(s.placement == base)
+    }
+
+    @Test func existingStampIsComparedInTheVisibleSpaceOfARotatedPage() throws {
+        let env = try Env(); defer { env.cleanup() }
+        // /Rotate 90 with a CropBox off the origin: the visible page is 720 x 540.
+        let page = PageGeometry(cropBox: CGRect(x: 36, y: 36, width: 540, height: 720), rotation: 90)
+        let base = env.session(pages: [page], existing: []).placement
+        #expect(base.rect == CGRect(x: 484, y: 36, width: 200, height: 70))
+        // The first stamp as the file stores it: in the unrotated page space, where it looks nothing like `base.rect`.
+        let stored = page.pageRect(fromVisible: base.rect)
+        #expect(!stored.intersects(base.rect))
+        let s = env.session(pages: [page], existing: [Self.signature(page: 0, rect: stored)])
+        #expect(s.placement == StampPlacement(pageIndex: 0, rect: CGRect(x: 484, y: 114, width: 200, height: 70)))
+    }
+
+    @Test func templateSwitchDoesNotAvoidAgain() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let pages = [PageGeometry(cropBox: Self.letter, rotation: 0)]
+        let existing = CGRect(x: 100, y: 300, width: 200, height: 70)
+        let s = env.session(pages: pages, existing: [Self.signature(page: 0, rect: existing)])
+        s.setPlacement(StampPlacement(pageIndex: 0, rect: existing))
+        let square = StampTemplate(name: "Square", canvas: StampSize(width: 100, height: 100), elements: [])
+        try env.library.save(square)
+        s.selectedTemplateID = square.id
+        #expect(s.placement.rect.intersects(existing))
+        #expect(s.placement.rect.midX == existing.midX && s.placement.rect.midY == existing.midY)
     }
 
     @Test func rememberedPlacementIsUsed() throws {

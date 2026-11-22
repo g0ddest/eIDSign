@@ -61,4 +61,30 @@ public enum PlacementMath {
         let height = r.width / newAspect
         return clamp(CGRect(x: r.minX, y: r.midY - height / 2, width: r.width, height: height), into: size)
     }
+
+    /// The space kept between a new stamp and an existing one it is moved off.
+    public static let avoidanceGap: CGFloat = 8
+
+    /// `r` moved off the existing stamps `obstacles` (all in the visible space of `r`'s page). Unchanged when it
+    /// overlaps none. Otherwise, around each overlapped stamp in turn: directly above it (`r`'s x), below it, to its
+    /// left (`r`'s y), to its right, `gap` apart; each candidate clamped into the page and taken only when it overlaps
+    /// no obstacle. Unchanged when no candidate is free. Touching edges are not an overlap.
+    public static func avoiding(_ obstacles: [CGRect], _ r: CGRect, in size: CGSize, gap: CGFloat = avoidanceGap) -> CGRect {
+        func isFree(_ c: CGRect) -> Bool { !obstacles.contains { overlaps($0, c) } }
+        for existing in obstacles where overlaps(existing, r) {
+            let candidates = [
+                CGRect(x: r.minX, y: existing.maxY + gap, width: r.width, height: r.height),
+                CGRect(x: r.minX, y: existing.minY - gap - r.height, width: r.width, height: r.height),
+                CGRect(x: existing.minX - gap - r.width, y: r.minY, width: r.width, height: r.height),
+                CGRect(x: existing.maxX + gap, y: r.minY, width: r.width, height: r.height),
+            ]
+            if let free = candidates.lazy.map({ clamp($0, into: size) }).first(where: isFree) { return free }
+        }
+        return r
+    }
+
+    /// The interiors meet: rectangles that only share an edge do not overlap.
+    static func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+        a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
+    }
 }
