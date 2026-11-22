@@ -46,6 +46,13 @@ public final class TemplateLibrary {
         try store.delete(id: id)
     }
 
+    /// A copy of the template `id` under a new id and `name`, right after the original; returns the copy's id.
+    @discardableResult
+    public func duplicate(_ id: UUID, named name: String) throws -> UUID {
+        defer { reload() }
+        return try store.duplicate(id: id, newName: name).id
+    }
+
     public func setDefault(_ id: UUID) throws {
         defer { reload() }
         try store.saveIndex(TemplateLibraryIndex(defaultID: id, order: templates.map(\.template.id)))

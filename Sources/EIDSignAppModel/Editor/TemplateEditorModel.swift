@@ -1,0 +1,349 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import EIDSignCore
+import EIDSignStamp
+import Observation
+
+/// The state of the template editor window. Every committed change is saved to the library at once (there is no
+/// «Save»), so document windows see it immediately; each one is a step on the editor's own `UndoManager`.
+/// Operations on the template list (new, duplicate, delete, default, restore) are not undoable.
+@MainActor @Observable
+public final class TemplateEditorModel {
+    private struct Preview {
+        /// The template as saved when the preview began: what undo returns to.
+        let start: StampTemplate
+        var current: StampTemplate
+    }
+
+    /// At start the library's default. A change clears the element selection and drops an unfinished preview.
+    public var selectedTemplateID: UUID? {
+        didSet {
+            guard selectedTemplateID != oldValue else { return }
+            selection = nil
+            pending = nil
+            saveError = nil
+        }
+    }
+    /// The selected element of `draft`.
+    public var selection: UUID?
+    /// `.card` at start when the card offers an identity; `.card` without one shows the sample data.
+    public var previewSource: PreviewSource
+    /// The last committed change that could not be saved (it was dropped); cleared by the next successful save.
+    public private(set) var saveError: TemplateStoreError?
+
+    @ObservationIgnored private let library: TemplateLibrary
+    @ObservationIgnored private let card: CardStatus
+    @ObservationIgnored private let actionName: (EditorAction) -> String
+    /// A gesture or typing in progress: shown in `draft`, saved and made undoable by `endPreview`.
+    private var pending: Preview?
+
+    /// `actionName` names the undo steps (the app's localized strings).
+    public init(library: TemplateLibrary, card: CardStatus, actionName: @escaping (EditorAction) -> String = { "\($0)" }) {
+        self.library = library
+        self.card = card
+        self.actionName = actionName
+        selectedTemplateID = library.defaultID
+        previewSource = Self.identity(of: card) != nil ? .card : .sample
+    }
+
+    // MARK: Derived state
+
+    /// The working copy of the selected template: the library's version, or the preview in progress.
+    public var draft: StampTemplate? { pending?.current ?? loaded?.template }
+
+    /// The selected template as loaded from disk, with its images and problems; nil when it is not in the library.
+    public var loaded: LoadedTemplate? {
+        guard let selectedTemplateID else { return nil }
+        return library.templates.first { $0.template.id == selectedTemplateID }
+    }
+
+    /// The card's certificate (with `.card` and an identity) or the sample, the draft's reason and location, now.
+    public var previewData: StampData {
+        let identity = previewSource == .card ? Self.identity(of: card) : nil
+        return StampData(identity: identity, reason: draft?.reason ?? "", location: draft?.location ?? "", date: .now)
+    }
+
+    /// Top to bottom (the reverse of `elements`).
+    public var layers: [LayerInfo] {
+        guard let draft else { return [] }
+        let problems = Set(loaded?.problems ?? [])
+        let data = previewData
+        return draft.elements.reversed().map { element in
+            switch element.content {
+            case .text(let content):
+                LayerInfo(id: element.id, kind: .text, title: String(content.text.prefix { !$0.isNewline }),
+                          hasProblem: false)
+            case .image(let content):
+                LayerInfo(id: element.id, kind: .image, title: content.fileName,
+                          hasProblem: problems.contains(.missingImage(content.fileName))
+                              || problems.contains(.unreadableImage(content.fileName)))
+            case .shape(let content):
+                LayerInfo(id: element.id, kind: content.kind == .rectangle ? .rectangle : .line, title: "",
+                          hasProblem: false)
+            case .qr(let content):
+                LayerInfo(id: element.id, kind: .qr, title: "", hasProblem: Self.isTooLong(content, data: data))
+            }
+        }
+    }
+
+    /// Elements reaching outside the canvas.
+    public var overflowing: Set<UUID> { draft?.overflowingElementIDs() ?? [] }
+
+    /// Library-wide first (skipped folders, an unreadable index), then the selected template's: its problems on
+    /// disk, how many elements overflow, then per element, top to bottom, QR codes too long and text that does not fit.
+    public var warnings: [EditorWarning] {
+        var result: [EditorWarning] = library.skipped.map { .skippedTemplate(directoryName: $0.directoryName, $0.reason) }
+        if library.indexUnreadable { result.append(.indexUnreadable) }
+        result += (loaded?.problems ?? []).map(EditorWarning.templateProblem)
+        guard let draft else { return result }
+        let overflowCount = draft.overflowingElementIDs().count
+        if overflowCount > 0 { result.append(.overflowingElements(overflowCount)) }
+        let data = previewData
+        let notFitting = draft.textOverflowIDs(data: data)
+        for element in draft.elements.reversed() {
+            switch element.content {
+            case .qr(let content) where Self.isTooLong(content, data: data):
+                result.append(.qrTooLong(elementID: element.id))
+            case .text where notFitting.contains(element.id):
+                result.append(.textDoesNotFit(elementID: element.id))
+            default:
+                break
+            }
+        }
+        return result
+    }
+
+    /// The topmost element at `point` (canvas points, y down).
+    public func element(at point: CGPoint) -> UUID? {
+        draft?.topmostElement(at: point)
+    }
+
+    // MARK: Editing
+
+    /// One step: applies `change` to the draft (an unfinished preview included), saves it and registers its undo.
+    /// No change, no step. A failed save drops the change and sets `saveError`.
+    public func commit(_ action: EditorAction, undoManager: UndoManager?, _ change: (inout StampTemplate) -> Void) {
+        _ = try? apply(action, undoManager: undoManager, change)
+    }
+
+    /// A gesture or typing in progress: changes the draft only; nothing is saved or undoable until `endPreview`.
+    public func preview(_ change: (inout StampTemplate) -> Void) {
+        guard let saved = loaded?.template else { return }
+        var state = pending ?? Preview(start: saved, current: saved)
+        change(&state.current)
+        pending = state
+    }
+
+    /// Saves everything since the first `preview` as one step.
+    public func endPreview(_ action: EditorAction, undoManager: UndoManager?) {
+        guard let state = pending else { return }
+        pending = nil
+        _ = try? record(action, from: state.start, to: state.current, undoManager: undoManager)
+    }
+
+    /// New elements go on top and become the selection.
+    public func addText(undoManager: UndoManager?) {
+        guard let canvas = draft?.canvas else { return }
+        try? add(ElementDefaults.text(in: canvas), .addText, undoManager: undoManager)
+    }
+
+    public func addShape(_ kind: ShapeKind, undoManager: UndoManager?) {
+        guard let canvas = draft?.canvas else { return }
+        try? add(ElementDefaults.shape(kind, in: canvas), .addShape, undoManager: undoManager)
+    }
+
+    public func addQR(undoManager: UndoManager?) {
+        guard let canvas = draft?.canvas else { return }
+        try? add(ElementDefaults.qr(in: canvas), .addQR, undoManager: undoManager)
+    }
+
+    /// Stores the PNG or JPEG next to the template and adds it on top, centred at `point` (canvas points, y down)
+    /// or on the canvas. Throws `TemplateStoreError`; an image that is refused changes nothing.
+    public func addImage(data: Data, fileName: String, at point: CGPoint?, undoManager: UndoManager?) throws {
+        try addStoredImage(data, preferredName: fileName, at: point, action: .addImage, undoManager: undoManager)
+    }
+
+    /// MoldSign's coat of arms as a new image element on top.
+    public func addEmblem(undoManager: UndoManager?) throws {
+        try addStoredImage(DefaultTemplates.moldSignEmblemPNG, preferredName: DefaultTemplates.moldSignImageName,
+                           at: nil, action: .addEmblem, undoManager: undoManager)
+    }
+
+    public func bringSelectionToFront(undoManager: UndoManager?) {
+        guard let id = selection else { return }
+        commit(.arrange, undoManager: undoManager) { $0.bringToFront(id) }
+    }
+
+    public func sendSelectionToBack(undoManager: UndoManager?) {
+        guard let id = selection else { return }
+        commit(.arrange, undoManager: undoManager) { $0.sendToBack(id) }
+    }
+
+    public func deleteSelection(undoManager: UndoManager?) {
+        guard let id = selection else { return }
+        commit(.delete, undoManager: undoManager) { $0.remove(id) }
+        dropStaleSelection()
+    }
+
+    /// The copy (4 pt right and down, just above) becomes the selection.
+    public func duplicateSelection(undoManager: UndoManager?) {
+        guard let id = selection else { return }
+        var copy: UUID?
+        commit(.duplicate, undoManager: undoManager) { copy = $0.duplicate(id) }
+        select(copy)
+    }
+
+    /// `points` in canvas points, y down.
+    public func nudgeSelection(by points: CGSize, undoManager: UndoManager?) {
+        guard let id = selection else { return }
+        commit(.nudge, undoManager: undoManager) { $0.nudge(id, by: points) }
+    }
+
+    /// Offsets in `layers` (top to bottom), as a list's `onMove` gives them.
+    public func moveLayers(fromOffsets: IndexSet, toOffset: Int, undoManager: UndoManager?) {
+        commit(.reorder, undoManager: undoManager) { $0.moveLayers(fromOffsets: fromOffsets, toOffset: toOffset) }
+    }
+
+    /// Elements keep their geometry in points; what no longer fits overflows.
+    public func setCanvasSize(_ size: StampSize, undoManager: UndoManager?) {
+        commit(.canvasSize, undoManager: undoManager) { $0.resizeCanvas(to: size) }
+    }
+
+    // MARK: Template list (not undoable)
+
+    /// A 200 x 70 pt template with one default text element, saved at once (images need its folder) and selected.
+    public func newTemplate(named name: String) throws {
+        let canvas = StampSize(width: 200, height: 70)
+        let template = StampTemplate(name: name, canvas: canvas, elements: [ElementDefaults.text(in: canvas)])
+        try library.save(template)
+        selectedTemplateID = template.id
+    }
+
+    /// The copy comes right after the original and is selected.
+    public func duplicateSelectedTemplate(named name: String) throws {
+        guard let id = selectedTemplateID else { return }
+        selectedTemplateID = try library.duplicate(id, named: name)
+    }
+
+    /// Clears the undo stack and selects the default template (the first one left when it was the default).
+    public func deleteSelectedTemplate(undoManager: UndoManager?) throws {
+        guard let id = selectedTemplateID else { return }
+        defer { selectDefaultIfGone() }
+        try library.delete(id)
+        undoManager?.removeAllActions()
+    }
+
+    public func setDefault(_ id: UUID) throws {
+        try library.setDefault(id)
+    }
+
+    /// Adds the built-in templates that are missing (and repairs an unreadable index); the selection stays, or
+    /// becomes the default when there was none.
+    public func restoreDefaults() throws {
+        defer { selectDefaultIfGone() }
+        try library.restoreDefaults()
+    }
+
+    // MARK: Private
+
+    private static func identity(of card: CardStatus) -> SigningIdentity? {
+        guard case .card(let info) = card.state else { return nil }
+        return SigningIdentity.preferred(info.identities)
+    }
+
+    /// Non-empty text that a QR code cannot hold (an empty QR draws nothing and is not a problem).
+    private static func isTooLong(_ content: QRContent, data: StampData) -> Bool {
+        let text = Placeholders.substitute(content.text, data: data)
+        return !text.isEmpty && !StampRenderer.canEncodeQR(text)
+    }
+
+    private static func pixelSize(of data: Data) -> CGSize {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return .zero }
+        return CGSize(width: width, height: height)
+    }
+
+    /// `commit` that throws the save error.
+    @discardableResult
+    private func apply(_ action: EditorAction, undoManager: UndoManager?, _ change: (inout StampTemplate) -> Void) throws
+        -> Bool
+    {
+        guard let saved = loaded?.template, var edited = draft else { return false }
+        change(&edited)
+        pending = nil
+        return try record(action, from: saved, to: edited, undoManager: undoManager)
+    }
+
+    /// Saves `edited` and registers the undo back to `saved`. False when nothing changed.
+    private func record(_ action: EditorAction, from saved: StampTemplate, to edited: StampTemplate,
+                        undoManager: UndoManager?) throws -> Bool {
+        guard edited != saved, edited.id == saved.id else { return false }
+        try save(edited)
+        registerUndo(back: saved, name: actionName(action), undoManager: undoManager)
+        return true
+    }
+
+    private func save(_ template: StampTemplate) throws {
+        do {
+            try library.save(template)
+            saveError = nil
+        } catch {
+            let failure = error as? TemplateStoreError ?? .io(error.localizedDescription)
+            saveError = failure
+            throw failure
+        }
+    }
+
+    private func registerUndo(back previous: StampTemplate, name: String, undoManager: UndoManager?) {
+        // Weak: the manager owns this closure, so a strong capture would be a cycle.
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] model in
+            MainActor.assumeIsolated { model.restore(previous, name: name, undoManager: undoManager) }
+        }
+        undoManager?.setActionName(name)
+    }
+
+    /// Undo and redo: selects the template, puts `value` back, saves it and registers the opposite step.
+    /// A template that is no longer in the library is left alone.
+    private func restore(_ value: StampTemplate, name: String, undoManager: UndoManager?) {
+        guard let current = library.templates.first(where: { $0.template.id == value.id })?.template else { return }
+        selectedTemplateID = value.id
+        pending = nil
+        guard (try? save(value)) != nil else { return }
+        registerUndo(back: current, name: name, undoManager: undoManager)
+        dropStaleSelection()
+    }
+
+    private func add(_ element: StampElement, _ action: EditorAction, undoManager: UndoManager?) throws {
+        var inserted: UUID?
+        try apply(action, undoManager: undoManager) { inserted = $0.insert(element, above: nil) }
+        select(inserted)
+    }
+
+    private func addStoredImage(_ data: Data, preferredName: String, at point: CGPoint?, action: EditorAction,
+                                undoManager: UndoManager?) throws {
+        guard let id = selectedTemplateID, let canvas = draft?.canvas else { return }
+        let fileName = try library.saveImage(data, preferredName: preferredName, templateID: id)
+        let element = ElementDefaults.image(fileName: fileName, pixelSize: Self.pixelSize(of: data), in: canvas,
+                                            centeredAt: point)
+        try add(element, action, undoManager: undoManager)
+    }
+
+    /// Selects `id` when the draft has it.
+    private func select(_ id: UUID?) {
+        guard let id, draft?.elements.contains(where: { $0.id == id }) == true else { return }
+        selection = id
+    }
+
+    private func dropStaleSelection() {
+        guard let id = selection, draft?.elements.contains(where: { $0.id == id }) != true else { return }
+        selection = nil
+    }
+
+    private func selectDefaultIfGone() {
+        if loaded == nil { selectedTemplateID = library.defaultID }
+    }
+}
