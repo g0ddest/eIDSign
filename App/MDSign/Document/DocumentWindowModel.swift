@@ -26,11 +26,15 @@ final class DocumentWindowModel {
     private(set) var result: SigningOutcome?
     private(set) var resultDetails = ResultDetails()
     /// The signing sheet while it is shown (spec UI §3).
-    private(set) var sheet: SigningSheetModel?
+    private(set) var sheet: SigningSheetModel? {
+        didSet { holdCard() }
+    }
     /// Where the shown sheet saves; its summary names it.
     private(set) var sheetDestination: SaveDestination = .nextToOriginal
     /// Between «Подписать…» and the sheet (the save panel, the provider): a second request does nothing.
-    private(set) var startingSheet = false
+    private(set) var startingSheet = false {
+        didSet { holdCard() }
+    }
     /// From a finished signing until the signed file's window has taken over (up to 5 s): no second signing meanwhile.
     private(set) var switching = false
     /// The window's own undo manager: the document's would mark this read-only document as edited.
@@ -53,6 +57,11 @@ final class DocumentWindowModel {
     /// What this window has added to `AppModel.signingActivity` (G16).
     @ObservationIgnored private var countsActiveSigning = false
     @ObservationIgnored private var countsUnsavedResult = false
+
+    /// While the sheet starts or is shown it holds the card's provider: the app does not re-initialize the driver.
+    private func holdCard() {
+        app.signingActivity.setSheet(sheet != nil || startingSheet, for: self)
+    }
 
     var pageCount: Int { pdfDocument.map { $0.isLocked ? 0 : $0.pageCount } ?? 0 }
 

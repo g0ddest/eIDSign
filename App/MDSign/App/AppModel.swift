@@ -5,6 +5,7 @@ import MDSignStamp
 import Network
 import Observation
 import Foundation
+import os
 
 /// What is being signed right now; the signing flow updates it, and quitting consults it.
 @MainActor @Observable
@@ -13,6 +14,15 @@ final class SigningActivity {
     var activeSignings = 0
     /// Signed files that exist only in memory (timestamp failed, saving failed).
     var unsavedResults = 0
+    /// Windows whose signing sheet is starting or shown: the sheet holds the card's provider, which keeps the driver
+    /// initialized. Weak, so a window that goes away drops out by itself.
+    @ObservationIgnored private let sheetWindows = NSHashTable<AnyObject>.weakObjects()
+
+    func setSheet(_ shown: Bool, for window: AnyObject) {
+        if shown { sheetWindows.add(window) } else { sheetWindows.remove(window) }
+    }
+
+    var hasSheet: Bool { !sheetWindows.allObjects.isEmpty }
 }
 
 /// Wires the package into the app: settings, templates, card monitor, window presence.
@@ -46,6 +56,10 @@ final class AppModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var pendingOpenAtLaunch: URL?
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
+    @ObservationIgnored private var cardWatcher: CardPresenceWatcher?
+    @ObservationIgnored private var reinitPolicy = CardReinitPolicy()
+    @ObservationIgnored private var reinitTimer: Task<Void, Never>?
+    @ObservationIgnored private var reinitRunning = false
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -110,6 +124,7 @@ final class AppModel {
         observeWindowPresence()
         observeActivation()
         observeNetwork()
+        watchCardPresence()
         Task {
             await applyDriver(force: true)
             await monitor.run()
@@ -137,13 +152,85 @@ final class AppModel {
     }
 
     /// A newly installed driver is picked up when the person comes back to MDSign: one load attempt per activation.
+    /// Without a card, the driver is re-initialized instead (at most every 5 s): the fallback for a card inserted after
+    /// launch when CryptoTokenKit reports nothing.
     private func observeActivation() {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, Messages.isDriverProblem(self.card.state) else { return }
-                Task { await self.applyDriver(force: true) }
+                guard let self else { return }
+                if Messages.isDriverProblem(self.card.state) {
+                    Task { await self.applyDriver(force: true) }
+                } else if let attempt = self.reinitPolicy.activation(at: .now, state: self.card.state,
+                                                                     busy: self.cardBusy) {
+                    self.runReinit(attempt)
+                }
             }
+        }
+    }
+
+    // MARK: A card inserted after launch
+
+    /// The Bit4id driver sees only the tokens present at C_Initialize. When macOS reports a reader change or a card
+    /// in a reader, and the card is not seen, the driver is finalized and initialized again (`CardReinitPolicy`).
+    private func watchCardPresence() {
+        let watcher = CardPresenceWatcher { [weak self] event in
+            guard let self else { return }
+            Self.cardLog.info("card watcher: \(event == .slotBecameValid ? "validCard" : "slots", privacy: .public)")
+            reinitPolicy.cardEvent(event == .slotBecameValid ? .validCard : .slots, at: .now)
+            scheduleReinitCheck()
+        }
+        watcher.start()
+        cardWatcher = watcher
+    }
+
+    private static let cardLog = Logger(subsystem: "md.mdsign", category: "card")
+
+    /// No re-init while a signing runs or a signing sheet holds the provider, while the monitor is paused, before the
+    /// first card check after choosing the driver, or while a re-init is running.
+    private var cardBusy: Bool {
+        signingActivity.activeSignings > 0 || signingActivity.hasSheet || !polling || !cardChecked || reinitRunning
+    }
+
+    /// Wakes up when the policy's next attempt is due; an attempt waiting for the card to be free is looked at again
+    /// every 0.5 s (main actor only, no PKCS#11 call).
+    private func scheduleReinitCheck() {
+        reinitTimer?.cancel()
+        reinitTimer = nil
+        guard let due = reinitPolicy.nextDue else { return }
+        let now = ContinuousClock.now
+        let wake = due > now ? due : now + .milliseconds(500)
+        reinitTimer = Task { [weak self] in
+            try? await Task.sleep(until: wake, clock: .continuous)
+            guard !Task.isCancelled, let self else { return }
+            if let attempt = reinitPolicy.due(at: .now, state: card.state, busy: cardBusy) { runReinit(attempt) }
+            scheduleReinitCheck()
+        }
+    }
+
+    private func runReinit(_ attempt: CardReinitPolicy.Attempt) {
+        reinitRunning = true
+        Task {
+            await reinitializeDriver(attempt)
+            reinitRunning = false
+            scheduleReinitCheck()
+        }
+    }
+
+    /// `CardMonitor.reinitialize()` (old backend released → C_Finalize; new one → C_Initialize), then a fresh poll. A
+    /// driver choice made meanwhile wins (its own `applyDriver` shows the state).
+    private func reinitializeDriver(_ attempt: CardReinitPolicy.Attempt) async {
+        let generation = driverGeneration
+        let done = await monitor.reinitialize()
+        let change = await monitor.refreshRevision()
+        guard generation == driverGeneration else { return }
+        card.apply(change)
+        let reason = attempt.reason.rawValue, number = attempt.number
+        let after = CardReinitPolicy.logKind(change.state)
+        if done {
+            Self.cardLog.info("card reinit: reason=\(reason, privacy: .public) attempt=\(number, privacy: .public) state-after=\(after, privacy: .public)")
+        } else {
+            Self.cardLog.info("card reinit: reason=\(reason, privacy: .public) attempt=\(number, privacy: .public) refused state-after=\(after, privacy: .public)")
         }
     }
 

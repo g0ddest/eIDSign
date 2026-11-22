@@ -44,6 +44,7 @@ public actor CardMonitor {
     private let makeBackend: @Sendable (String) throws -> any CardBackend
     private let onChange: @Sendable (CardStateRevision) -> Void
     private var backend: (any CardBackend)?
+    private var driverPath: String?             // the path `backend` was made from
     private var generation = 0                  // bumped by setDriver: a poll started earlier is discarded
     private var knownTokens: [TokenKey]?        // token set the cached identities belong to
     private var failedTokens: [TokenKey]?       // token set whose identities failed to read: no «reading» again for it
@@ -71,12 +72,45 @@ public actor CardMonitor {
         knownTokens = nil
         failedTokens = nil
         cachedIdentities = []
-        guard let path = choice.loadablePath else { return update(.noDriver) }
+        driverPath = choice.loadablePath
+        guard let path = driverPath else { return update(.noDriver) }
         do {
             backend = try makeBackend(path)
             update(.noCard)
         } catch {
             update(.driverFailed(path: path))
+        }
+    }
+
+    /// Drops the backend and makes a new one from the same path, so the library is finalized and initialized again: the
+    /// Bit4id driver sees only the tokens present at `C_Initialize`. A poll in flight is waited for first, so its
+    /// reference to the old backend is gone before the new one is made (the registry's count reaches 0, `C_Finalize`
+    /// runs, then `C_Initialize`). Refused (false) while paused — no PKCS#11 call during a signing — and without a
+    /// backend; also false when a pause or `setDriver` came in meanwhile (a pause keeps the old backend). The state is
+    /// kept; the next poll reads the token again (`.reading`, then `.card`). Anything else holding the backend's
+    /// provider (a signing sheet) keeps the library initialized, so the caller does not re-init while one exists.
+    public func reinitialize() async -> Bool {
+        guard pauseCount == 0, backend != nil, let path = driverPath else { return false }
+        generation += 1                         // a poll started earlier is discarded
+        let started = generation
+        var old = backend
+        backend = nil                           // a poll starting meanwhile finds no backend and reads nothing
+        if let running = pollTask { await running.value }
+        guard started == generation else { return false }       // setDriver took over
+        guard pauseCount == 0 else {
+            backend = old
+            return false
+        }
+        knownTokens = nil
+        failedTokens = nil
+        cachedIdentities = []
+        old = nil                               // the last reference: C_Finalize before the new C_Initialize
+        do {
+            backend = try makeBackend(path)
+            return true
+        } catch {
+            update(.driverFailed(path: path))
+            return false
         }
     }
 
