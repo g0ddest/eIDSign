@@ -104,7 +104,7 @@ import XCTest
     }
 
     private func sendReopen() throws {
-        let bundle = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "md.mdsign.app").first?.bundleURL,
+        let bundle = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "md.mdsign.app.debug").first?.bundleURL,
                                    "no running MDSign")
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")

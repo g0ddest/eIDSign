@@ -263,8 +263,8 @@ import XCTest
     }
 
     func testLanguageChoicePersists() {
-        // The choice writes AppleLanguages into the app's own defaults domain, which the real MDSign shares: a reset
-        // launch puts it back, even when an assertion below fails.
+        // The choice writes AppleLanguages into the test's defaults suite (never the app's real domain); a reset
+        // launch clears it, even when an assertion below fails.
         addTeardownBlock { [self] in launch().terminate() }
         let app = launch()
         let window = openSettings(app)

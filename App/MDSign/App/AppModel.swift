@@ -52,7 +52,12 @@ final class AppModel {
         pendingOpenAtLaunch = environment.openAtLaunch
         let suiteDefaults = environment.defaultsSuite.flatMap { UserDefaults(suiteName: $0) }
         defaults = suiteDefaults ?? .standard
+        #if DEBUG
+        // A test run (its own suite) never writes AppleLanguages to the app's real domain.
+        settings = AppSettings(defaults: defaults, languageDefaults: suiteDefaults ?? .standard)
+        #else
         settings = AppSettings(defaults: defaults, languageDefaults: .standard)
+        #endif
         if environment.resetState {
             settings.reset()
             try? FileManager.default.removeItem(at: environment.appSupportDirectory)

@@ -29,6 +29,8 @@ targets:
       base: { PRODUCT_NAME: MDSign, PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.app, MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1",
               ENABLE_HARDENED_RUNTIME: YES, OTHER_CODE_SIGN_FLAGS: "-o runtime", LOCALIZATION_PREFERS_STRING_CATALOGS: YES, SWIFT_EMIT_LOC_STRINGS: YES,
               ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
+      # Debug has its own id: UI tests terminate and reset whatever runs as md.mdsign.app — the user's Release copy.
+      configs: { Debug: { PRODUCT_BUNDLE_IDENTIFIER: md.mdsign.app.debug } }
   MDSignUITests:
     type: bundle.ui-testing
     platform: macOS
