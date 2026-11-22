@@ -609,9 +609,14 @@ extension Messages {
         }
     }
 
-    /// The canvas size in the editor's footer, e.g. «200 × 70 pt».
-    static func stampSize(_ size: StampSize) -> String {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).grouping(.never)
-        return "\(size.width.formatted(format)) × \(size.height.formatted(format)) pt"
+    /// The title of the alert for a file from «Из файла…» or dropped on the canvas that could not be added.
+    static var imageNotAdded: String { String(localized: "Couldn't add the image.") }
+
+    /// Why: the store's own reason for a file it refuses, otherwise one plain sentence.
+    static func imageErrorDetail(_ error: TemplateStoreError) -> String {
+        switch error {
+        case .unsupportedImage, .imageTooLarge: storeErrorDetail(error)
+        default: String(localized: "The file couldn't be read or saved with the template.")
+        }
     }
 }

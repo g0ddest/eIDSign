@@ -12,6 +12,10 @@ struct TemplateEditorWindow: View {
     @State private var model: TemplateEditorModel
     /// An image that could not be stored (the coat of arms): shown like a failed save.
     @State private var actionError: TemplateStoreError?
+    /// A file from «Из файла…» or dropped on the canvas that could not be added.
+    @State private var imageError: TemplateStoreError?
+    /// Bumped after an element is added, so the canvas takes the keys (arrows, ⌫) without a click first.
+    @State private var canvasFocusRequest = 0
     /// Bumped when the undo manager's stacks change, so ↶ / ↷ follow `canUndo` / `canRedo`.
     @State private var undoRevision = 0
     private let app: AppModel
@@ -30,9 +34,14 @@ struct TemplateEditorWindow: View {
             VStack(spacing: 0) {
                 PreviewSourceBar(model: model)
                 Divider()
-                EditorCanvasPreview(model: model)
+                EditorCanvas(model: model, focusRequest: canvasFocusRequest) { imageError = $0 }
                 Divider()
                 footer
+            }
+            .alert(Messages.imageNotAdded, isPresented: imageErrorShown, presenting: imageError) { _ in
+                Button(Messages.ok) {}
+            } message: { error in
+                Text(verbatim: Messages.imageErrorDetail(error))
             }
             .inspector(isPresented: .constant(true)) {
                 EditorInspectorShell(model: model)
@@ -43,6 +52,9 @@ struct TemplateEditorWindow: View {
         .frame(minWidth: 900, minHeight: 520)
         .background(WindowAnchor(kind: .editor, presence: app.presence, identifier: AXID.Editor.window))
         .background(EditorUndoBridge(undo: undo, redo: redo, manager: { undoManager }))
+        .focusedSceneValue(\.templateEditor, EditorMenuActions(canDuplicate: model.selection != nil) {
+            model.duplicateSelection(undoManager: undoManager)
+        })
         .onAppear { showRoute(appearing: true) }
         .onChange(of: app.editorRoute.templateID) { _, id in
             if id != nil { showRoute(appearing: false) }
@@ -62,10 +74,11 @@ struct TemplateEditorWindow: View {
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
-            Button { model.addText(undoManager: undoManager) } label: { Label("Text", systemImage: "plus") }
+            Button { model.addText(undoManager: undoManager); added() } label: { Label("Text", systemImage: "plus") }
                 .labelStyle(.titleAndIcon)
                 .accessibilityIdentifier(AXID.Editor.addText)
             Menu {
+                Button("From File…") { importImage() }
                 Button("Coat of Arms (MoldSign)") { addEmblem() }
             } label: {
                 Label("Image", systemImage: "plus")
@@ -73,16 +86,16 @@ struct TemplateEditorWindow: View {
             .labelStyle(.titleAndIcon)
             .accessibilityIdentifier(AXID.Editor.addImage)
             Menu {
-                Button("Rectangle") { model.addShape(.rectangle, undoManager: undoManager) }
+                Button("Rectangle") { model.addShape(.rectangle, undoManager: undoManager); added() }
                     .accessibilityIdentifier(AXID.Editor.addRectangle)
-                Button("Line") { model.addShape(.line, undoManager: undoManager) }
+                Button("Line") { model.addShape(.line, undoManager: undoManager); added() }
                     .accessibilityIdentifier(AXID.Editor.addLine)
             } label: {
                 Label("Shape", systemImage: "plus")
             }
             .labelStyle(.titleAndIcon)
             .accessibilityIdentifier(AXID.Editor.addShape)
-            Button { model.addQR(undoManager: undoManager) } label: {
+            Button { model.addQR(undoManager: undoManager); added() } label: {
                 Label { Text(verbatim: "QR") } icon: { Image(systemName: "plus") }
             }
             .labelStyle(.titleAndIcon)
@@ -104,11 +117,15 @@ struct TemplateEditorWindow: View {
         }
     }
 
+    /// «Размер штампа по умолчанию: [ширина] × [высота] pt»: taken on Return or when the field loses focus; a value
+    /// outside 20…2000 pt goes back to the current one.
     private var footer: some View {
         HStack(spacing: 6) {
             Text("Default stamp size:")
-            Text(verbatim: model.draft.map { Messages.stampSize($0.canvas) } ?? "")
-                .monospacedDigit()
+            CanvasSizeField(model: model, axis: .width)
+            Text(verbatim: "×")
+            CanvasSizeField(model: model, axis: .height)
+            Text(verbatim: "pt")
             Spacer()
             Button("Done") { done() }
                 .accessibilityIdentifier(AXID.Editor.done)
@@ -137,9 +154,46 @@ struct TemplateEditorWindow: View {
     private func addEmblem() {
         do {
             try model.addEmblem(undoManager: undoManager)
+            added()
         } catch {
             actionError = error as? TemplateStoreError ?? .io(error.localizedDescription)
         }
+    }
+
+    /// The new element is selected; the canvas takes the keys for it.
+    private func added() {
+        canvasFocusRequest &+= 1
+    }
+
+    /// «+ Картинка → Из файла…»: a PNG or JPEG from the open panel (in UI tests, `AppEnvironment.testImportFile`).
+    private func importImage() {
+        if let url = app.environment.testImportFile {
+            addImage(from: url)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        let window = NSApp.keyWindow
+        Task { @MainActor in
+            let response = if let window { await panel.beginSheetModal(for: window) } else { await panel.begin() }
+            guard response == .OK, let url = panel.url else { return }
+            addImage(from: url)
+        }
+    }
+
+    private func addImage(from url: URL) {
+        do {
+            try ImageImport.add(url, at: nil, to: model, undoManager: undoManager)
+            added()
+        } catch {
+            imageError = error
+        }
+    }
+
+    private var imageErrorShown: Binding<Bool> {
+        Binding(get: { imageError != nil }, set: { shown in if !shown { imageError = nil } })
     }
 
     private func done() {
@@ -185,10 +239,11 @@ private struct EditorSidebar: View {
             }
             .accessibilityIdentifier(AXID.Editor.templateList)
             Divider()
-            List {
+            List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
                 Section("Layers") {
                     ForEach(Array(model.layers.enumerated()), id: \.element.id) { index, layer in
-                        LayerRow(layer: layer, index: index)
+                        LayerRow(layer: layer, index: index, isSelected: layer.id == model.selection)
+                            .tag(layer.id)
                     }
                 }
             }
@@ -227,15 +282,17 @@ private struct TemplateRow: View {
 private struct LayerRow: View {
     let layer: LayerInfo
     let index: Int
+    let isSelected: Bool
 
     var body: some View {
         Label {
-            Text(verbatim: title).lineLimit(1)
+            Text(verbatim: layer.displayTitle).lineLimit(1)
         } icon: {
             Image(systemName: icon)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: layer.displayTitle))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(AXID.Editor.layer(index))
     }
 
@@ -248,10 +305,14 @@ private struct LayerRow: View {
         case .qr: "qrcode"
         }
     }
+}
 
-    private var title: String {
-        switch layer.kind {
-        case .text, .image: layer.title
+extension LayerInfo {
+    /// The layer's caption in the list and on the canvas: a text's first line, an image's file name, «Рамка»,
+    /// «Линия», «QR-код».
+    var displayTitle: String {
+        switch kind {
+        case .text, .image: title
         case .rectangle: String(localized: "Frame")
         case .line: String(localized: "Line")
         case .qr: String(localized: "QR Code")
@@ -259,7 +320,71 @@ private struct LayerRow: View {
     }
 }
 
-// MARK: - Preview data, canvas, inspector
+/// One side of the canvas in the footer. Shows the template's value while it is not being edited; Return or leaving
+/// the field takes a value in `StampTemplate.canvasSizeRange` (one undo step), anything else goes back.
+private struct CanvasSizeField: View {
+    enum Axis { case width, height }
+
+    let model: TemplateEditorModel
+    let axis: Axis
+    @Environment(\.undoManager) private var undoManager
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(axis == .width ? String(localized: "Width") : String(localized: "Height"), text: $text)
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 56)
+            .focused($focused)
+            .onSubmit {
+                commit()
+                focused = false
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { commit() }
+            }
+            .onChange(of: current, initial: true) { _, value in
+                if !focused { text = Self.format(value) }
+            }
+            .accessibilityIdentifier(axis == .width ? AXID.Editor.canvasWidth : AXID.Editor.canvasHeight)
+    }
+
+    private var current: Double? {
+        guard let canvas = model.draft?.canvas else { return nil }
+        return axis == .width ? canvas.width : canvas.height
+    }
+
+    private func commit() {
+        defer { text = Self.format(current) }
+        guard let canvas = model.draft?.canvas,
+            let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
+            StampTemplate.canvasSizeRange.contains(value)
+        else { return }
+        let size = axis == .width ? StampSize(width: value, height: canvas.height)
+            : StampSize(width: canvas.width, height: value)
+        guard size != canvas else { return }
+        model.setCanvasSize(size, undoManager: undoManager)
+    }
+
+    private static func format(_ value: Double?) -> String {
+        value?.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) ?? ""
+    }
+}
+
+/// Edit-menu actions of the editor window when it is key (R14: ⌘-letter shortcuts are menu items, so they work in
+/// any keyboard layout).
+struct EditorMenuActions {
+    let canDuplicate: Bool
+    let duplicate: @MainActor () -> Void
+}
+
+extension FocusedValues {
+    @Entry var templateEditor: EditorMenuActions?
+}
+
+// MARK: - Preview data, inspector
 
 /// «Данные для превью: С карты / Пример». «С карты» is inactive while the card offers no identity (R13).
 private struct PreviewSourceBar: View {
@@ -308,71 +433,6 @@ private struct PreviewSourcePicker: NSViewRepresentable {
 
         @objc func changed(_ control: NSSegmentedControl) {
             selection.wrappedValue = control.selectedSegment == 0 ? .card : .sample
-        }
-    }
-}
-
-/// The selected template drawn by the stamp renderer, as large as fits with 24 pt margins, on a checkerboard that
-/// shows the transparent background. Task 4 makes it interactive.
-private struct EditorCanvasPreview: View {
-    let model: TemplateEditorModel
-    @Environment(\.displayScale) private var displayScale
-    private static let margin: CGFloat = 24
-
-    var body: some View {
-        GeometryReader { proxy in
-            if let draft = model.draft, draft.canvas.width > 0, draft.canvas.height > 0 {
-                let canvas = CGSize(width: draft.canvas.width, height: draft.canvas.height)
-                let scale = max(0.01, min((proxy.size.width - 2 * Self.margin) / canvas.width,
-                                          (proxy.size.height - 2 * Self.margin) / canvas.height))
-                let size = CGSize(width: canvas.width * scale, height: canvas.height * scale)
-                // The time on the stamp is the current one, as in the document window.
-                TimelineView(.everyMinute) { _ in
-                    let data = model.previewData
-                    ZStack {
-                        Checkerboard()
-                        Image(decorative: render(draft, data: data, size: size), scale: displayScale)
-                            .resizable()
-                            .interpolation(.high)
-                    }
-                    .frame(width: size.width, height: size.height)
-                    .overlay(Rectangle().strokeBorder(Color(nsColor: .separatorColor)))
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text(verbatim: draft.plainText(data: data)))
-                    .accessibilityIdentifier(AXID.Editor.canvas)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .background(Color(nsColor: .underPageBackgroundColor))
-    }
-
-    private func render(_ template: StampTemplate, data: StampData, size: CGSize) -> CGImage {
-        let pixels = CGSize(width: (size.width * displayScale).rounded(.up), height: (size.height * displayScale).rounded(.up))
-        return StampRenderer.render(template, images: model.loaded?.images ?? [:], data: data, pixelSize: pixels,
-                                    opaque: false)
-    }
-}
-
-/// Light squares whatever the appearance: the stamp is printed on paper, so its ink is read against white.
-private struct Checkerboard: View {
-    private static let square: CGFloat = 8
-
-    var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
-            let shade = Color(white: 0.9)
-            var row = 0
-            var y: CGFloat = 0
-            while y < size.height {
-                var x: CGFloat = row.isMultiple(of: 2) ? 0 : Self.square
-                while x < size.width {
-                    context.fill(Path(CGRect(x: x, y: y, width: Self.square, height: Self.square)), with: .color(shade))
-                    x += 2 * Self.square
-                }
-                y += Self.square
-                row += 1
-            }
         }
     }
 }

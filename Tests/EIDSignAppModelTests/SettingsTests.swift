@@ -46,6 +46,16 @@ private struct TestSuite {
         #expect(env.tokenFlagsOverlay == 0 && env.driverOverride == nil && !env.resetState)
     }
 
+    @Test func debugImportFileOverride() {
+        let debug = AppEnvironment.resolve(environment: ["EIDSIGN_TEST_IMPORT_FILE": "/tmp/s.png"], debugBuild: true,
+                                           home: home)
+        #expect(debug.testImportFile == URL(fileURLWithPath: "/tmp/s.png"))
+        #expect(AppEnvironment.resolve(environment: [:], debugBuild: true, home: home).testImportFile == nil)
+        let release = AppEnvironment.resolve(environment: ["EIDSIGN_TEST_IMPORT_FILE": "/tmp/s.png"], debugBuild: false,
+                                             home: home)
+        #expect(release.testImportFile == nil)
+    }
+
     @Test func resetNeedsIsolatedLocations() {
         var noDir = allOverrides; noDir["EIDSIGN_APP_SUPPORT_DIR"] = nil
         var noSuite = allOverrides; noSuite["EIDSIGN_DEFAULTS_SUITE"] = nil

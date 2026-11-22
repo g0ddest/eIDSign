@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 
 /// Base class of the UI tests. Card safety: every launch points the app at SoftHSM (or "none" / a missing path),
@@ -26,9 +28,10 @@ import XCTest
     }
 
     /// `environment`: more variables for this launch; they can't replace the library or the SoftHSM configuration.
+    /// `importFile`: what the editor's «+ Картинка → Из файла…» takes instead of showing the open panel.
     func launch(open: URL? = nil, language: String = "ru", library: String = softHSM, softHSMConf: URL? = nil,
                 tsa: String? = "http://127.0.0.1:18083", tokenFlags: String? = nil, reset: Bool = true,
-                dark: Bool = false, environment: [String: String] = [:]) -> XCUIApplication {
+                dark: Bool = false, importFile: URL? = nil, environment: [String: String] = [:]) -> XCUIApplication {
         precondition(!library.contains("bit4xpki"), "UI tests must never load the real card driver")
         precondition(environment["EIDSIGN_PKCS11_LIBRARY"] == nil && environment["SOFTHSM2_CONF"] == nil,
                      "the library and its configuration come from the parameters")
@@ -44,6 +47,7 @@ import XCTest
         if let tsa { env["EIDSIGN_TSA_URL"] = tsa }
         if let open { env["EIDSIGN_OPEN"] = open.path }
         if let tokenFlags { env["EIDSIGN_TOKEN_FLAGS_OR"] = tokenFlags }
+        if let importFile { env["EIDSIGN_TEST_IMPORT_FILE"] = importFile.path }
         env.merge(environment) { _, extra in extra }
         app.launchEnvironment = env
         // Saved window state would be restored by every later launch and keep SwiftUI from presenting the start window.
@@ -53,6 +57,36 @@ import XCTest
         app.launchArguments = arguments
         app.launch()
         return app
+    }
+
+    /// A 400 × 200 px PNG (a navy band on a transparent background) as runDir/<name>.png.
+    func testImage(name: String) -> URL {
+        let url = runDir.appendingPathComponent("\(name).png")
+        guard let context = CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            XCTFail("no bitmap context for \(name).png")
+            return url
+        }
+        context.setFillColor(CGColor(red: 0.1, green: 0.24, blue: 0.49, alpha: 1))
+        context.fill(CGRect(x: 20, y: 80, width: 360, height: 40))
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else {
+            XCTFail("can't write \(name).png")
+            return url
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        if !CGImageDestinationFinalize(destination) { XCTFail("can't write \(name).png") }
+        return url
+    }
+
+    /// Opens «Правка» and returns its item `key`: an action ("undo:") or a title («Дублировать»). ⌘-letter shortcuts
+    /// are reached through the menu: typeKey does not match key equivalents on a non-Latin input source (R14).
+    func editMenuItem(_ app: XCUIApplication, _ key: String) -> XCUIElement {
+        let menuItem = app.menuBars.menuBarItems["Правка"]
+        if !menuItem.menus.firstMatch.isHittable { menuItem.click() }
+        return menuItem.menus.firstMatch.menuItems[key]
     }
 
     /// A SoftHSM configuration whose token directory is empty: the driver loads, but there is no card.

@@ -16,9 +16,11 @@ public struct AppEnvironment: Sendable, Equatable {
     public var initialTSAURL: String?
     /// `EIDSIGN_OPEN`.
     public var openAtLaunch: URL?
+    /// `EIDSIGN_TEST_IMPORT_FILE`: «+ Картинка → Из файла…» takes this file instead of showing the open panel (UI tests).
+    public var testImportFile: URL?
 
     public init(driverOverride: String?, tokenFlagsOverlay: UInt, appSupportDirectory: URL, defaultsSuite: String?,
-                resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?) {
+                resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?, testImportFile: URL? = nil) {
         self.driverOverride = driverOverride
         self.tokenFlagsOverlay = tokenFlagsOverlay
         self.appSupportDirectory = appSupportDirectory
@@ -26,6 +28,7 @@ public struct AppEnvironment: Sendable, Equatable {
         self.resetState = resetState
         self.initialTSAURL = initialTSAURL
         self.openAtLaunch = openAtLaunch
+        self.testImportFile = testImportFile
     }
 
     public static func resolve(environment: [String: String], debugBuild: Bool, home: URL) -> AppEnvironment {
@@ -48,7 +51,8 @@ public struct AppEnvironment: Sendable, Equatable {
             defaultsSuite: suite,
             resetState: value("EIDSIGN_RESET_STATE") == "1" && supportDir != nil && suite != nil,
             initialTSAURL: value("EIDSIGN_TSA_URL"),
-            openAtLaunch: value("EIDSIGN_OPEN").map { URL(fileURLWithPath: $0) })
+            openAtLaunch: value("EIDSIGN_OPEN").map { URL(fileURLWithPath: $0) },
+            testImportFile: value("EIDSIGN_TEST_IMPORT_FILE").map { URL(fileURLWithPath: $0) })
         #else
         // A build without DEBUG does not even carry the variable names.
         return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,

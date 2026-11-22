@@ -1,13 +1,22 @@
 import SwiftUI
 
-/// The Signature and View menus; File, Edit, Window and Help are the standard ones.
+/// The Signature and View menus and the editor's Edit → Duplicate; File, Edit, Window and Help are otherwise the
+/// standard ones.
 struct EIDSignCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.documentWindow) private var documentWindow
     /// Published by the focused window's view, so the item follows the model (a Commands body alone did not refresh).
     @FocusedValue(\.signingAvailable) private var signingAvailable
+    /// The template editor, when it is the key window.
+    @FocusedValue(\.templateEditor) private var templateEditor
 
     var body: some Commands {
+        CommandGroup(after: .pasteboard) {
+            // R14: a menu key equivalent works in any keyboard layout, unlike a key press handler.
+            Button("Duplicate") { templateEditor?.duplicate() }
+                .keyboardShortcut("d", modifiers: .command)
+                .disabled(templateEditor?.canDuplicate != true)
+        }
         CommandGroup(after: .sidebar) {
             Button("Zoom In") { documentWindow?.stage.zoomIn() }
                 .keyboardShortcut("+", modifiers: .command)

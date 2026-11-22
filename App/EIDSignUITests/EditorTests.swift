@@ -63,13 +63,6 @@ import XCTest
         label.components(separatedBy: text).count - 1
     }
 
-    /// Opens «Правка» and returns its item with the action `action` (e.g. "undo:").
-    private func editMenuItem(_ app: XCUIApplication, _ action: String) -> XCUIElement {
-        let menuItem = app.menuBars.menuBarItems["Правка"]
-        if !menuItem.menus.firstMatch.isHittable { menuItem.click() }
-        return menuItem.menus.firstMatch.menuItems[action]
-    }
-
     private func sourceButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         element(app, AXID.Editor.previewSource).radioButtons[title]
     }
@@ -100,7 +93,8 @@ import XCTest
         XCTAssertFalse(element(app, AXID.Editor.undo).isEnabled, "↶ is active with nothing to undo")
         XCTAssertFalse(element(app, AXID.Editor.redo).isEnabled, "↷ is active with nothing to redo")
         XCTAssertTrue(editorWindow(app).staticTexts["Размер штампа по умолчанию:"].exists, "no default size label")
-        XCTAssertTrue(editorWindow(app).staticTexts["196 × 56 pt"].exists, "no default size (MoldSign is 196 × 56 pt)")
+        XCTAssertEqual(element(app, AXID.Editor.canvasWidth).value as? String, "196", "MoldSign is 196 × 56 pt")
+        XCTAssertEqual(element(app, AXID.Editor.canvasHeight).value as? String, "56", "MoldSign is 196 × 56 pt")
         // 1100 × 640 by default; a frame saved by an earlier run wins, but never below the minimum content size.
         let frame = editorWindow(app).frame
         XCTAssertTrue(frame.width >= 900 && frame.height >= 520, "window \(frame)")
@@ -147,7 +141,9 @@ import XCTest
         XCTAssertTrue(waitUntil { self.element(app, AXID.Editor.template(2)).isSelected })
         XCTAssertTrue(waitUntil { self.canvasLabel(app).hasPrefix("Подписано электронной подписью") },
                       "canvas is '\(canvasLabel(app))'")
-        XCTAssertTrue(editorWindow(app).staticTexts["200 × 70 pt"].exists, "the footer does not show the ru template's size")
+        XCTAssertTrue(waitUntil { (self.element(app, AXID.Editor.canvasWidth).value as? String) == "200" },
+                      "the footer does not show the ru template's width")
+        XCTAssertEqual(element(app, AXID.Editor.canvasHeight).value as? String, "70", "the footer does not show the ru template's height")
     }
 
     func testPreviewSource() {
