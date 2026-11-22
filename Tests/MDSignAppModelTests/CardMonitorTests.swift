@@ -205,7 +205,7 @@ private func monitor(with backend: FakeCardBackend, onChange: @escaping @Sendabl
             await monitor.pause()
             log.add("pause-returned")
         }
-        while await monitor.pauseDepth == 0 { await Task.yield() }   // pause() has started
+        await waitUntil("pause() has started") { await monitor.pauseDepth > 0 }
         for _ in 0..<20 { await Task.yield() }
         #expect(log.events.isEmpty)                  // pause() is still waiting for the poll
         await gate.open()

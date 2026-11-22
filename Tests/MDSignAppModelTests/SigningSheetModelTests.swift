@@ -236,9 +236,9 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         let b = try await env.readyModel(
             FakeSigningService(requestHint: nil, outcome: .success(signed()), onCall: { log.add("B-start") }), gate: gate)
         let taskA = Task { await a.sign() }
-        while log.events.isEmpty { await Task.yield() }
+        await waitUntil("A's service has started") { !log.events.isEmpty }
         let taskB = Task { await b.sign() }
-        while b.phase != .signing { await Task.yield() }
+        await waitUntil("B is signing") { b.phase == .signing }
         for _ in 0..<50 { await Task.yield() }
         #expect(log.events == ["A-start"])
         #expect(b.stage == nil)
@@ -265,9 +265,9 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         let b = try await env.readyModel(bService, gate: gate)
         #expect(b.phase == .ready(hint: .countLow, message: nil))
         let taskA = Task { await a.sign() }
-        while log.events.isEmpty { await Task.yield() }
+        await waitUntil("A's service has started") { !log.events.isEmpty }
         let taskB = Task { await b.sign() }
-        while b.phase != .signing { await Task.yield() }
+        await waitUntil("B is signing") { b.phase == .signing }
         await release.open()
         await taskA.value
         await taskB.value
@@ -545,7 +545,7 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         let service = FakeSigningService(outcome: .success(signed()), onCall: { await gate.wait() })
         let m = try await env.readyModel(service)
         let first = Task { await m.sign() }
-        while m.phase != .signing { await Task.yield() }
+        await waitUntil("the first signing has started") { m.phase == .signing }
         m.pin = "9999"
         #expect(!m.canSign)
         await m.sign()
