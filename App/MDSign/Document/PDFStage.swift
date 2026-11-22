@@ -95,7 +95,8 @@ final class PDFStageController: NSObject {
     private var wantsReveal = false
     /// The stamp is not shown until the first reveal has put the page and zoom in their final place.
     private var awaitingReveal = false
-    private var observing = false
+    /// Grows with every `track()`: a change reported to an older registration (a replaced session's) is ignored.
+    private var trackingGeneration = 0
     /// Result mode (spec UI §4): no stamp overlay and no stamp gestures; the reveal shows the signed stamp instead.
     private var resultMode = false
     private var resultPage: Int?
@@ -146,20 +147,33 @@ final class PDFStageController: NSObject {
         wantsReveal = session.analysis.issue == nil
         awaitingReveal = wantsReveal
         refreshOverlay()
-        if !observing {
-            observing = true
-            track()
-        }
+        track()
         layoutChanged()
     }
 
-    /// Re-runs `refreshOverlay` whenever anything it read changes (placement, template, card, date, visibility).
+    /// Re-runs `refreshOverlay` whenever anything the overlay shows changes (placement, template, card, date,
+    /// visibility). The inputs are read first, in every state: `refreshOverlay` returns before reading them in result
+    /// mode and before the first reveal, and a registration that read nothing would never fire again.
     private func track() {
+        trackingGeneration += 1
+        let generation = trackingGeneration
         withObservationTracking {
+            readOverlayInputs()
             refreshOverlay()
         } onChange: { [weak self] in
-            Task { @MainActor in self?.track() }
+            Task { @MainActor in
+                guard let self, self.trackingGeneration == generation else { return }
+                self.track()
+            }
         }
+    }
+
+    private func readOverlayInputs() {
+        guard let session else { return }
+        _ = session.isVisible
+        _ = session.effectivePlacement
+        _ = session.template
+        _ = session.stampData(at: previewDate())
     }
 
     // MARK: Commands

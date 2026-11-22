@@ -125,6 +125,44 @@ import XCTest
         XCTAssertTrue(fileExists("docs/twice-signed-signed.pdf"))
     }
 
+    /// After «Добавить подпись» the stamp overlay follows the session by itself (no scrolling, no resizing): a template
+    /// switch reshapes it, «Невидимая» hides it and «Видимая» brings it back in the same place.
+    func testOverlayFollowsTheSessionAfterAddSignature() {
+        requireTestEnv()
+        let app = launch(open: document("multipage", as: "follow"))
+        waitForDocument(app)
+        openSheet(app)
+        signWithPIN(app)
+        XCTAssertTrue(app.windows["follow-signed.pdf"].waitForExistence(timeout: 60), "the signed document did not open")
+        assertVisible(app, AXID.Result.addSignature)
+        app.buttons[AXID.Result.addSignature].click()
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 10), "the stamp did not come back")
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Doc.stamp).label.hasPrefix("Digitally signed by") },
+                      "stamp is '\(element(app, AXID.Doc.stamp).label)'")
+        let before = stampValue(app)
+
+        // MoldSign (196 × 56) → «Semnat electronic de» (200 × 70): same width and centre, taller.
+        let ro = element(app, AXID.Inspector.template(1))
+        XCTAssertTrue(ro.waitForExistence(timeout: 10), "no gallery")
+        ro.click()
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Doc.stamp).label.hasPrefix("Semnat electronic de") },
+                      "stamp is '\(element(app, AXID.Doc.stamp).label)'")
+        XCTAssertTrue(waitUntil { self.stampValue(app).h > before.h }, "stamp \(stampValue(app)), before \(before)")
+        let switched = stampValue(app)
+        XCTAssertEqual(switched.page, before.page)
+        XCTAssertEqual(switched.w, before.w)
+        XCTAssertLessThanOrEqual(abs((switched.x + switched.w / 2) - (before.x + before.w / 2)), 1)
+
+        let visibility = element(app, AXID.Inspector.visibility)
+        visibility.radioButtons["Невидимая"].click()
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForNonExistence(timeout: 5), "the stamp stayed for «Невидимая»")
+        visibility.radioButtons["Видимая"].click()
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 5), "the stamp did not come back")
+        let back = stampValue(app)
+        XCTAssertEqual([back.page, back.x, back.y, back.w, back.h],
+                       [switched.page, switched.x, switched.y, switched.w, switched.h])
+    }
+
     /// «Добавить подпись» describes the file as it is on disk now: here it was replaced after the window read it.
     func testAddSignatureReadsTheFileAsItIsNow() throws {
         requireTestEnv()
