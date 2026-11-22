@@ -8,6 +8,7 @@
 # Card safety: run WITHOUT --softhsm loads the real card driver; only a person who wants that should do it.
 set -euo pipefail
 
+CALLER_PWD="$PWD"   # a relative file given to `run` is the caller's, not ROOT's
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 SOFTHSM_LIB="/opt/homebrew/lib/softhsm/libsofthsm2.so"
@@ -90,7 +91,7 @@ case "$cmd" in
         app="$ROOT/$app"
         if [[ $# -gt 0 ]]; then
             file="$1"
-            [[ "$file" = /* ]] || file="$PWD/$file"
+            [[ "$file" = /* ]] || file="$CALLER_PWD/$file"
             open "${args[@]}" -a "$app" "$file"
         else
             open "${args[@]}" "$app"
