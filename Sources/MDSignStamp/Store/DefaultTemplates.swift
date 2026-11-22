@@ -91,6 +91,6 @@ extension DefaultTemplates {
                             text: "MOLDOVA EUROPEANĂ", fontFamily: "Times New Roman", fontSize: 7.8, fitToFrame: false,
                             color: .black, kerning: false))),
             ],
-            reason: "MoldSign Signature", location: "Moldova")
+            reason: "MDSign Signature", location: "Moldova")
     }
 }

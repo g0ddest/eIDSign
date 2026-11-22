@@ -159,7 +159,7 @@ import XCTest
         assertVisible(app, AXID.Inspector.reason)
         assertVisible(app, AXID.Inspector.location)
         // The placeholder is the template's value (MoldSign has one), or «необязательно» when it has none.
-        XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "MoldSign Signature")
+        XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "MDSign Signature")
         XCTAssertEqual(element(app, AXID.Inspector.location).placeholderValue, "Moldova")
         element(app, AXID.Inspector.template(1)).click()
         XCTAssertTrue(waitUntil { self.element(app, AXID.Inspector.reason).placeholderValue == "необязательно" },
