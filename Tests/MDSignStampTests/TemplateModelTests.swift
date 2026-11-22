@@ -74,13 +74,6 @@ import Testing
         #expect(StampColor(hex: "#GGGGGG") == nil)
     }
 
-    @Test func languageFromLocalization() {
-        #expect(StampLanguage(preferredLocalization: "ro") == .ro)
-        #expect(StampLanguage(preferredLocalization: "ru") == .ru)
-        #expect(StampLanguage(preferredLocalization: "de") == .en)
-        #expect(StampLanguage(preferredLocalization: nil) == .en)
-    }
-
     @Test func plainTextReadsTopToBottomThenLeftToRight() {
         func text(_ s: String, x: Double, y: Double) -> StampElement {
             StampElement(

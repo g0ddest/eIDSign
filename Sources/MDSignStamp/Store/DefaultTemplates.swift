@@ -2,12 +2,6 @@ import Foundation
 
 public enum StampLanguage: String, Codable, Sendable, CaseIterable {
     case ro, ru, en
-
-    /// `ro` and `ru` map to themselves, anything else to English.
-    public init(preferredLocalization: String?) {
-        let code = preferredLocalization?.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init)
-        self = code.flatMap(StampLanguage.init(rawValue:)) ?? .en
-    }
 }
 
 /// The built-in templates. Their texts and names are template data, written into the user's files.
