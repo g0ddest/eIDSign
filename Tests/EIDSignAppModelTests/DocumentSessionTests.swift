@@ -326,6 +326,25 @@ import Testing
         #expect(s.blockers.isEmpty)
     }
 
+    /// Ruling R1: a missing font is a warning on the template (the system font is drawn), never a blocker.
+    @Test func missingFontDoesNotBlockSigning() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.card()
+        let text = StampElement(frame: StampRect(x: 0, y: 0, width: 1, height: 1),
+                                content: .text(TextContent(text: "{name}", fontFamily: "NoSuchFont", fontSize: 12)))
+        let image = StampElement(frame: StampRect(x: 0, y: 0, width: 1, height: 1),
+                                 content: .image(ImageContent(fileName: "sig.png", mode: .fit)))
+        _ = try env.customTemplate(elements: [text])
+        let s = try env.session()
+        #expect(s.template?.problems == [.missingFont("NoSuchFont")])
+        #expect(s.blockers.isEmpty)
+        // Alongside a real problem only the real one blocks.
+        _ = try env.customTemplate(name: "U", elements: [text, image])
+        let t = try env.session()
+        #expect(t.template?.problems == [.missingImage("sig.png"), .missingFont("NoSuchFont")])
+        #expect(t.blockers == [.templateProblem(templateName: "U", .missingImage("sig.png"))])
+    }
+
     @Test func noTemplateBlocksVisibleOnly() throws {
         let env = try Env(); defer { env.cleanup() }
         env.card()

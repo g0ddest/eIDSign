@@ -281,7 +281,7 @@ import Testing
         try FileManager.default.moveItem(at: index, to: dir.appendingPathComponent("library.old"))
         try FileManager.default.createSymbolicLink(at: index, withDestinationURL: target)
         let r = store.load()
-        #expect(r.index.order.isEmpty)
+        #expect(r.index.order.isEmpty && r.indexUnreadable)
         #expect(r.templates.map(\.template.id) == [t.id])
     }
 
@@ -311,5 +311,6 @@ import Testing
         try Data("garbage".utf8).write(to: dir.appendingPathComponent("library.json"))
         let r = store.load()
         #expect(r.templates.count == 1)
+        #expect(r.indexUnreadable)
     }
 }

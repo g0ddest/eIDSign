@@ -1,0 +1,142 @@
+{
+  "canvas" : {
+    "height" : 56,
+    "width" : 196
+  },
+  "elements" : [
+    {
+      "fileName" : "moldsign-emblem.png",
+      "frame" : {
+        "height" : 1,
+        "width" : 1,
+        "x" : 0,
+        "y" : 0
+      },
+      "id" : "197031D5-3787-4FE5-9545-24A4C4D1CFD5",
+      "mode" : "fill",
+      "opacity" : 1,
+      "type" : "image"
+    },
+    {
+      "alignment" : "left",
+      "bold" : false,
+      "color" : "#000000",
+      "fitToFrame" : true,
+      "fontFamily" : "Times New Roman",
+      "fontSize" : 7.8,
+      "frame" : {
+        "height" : 0.169643,
+        "width" : 0.979592,
+        "x" : 0.010204,
+        "y" : 0.0425
+      },
+      "id" : "F8566A59-67DC-45B7-9DFA-EDD91A58B1ED",
+      "italic" : false,
+      "kerning" : false,
+      "opacity" : 1,
+      "text" : "Digitally signed by {name}",
+      "type" : "text"
+    },
+    {
+      "alignment" : "left",
+      "bold" : false,
+      "color" : "#000000",
+      "fitToFrame" : true,
+      "fontFamily" : "Times New Roman",
+      "fontSize" : 7.8,
+      "frame" : {
+        "height" : 0.169643,
+        "width" : 0.979592,
+        "x" : 0.010204,
+        "y" : 0.212143
+      },
+      "id" : "A4706F84-AC77-4565-BBFD-3AD992EAD9A3",
+      "italic" : false,
+      "kerning" : false,
+      "opacity" : 1,
+      "text" : "Date: {date} {time}:{seconds} {zone}",
+      "type" : "text"
+    },
+    {
+      "alignment" : "left",
+      "bold" : false,
+      "color" : "#000000",
+      "fitToFrame" : true,
+      "fontFamily" : "Times New Roman",
+      "fontSize" : 7.8,
+      "frame" : {
+        "height" : 0.169643,
+        "width" : 0.979592,
+        "x" : 0.010204,
+        "y" : 0.381786
+      },
+      "id" : "EDC49B4C-E0C0-4FF1-8A8D-E6601F92D61E",
+      "italic" : false,
+      "kerning" : false,
+      "opacity" : 1,
+      "text" : "Reason: {reason}",
+      "type" : "text"
+    },
+    {
+      "alignment" : "left",
+      "bold" : false,
+      "color" : "#000000",
+      "fitToFrame" : true,
+      "fontFamily" : "Times New Roman",
+      "fontSize" : 7.8,
+      "frame" : {
+        "height" : 0.169643,
+        "width" : 0.979592,
+        "x" : 0.010204,
+        "y" : 0.551429
+      },
+      "id" : "314FB173-5800-42DD-9300-9F89A829D124",
+      "italic" : false,
+      "kerning" : false,
+      "opacity" : 1,
+      "text" : "Location: {location}",
+      "type" : "text"
+    },
+    {
+      "cornerRadius" : 0,
+      "frame" : {
+        "height" : 0.218929,
+        "width" : 0.503061,
+        "x" : 0.010204,
+        "y" : 0.731964
+      },
+      "id" : "8D13682A-3000-4E09-93B4-55D76BBA70B0",
+      "kind" : "rectangle",
+      "opacity" : 1,
+      "strokeColor" : "#808080",
+      "strokeWidth" : 0.3,
+      "type" : "shape"
+    },
+    {
+      "alignment" : "left",
+      "bold" : false,
+      "color" : "#000000",
+      "fitToFrame" : false,
+      "fontFamily" : "Times New Roman",
+      "fontSize" : 7.8,
+      "frame" : {
+        "height" : 0.182143,
+        "width" : 0.479592,
+        "x" : 0.032143,
+        "y" : 0.763393
+      },
+      "id" : "6F11C193-6005-47E5-9DE4-5C4C9E5559FE",
+      "italic" : false,
+      "kerning" : false,
+      "opacity" : 1,
+      "text" : "MOLDOVA EUROPEANĂ",
+      "type" : "text"
+    }
+  ],
+  "id" : "0512AA0C-4FD0-48C7-A20E-6244D917FFD5",
+  "location" : "Moldova",
+  "name" : "MoldSign",
+  "reason" : "eIDSign Signature",
+  "seedID" : "default-moldsign",
+  "version" : 1
+}

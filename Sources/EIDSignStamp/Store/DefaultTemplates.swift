@@ -53,17 +53,14 @@ public enum DefaultTemplates {
 }
 
 extension DefaultTemplates {
-    /// The visible stamp MoldSign 2.4.12 puts on state documents: 196 x 56 pt, the emblem as background,
-    /// four Times New Roman 7.8 pt lines and the grey «MOLDOVA EUROPEANĂ» box. Needs `moldSignEmblemPNG`
+    /// The visible stamp MoldSign 2.4.12 puts on state documents: 196 x 56 pt, the emblem as background, four
+    /// Times New Roman 7.8 pt lines in one text block and the grey «MOLDOVA EUROPEANĂ» box. Needs `moldSignEmblemPNG`
     /// saved next to it under `moldSignImageName`.
+    ///
+    /// The block's frame starts 2.38 pt from the top, where CoreText puts the first baseline 7 pt lower, at iText's
+    /// 9.38; `lineHeight` 9.5 gives iText's 18.88 / 28.38 / 37.88 for the others. Its 38 pt height holds all four
+    /// lines. A line whose placeholders are all empty (no reason, say) drops out and the lines below move up.
     public static func makeMoldSign() -> StampTemplate {
-        func line(_ string: String, y: Double) -> StampElement {
-            StampElement(
-                frame: StampRect(x: 0.010204, y: y, width: 0.979592, height: 0.169643),
-                content: .text(
-                    TextContent(
-                        text: string, fontFamily: "Times New Roman", fontSize: 7.8, color: .black, kerning: false)))
-        }
         let grey = StampColor(red: 128.0 / 255, green: 128.0 / 255, blue: 128.0 / 255)
         return StampTemplate(
             name: "MoldSign", seedID: moldSignSeedID, canvas: StampSize(width: 196, height: 56),
@@ -71,10 +68,13 @@ extension DefaultTemplates {
                 StampElement(
                     frame: StampRect(x: 0, y: 0, width: 1, height: 1),
                     content: .image(ImageContent(fileName: moldSignImageName, mode: .fill))),
-                line("Digitally signed by {name}", y: 0.0425),
-                line("Date: {date} {time}:{seconds} {zone}", y: 0.212143),
-                line("Reason: {reason}", y: 0.381786),
-                line("Location: {location}", y: 0.551429),
+                StampElement(
+                    frame: StampRect(x: 0.010204, y: 0.0425, width: 0.979592, height: 0.678571),
+                    content: .text(
+                        TextContent(
+                            text: "Digitally signed by {name}\nDate: {date} {time}:{seconds} {zone}\nReason: {reason}\nLocation: {location}",
+                            fontFamily: "Times New Roman", fontSize: 7.8, fitToFrame: true, color: .black,
+                            kerning: false, lineHeight: 9.5))),
                 StampElement(
                     frame: StampRect(x: 0.010204, y: 0.731964, width: 0.503061, height: 0.218929),
                     content: .shape(ShapeContent(kind: .rectangle, strokeColor: grey, strokeWidth: 0.3))),

@@ -27,6 +27,9 @@ public struct TemplateLibraryIndex: Codable, Sendable, Equatable {
 public enum TemplateProblem: Sendable, Hashable {
     case missingImage(String)
     case unreadableImage(String)
+    /// S8: a text element's `fontFamily` that is neither an installed family nor a full font name; the system font
+    /// is drawn instead. A warning, not a reason to refuse signing.
+    case missingFont(String)
 }
 
 public struct LoadedTemplate: @unchecked Sendable {  // CGImage is immutable
@@ -45,6 +48,8 @@ public struct SkippedTemplate: Sendable, Equatable {
     public enum Reason: Sendable, Equatable {
         case unreadable
         case unsupportedVersion(Int)
+        /// The folder's name is not the template's id.
+        case idMismatch
     }
 
     public let directoryName: String
@@ -62,11 +67,18 @@ public struct TemplateLoadResult: Sendable {
     public let index: TemplateLibraryIndex
     /// The index's default if that template loaded, otherwise the first template.
     public let defaultID: UUID?
+    /// `library.json` exists but cannot be read: the order and the default are lost for this load, and the store
+    /// refuses to overwrite the file (`TemplateStoreError.unreadableIndex`).
+    public let indexUnreadable: Bool
 }
 
 public enum TemplateStoreError: Error, Equatable {
     case unsupportedImage
     case imageTooLarge
+    /// The template has no folder yet (save it first) or no readable file.
+    case templateNotFound
+    /// `library.json` exists but cannot be read; it is left as it is.
+    case unreadableIndex
     case io(String)
 }
 
@@ -88,7 +100,8 @@ public struct TemplateStore: Sendable {
     // MARK: Loading
 
     public func load() -> TemplateLoadResult {
-        let index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+        let indexRead = readIndex()
+        let index = indexRead.index ?? TemplateLibraryIndex(defaultID: nil, order: [])
         var loaded: [(directoryName: String, template: LoadedTemplate)] = []
         var skipped: [SkippedTemplate] = []
         for url in templateDirectories() {
@@ -119,7 +132,9 @@ public struct TemplateStore: Sendable {
         let defaultID =
             index.defaultID.flatMap { id in templates.contains { $0.template.id == id } ? id : nil }
             ?? templates.first?.template.id
-        return TemplateLoadResult(templates: templates, skipped: skipped, index: index, defaultID: defaultID)
+        return TemplateLoadResult(
+            templates: templates, skipped: skipped, index: index, defaultID: defaultID,
+            indexUnreadable: indexRead.isUnreadable)
     }
 
     private struct VersionProbe: Decodable { let version: Int }
@@ -145,10 +160,12 @@ public struct TemplateStore: Sendable {
         else { return .skipped(.unreadable) }
         if probe.version > StampTemplate.currentVersion { return .skipped(.unsupportedVersion(probe.version)) }
         guard probe.version >= 1, let template = try? JSONDecoder.stamp.decode(StampTemplate.self, from: data),
-            template.id.uuidString.caseInsensitiveCompare(url.lastPathComponent) == .orderedSame,
             template.canvas.width.isFinite, template.canvas.height.isFinite,
             template.canvas.width > 0, template.canvas.height > 0
         else { return .skipped(.unreadable) }
+        guard template.id.uuidString.caseInsensitiveCompare(url.lastPathComponent) == .orderedSame else {
+            return .skipped(.idMismatch)
+        }
 
         var images: [String: CGImage] = [:]
         var problems: [TemplateProblem] = []
@@ -167,13 +184,48 @@ public struct TemplateStore: Sendable {
                 problems.append(.unreadableImage(name))
             }
         }
+        var fonts = Set<String>()
+        for case let .text(content) in template.elements.map(\.content) {
+            guard let family = content.fontFamily, !family.isEmpty, fonts.insert(family).inserted,
+                !TextDrawing.isInstalled(family)
+            else { continue }
+            problems.append(.missingFont(family))
+        }
         return .loaded(LoadedTemplate(template: template, images: images, problems: problems))
     }
 
-    private func readIndex() -> TemplateLibraryIndex? {
-        guard let data = readFile(directory.appendingPathComponent(Self.indexFile), maxBytes: Self.maxTemplateBytes)
-        else { return nil }
-        return try? JSONDecoder.stamp.decode(TemplateLibraryIndex.self, from: data)
+    private enum IndexRead {
+        case missing
+        case readable(TemplateLibraryIndex)
+        /// Present (a file, a link or anything else) but not a readable index.
+        case unreadable
+
+        var index: TemplateLibraryIndex? {
+            if case .readable(let index) = self { index } else { nil }
+        }
+
+        var isUnreadable: Bool {
+            if case .unreadable = self { true } else { false }
+        }
+    }
+
+    private func readIndex() -> IndexRead {
+        let url = directory.appendingPathComponent(Self.indexFile)
+        // attributesOfItem does not follow links, so a dangling link still counts as present.
+        guard (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil else { return .missing }
+        guard let data = readFile(url, maxBytes: Self.maxTemplateBytes),
+            let index = try? JSONDecoder.stamp.decode(TemplateLibraryIndex.self, from: data)
+        else { return .unreadable }
+        return .readable(index)
+    }
+
+    /// The index to modify: empty when there is none yet; throws rather than let an unreadable one be overwritten.
+    private func writableIndex() throws -> TemplateLibraryIndex {
+        switch readIndex() {
+        case .missing: TemplateLibraryIndex(defaultID: nil, order: [])
+        case .readable(let index): index
+        case .unreadable: throw TemplateStoreError.unreadableIndex
+        }
     }
 
     /// Reads a regular file of at most `maxBytes`. Symbolic links, special files, oversized and unreadable files give `nil`.
@@ -228,11 +280,11 @@ public struct TemplateStore: Sendable {
 
     public func save(_ template: StampTemplate) throws {
         try io {
+            var index = try writableIndex()
             let folder = templateFolder(template.id)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try JSONEncoder.stamp.encode(template).write(
                 to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
-            var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
             if !index.order.contains(template.id) {
                 index.order.append(template.id)
                 try writeIndex(index)
@@ -242,23 +294,73 @@ public struct TemplateStore: Sendable {
 
     public func delete(id: UUID) throws {
         try io {
+            var index = try writableIndex()
             let folder = templateFolder(id)
             if FileManager.default.fileExists(atPath: folder.path) {
                 try FileManager.default.removeItem(at: folder)
             }
-            var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
             index.order.removeAll { $0 == id }
             if index.defaultID == id { index.defaultID = nil }
             try writeIndex(index)
         }
     }
 
+    /// Replaces the order and the default (setting the default goes through here).
     public func saveIndex(_ index: TemplateLibraryIndex) throws {
-        try io { try writeIndex(index) }
+        try io {
+            _ = try writableIndex()
+            try writeIndex(index)
+        }
     }
 
     /// Stores a PNG or JPEG next to the template and returns its file name, made unique within the template.
+    /// The template must be saved first: without its folder this throws `.templateNotFound` and creates nothing.
     public func saveImage(_ data: Data, preferredName: String, templateID: UUID) throws -> String {
+        try storeImage(data, preferredName: preferredName, templateID: templateID, createFolder: false)
+    }
+
+    /// Copies the template `id` under a new id and `newName`, with copies of its images in the new folder and no
+    /// `seedID`; in the order it comes right after the original. Returns the copy.
+    public func duplicate(id: UUID, newName: String) throws -> StampTemplate {
+        try io {
+            var index = try writableIndex()
+            let source = templateFolder(id)
+            guard let data = readFile(source.appendingPathComponent(Self.templateFile), maxBytes: Self.maxTemplateBytes),
+                let original = try? JSONDecoder.stamp.decode(StampTemplate.self, from: data), original.id == id
+            else { throw TemplateStoreError.templateNotFound }
+            var copy = original
+            copy.id = UUID()
+            copy.name = newName
+            copy.seedID = nil
+            let folder = templateFolder(copy.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            do {
+                var copied = Set<String>()
+                for case let .image(content) in copy.elements.map(\.content)
+                where copied.insert(content.fileName).inserted && Self.isPlainFileName(content.fileName) {
+                    let file = source.appendingPathComponent(content.fileName)
+                    // Only regular files are copied: a missing or odd one stays a problem in the copy, as in the original.
+                    guard let image = readFile(file, maxBytes: Self.maxImageBytes) else { continue }
+                    try image.write(to: folder.appendingPathComponent(content.fileName), options: .atomic)
+                }
+                try JSONEncoder.stamp.encode(copy).write(
+                    to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
+                index.order.removeAll { $0 == copy.id }
+                if let position = index.order.firstIndex(of: id) {
+                    index.order.insert(copy.id, at: position + 1)
+                } else {
+                    index.order.append(copy.id)
+                }
+                try writeIndex(index)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
+            }
+            return copy
+        }
+    }
+
+    private func storeImage(_ data: Data, preferredName: String, templateID: UUID, createFolder: Bool) throws -> String {
         let pathExtension: String
         switch Self.inspectImage(data) {
         case .valid(let source, let found):
@@ -271,7 +373,13 @@ public struct TemplateStore: Sendable {
 
         return try io {
             let folder = templateFolder(templateID)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if createFolder {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            } else {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue
+                else { throw TemplateStoreError.templateNotFound }
+            }
             let stem = Self.sanitizedStem(preferredName)
             var name = "\(stem).\(pathExtension)"
             var counter = 2
@@ -307,19 +415,31 @@ public struct TemplateStore: Sendable {
         guard !indexExists, templateDirectories().isEmpty else { return false }
         let moldSign = try saveMoldSign()
         for language in StampLanguage.allCases { try save(DefaultTemplates.make(language)) }
-        var index = readIndex() ?? TemplateLibraryIndex(defaultID: nil, order: [])
+        var index = try writableIndex()
         index.defaultID = moldSign.id
         try saveIndex(index)
         return true
     }
 
-    /// Re-creates the built-in templates whose `seedID` is not among the loadable ones.
-    /// The default changes only when the current one no longer exists: then it becomes MoldSign.
+    /// Re-creates the built-in templates whose `seedID` is not among the loadable ones; a re-created MoldSign goes
+    /// first in the order, the others to the end.
+    /// The default moves only when the current one no longer exists (deleted, or never set): then MoldSign becomes the
+    /// default, whether it was just re-created or was there all along. A default the user chose is kept.
     @discardableResult
     public func restoreDefaults() throws -> [UUID] {
+        _ = try io { try writableIndex() }
         let present = Set(load().templates.compactMap(\.template.seedID))
         var created: [UUID] = []
-        if !present.contains(DefaultTemplates.moldSignSeedID) { created.append(try saveMoldSign().id) }
+        if !present.contains(DefaultTemplates.moldSignSeedID) {
+            let moldSign = try saveMoldSign()
+            created.append(moldSign.id)
+            try io {
+                var index = try writableIndex()
+                index.order.removeAll { $0 == moldSign.id }
+                index.order.insert(moldSign.id, at: 0)
+                try writeIndex(index)
+            }
+        }
         for language in StampLanguage.allCases where !present.contains(DefaultTemplates.seedID(language)) {
             let template = DefaultTemplates.make(language)
             try save(template)
@@ -339,9 +459,9 @@ public struct TemplateStore: Sendable {
     /// Saves MoldSign with its emblem next to it; the image goes first so the template never points at nothing.
     private func saveMoldSign() throws -> StampTemplate {
         var template = DefaultTemplates.makeMoldSign()
-        let fileName = try saveImage(
+        let fileName = try storeImage(
             DefaultTemplates.moldSignEmblemPNG, preferredName: DefaultTemplates.moldSignImageName,
-            templateID: template.id)
+            templateID: template.id, createFolder: true)
         for index in template.elements.indices {
             if case .image(var content) = template.elements[index].content {
                 content.fileName = fileName

@@ -35,10 +35,13 @@ public struct StampTemplate: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// Text elements after substitution, in reading order (top to bottom, then left to right), one per line.
+    /// Collapsed lines (see `Placeholders.visibleLines`) are left out, and so is an element with nothing left.
     public func plainText(data: StampData) -> String {
         let texts: [(index: Int, frame: StampRect, text: String)] = elements.enumerated().compactMap { index, element in
             guard case .text(let content) = element.content else { return nil }
-            return (index, element.frame, Placeholders.substitute(content.text, data: data))
+            let lines = Placeholders.visibleLines(content.text, data: data)
+            guard !lines.isEmpty else { return nil }
+            return (index, element.frame, lines.joined(separator: "\n"))
         }
         return texts.sorted {
             if $0.frame.y != $1.frame.y { return $0.frame.y < $1.frame.y }
@@ -47,5 +50,23 @@ public struct StampTemplate: Codable, Sendable, Hashable, Identifiable {
         }
         .map(\.text)
         .joined(separator: "\n")
+    }
+
+    /// S5: text elements with `fitToFrame` off whose text, with these values, does not fit their frame: CoreText
+    /// does not draw a line taller than what is left of the frame, so some of the text would be missing.
+    public func textOverflowIDs(data: StampData) -> Set<UUID> {
+        guard canvas.width > 0, canvas.height > 0, canvas.width.isFinite, canvas.height.isFinite else { return [] }
+        var result = Set<UUID>()
+        for element in elements {
+            guard case .text(let content) = element.content, !content.fitToFrame else { continue }
+            let lines = Placeholders.visibleLines(content.text, data: data)
+            guard !lines.isEmpty else { continue }
+            let size = CGSize(width: element.frame.width * canvas.width, height: element.frame.height * canvas.height)
+            let text = lines.joined(separator: "\n")
+            if text.isEmpty { continue }
+            // No layout at all (a degenerate frame) means nothing of the text is drawn.
+            if TextDrawing.layout(content, text: text, frameSize: size)?.isComplete != true { result.insert(element.id) }
+        }
+        return result
     }
 }

@@ -11,11 +11,28 @@ public enum Placeholders {
     /// `{date}` is `yyyy.MM.dd`, `{time}` is `HH:mm` and `{seconds}` is `ss` in `data.timeZone`; `{zone}` is its abbreviation (EET, EEST). Unknown `{...}` stay as they are.
     /// Substituted values are never scanned again.
     public static func substitute(_ text: String, data: StampData) -> String {
-        guard text.contains("{") else { return text }
+        substituteTracking(text, data: data).text
+    }
+
+    /// The text split at `\n` before substitution, each line substituted, without the lines that collapse:
+    /// a line holding at least one known placeholder, all of which came out empty. A line without placeholders,
+    /// or with one non-empty placeholder, stays whole. An element whose every line collapsed gives `[]`.
+    public static func visibleLines(_ text: String, data: StampData) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).compactMap { line in
+            let result = substituteTracking(String(line), data: data)
+            let collapses = !result.values.isEmpty && result.values.allSatisfy(\.isEmpty)
+            return collapses ? nil : result.text
+        }
+    }
+
+    /// The substituted text and the value each known placeholder produced, in order.
+    private static func substituteTracking(_ text: String, data: StampData) -> (text: String, values: [String]) {
+        guard text.contains("{") else { return (text, []) }
         let values = [
             "{name}": data.name, "{reason}": data.reason, "{location}": data.location, "{issuer}": data.issuer,
             "{serial}": data.serial, "{idnp}": data.idnp,
         ]
+        var used: [String] = []
         var result = ""
         var rest = Substring(text)
         while let open = rest.firstIndex(of: "{") {
@@ -33,6 +50,7 @@ public enum Placeholders {
                     }
                 if let replacement {
                     result += replacement
+                    used.append(replacement)
                     rest = tail[tail.index(after: close)...]
                     continue
                 }
@@ -40,7 +58,7 @@ public enum Placeholders {
             result.append("{")
             rest = tail.dropFirst()
         }
-        return result + rest
+        return (result + rest, used)
     }
 
     /// EET / EEST for Europe/Chisinau. Not DateFormatter's `zzz` (prints "GMT+2" for en_US) and not

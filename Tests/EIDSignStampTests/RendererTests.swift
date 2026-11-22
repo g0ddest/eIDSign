@@ -297,10 +297,28 @@ import Testing
         #expect(try JSONDecoder.stamp.decode(TextContent.self, from: json).kerning == nil)
     }
 
+    /// `onlyLine1`: just the text block, cut down to its first line («Digitally signed by {name}»), with the block's
+    /// frame, font, fit and line height.
     private func moldSignTemplate(onlyLine1: Bool = false) -> StampTemplate {
         var template = DefaultTemplates.makeMoldSign()
-        if onlyLine1 { template.elements = [template.elements[1]] }
+        if onlyLine1 {
+            var block = template.elements[1]
+            if case .text(var content) = block.content {
+                content.text = String(content.text.prefix { $0 != "\n" })
+                block.content = .text(content)
+            }
+            template.elements = [block]
+        }
         return template
+    }
+
+    @Test func moldSignIsOneTextBlock() {
+        let template = DefaultTemplates.makeMoldSign()
+        #expect(template.elements.count == 4)
+        guard case .text(let block) = template.elements[1].content else { Issue.record("not text"); return }
+        #expect(block.text == "Digitally signed by {name}\nDate: {date} {time}:{seconds} {zone}\nReason: {reason}\nLocation: {location}")
+        #expect(block.fontFamily == "Times New Roman" && block.fontSize == 7.8 && block.lineHeight == 9.5)
+        #expect(block.fitToFrame && block.kerning == false && block.color == .black)
     }
 
     @Test func moldSignPlainText() {
@@ -335,7 +353,7 @@ import Testing
             template, images: [:], data: long, pixelSize: CGSize(width: 1176, height: 336), opaque: false)
         let ink = StampTestEnv.inkRect(image)
         #expect(ink != nil)
-        // Line 1's frame: x 2...194 pt, y 2.38...11.88 pt.
+        // Line 1's row of the block: x 2...194 pt, y 2.38...11.88 pt.
         #expect((ink?.minX ?? 0) >= 2 * 6 - 1 && (ink?.maxX ?? 9999) <= 194 * 6 + 1)
         #expect((ink?.minY ?? 0) >= 2.38 * 6 - 1 && (ink?.maxY ?? 9999) <= 11.88 * 6 + 1)
     }

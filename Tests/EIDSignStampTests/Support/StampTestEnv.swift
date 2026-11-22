@@ -82,6 +82,48 @@ enum StampTestEnv {
         return t
     }
 
+    /// One left-aligned text element `{name}` per frame, in layer order (the first frame is the bottom one).
+    static func template(canvas: StampSize, frames: [StampRect], fontSize: Double = 12) -> StampTemplate {
+        var t = template(name: "t", elements: frames.map { frame in
+            StampElement(frame: frame, content: .text(TextContent(text: "{name}", fontSize: fontSize)))
+        })
+        t.canvas = canvas
+        return t
+    }
+
+    /// The MoldSign emblem shipped with the module, decoded.
+    static var moldSignEmblem: CGImage {
+        let source = CGImageSourceCreateWithData(DefaultTemplates.moldSignEmblemPNG as CFData, nil)!
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)!
+    }
+
+    /// Ink bands: runs of rows that hold at least one pixel with alpha above zero, each with its leftmost inked column.
+    /// Image coordinates, rows top to bottom.
+    static func inkBands(_ image: CGImage) -> [(top: Int, bottom: Int, left: Int, right: Int)] {
+        let bitmap = bitmap(image)
+        var bands: [(top: Int, bottom: Int, left: Int, right: Int)] = []
+        var current: (top: Int, bottom: Int, left: Int, right: Int)?
+        for y in 0..<bitmap.height {
+            var minX = Int.max, maxX = -1
+            for x in 0..<bitmap.width where bitmap.bytes[(y * bitmap.width + x) * 4 + 3] > 0 {
+                minX = min(minX, x); maxX = max(maxX, x)
+            }
+            if maxX >= 0 {
+                if var band = current {
+                    band.bottom = y; band.left = min(band.left, minX); band.right = max(band.right, maxX)
+                    current = band
+                } else {
+                    current = (y, y, minX, maxX)
+                }
+            } else if let band = current {
+                bands.append(band)
+                current = nil
+            }
+        }
+        if let band = current { bands.append(band) }
+        return bands
+    }
+
     // MARK: Pixel access. Image coordinates: (0, 0) is the top left pixel.
 
     /// The image redrawn as RGBA8, premultiplied, rows top to bottom.
@@ -119,5 +161,13 @@ enum StampTestEnv {
         }
         guard maxX >= 0 else { return nil }
         return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+}
+
+extension StampTemplate {
+    /// The text content of the element at `index`, or nil when it is not text.
+    func textContent(_ index: Int) -> TextContent? {
+        guard elements.indices.contains(index), case .text(let content) = elements[index].content else { return nil }
+        return content
     }
 }

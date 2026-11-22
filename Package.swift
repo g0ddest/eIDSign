@@ -40,7 +40,7 @@ let package = Package(
             resources: [.copy("Fixtures")]
         ),
         .target(name: "EIDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),
-        .testTarget(name: "EIDSignStampTests", dependencies: ["EIDSignStamp"]),
+        .testTarget(name: "EIDSignStampTests", dependencies: ["EIDSignStamp"], resources: [.copy("Fixtures")]),
         .target(name: "EIDSignAppModel", dependencies: ["EIDSignCore", "EIDSignStamp"]),
         .testTarget(name: "EIDSignAppModelTests", dependencies: ["EIDSignAppModel", "EIDSignCore", "EIDSignStamp"]),
     ],

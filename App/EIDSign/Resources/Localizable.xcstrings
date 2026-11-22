@@ -3411,6 +3411,22 @@
           }
         }
       }
+    },
+    "Font “%@” not found — the system font is used": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифт «%@» не найден — используется системный"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fontul «%@» nu a fost găsit — se folosește cel de sistem"
+          }
+        }
+      }
     }
   }
 }

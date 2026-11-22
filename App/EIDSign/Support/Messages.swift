@@ -153,6 +153,9 @@ enum Messages {
             LocalizedStringResource("Fix template “\(name)” — the image “\(file)” is missing — or choose Invisible.", locale: locale)
         case .templateProblem(let name, .unreadableImage(let file)):
             LocalizedStringResource("Fix template “\(name)” — the image “\(file)” is damaged — or choose Invisible.", locale: locale)
+        case .templateProblem(_, .missingFont(let font)):
+            // Never a blocker (DocumentSession leaves it out); should one appear, it reads as the warning it is.
+            missingFont(font, locale: locale)
         }
     }
 
@@ -215,7 +218,13 @@ enum Messages {
         switch problem {
         case .missingImage: String(localized: "Image missing")
         case .unreadableImage: String(localized: "Image damaged")
+        case .missingFont(let font): String(localized: missingFont(font))
         }
+    }
+
+    /// S8: a template's font is not installed; a warning only.
+    static func missingFont(_ font: String, locale: Locale = displayLocale) -> LocalizedStringResource {
+        LocalizedStringResource("Font “\(font)” not found — the system font is used", locale: locale)
     }
 
     static func existingSignatures(_ count: Int) -> String {

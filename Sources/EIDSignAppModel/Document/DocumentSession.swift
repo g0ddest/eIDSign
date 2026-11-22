@@ -113,7 +113,9 @@ public final class DocumentSession {
         }
         if isVisible {
             if let loaded = template {
+                // A missing font is only a warning (the system font is drawn): it never blocks signing.
                 for problem in loaded.problems {
+                    if case .missingFont = problem { continue }
                     result.append(.templateProblem(templateName: loaded.template.name, problem))
                 }
             } else {

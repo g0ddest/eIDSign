@@ -13,10 +13,14 @@ public struct TextContent: Codable, Sendable, Hashable {
     public var alignment: StampTextAlignment
     /// `nil` means on. `false` turns pair kerning off (iText, which MoldSign uses, does not kern).
     public var kerning: Bool?
+    /// Baseline-to-baseline distance in points at the base canvas size; `nil` leaves the pitch to CoreText.
+    /// With `fitToFrame` the pitch stays fixed and each line is fitted to the frame width on its own.
+    public var lineHeight: Double?
 
     public init(
         text: String, fontFamily: String? = nil, fontSize: Double, fitToFrame: Bool = true, bold: Bool = false,
-        italic: Bool = false, color: StampColor = .navy, alignment: StampTextAlignment = .left, kerning: Bool? = nil
+        italic: Bool = false, color: StampColor = .navy, alignment: StampTextAlignment = .left, kerning: Bool? = nil,
+        lineHeight: Double? = nil
     ) {
         self.text = text
         self.fontFamily = fontFamily
@@ -27,6 +31,7 @@ public struct TextContent: Codable, Sendable, Hashable {
         self.color = color
         self.alignment = alignment
         self.kerning = kerning
+        self.lineHeight = lineHeight
     }
 }
 

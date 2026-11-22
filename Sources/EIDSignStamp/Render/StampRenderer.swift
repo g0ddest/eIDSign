@@ -67,6 +67,11 @@ public enum StampRenderer {
         TextDrawing.fittedFontSize(for: content, text: text, frameSize: frameSize)
     }
 
+    /// Whether `text` fits a QR code: CIQRCodeGenerator (error correction M) returns an image for it.
+    public static func canEncodeQR(_ text: String) -> Bool {
+        QRDrawing.symbol(text: text) != nil
+    }
+
     // MARK: - Elements
 
     private static func pixels(_ value: CGFloat) -> Int {
@@ -114,7 +119,10 @@ public enum StampRenderer {
         }
         switch element.content {
         case .text(let content):
-            TextDrawing.draw(content, text: Placeholders.substitute(content.text, data: data), in: rect, context: context)
+            let lines = Placeholders.visibleLines(content.text, data: data)
+            if !lines.isEmpty {
+                TextDrawing.draw(content, text: lines.joined(separator: "\n"), in: rect, context: context)
+            }
         case .image(let content):
             if let image = images[content.fileName] { drawImage(image, mode: content.mode, in: rect, context: context) }
         case .shape(let content):
