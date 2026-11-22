@@ -116,10 +116,13 @@ import XCTest
         selectVisibility(app, "Невидимая")
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForNonExistence(timeout: 5), "the stamp stayed on the page")
         XCTAssertTrue(element(app, AXID.Inspector.moveHint).waitForNonExistence(timeout: 5), "the move hint stayed")
+        XCTAssertTrue(element(app, AXID.Inspector.template(0)).waitForNonExistence(timeout: 5), "the gallery stayed")
+        XCTAssertFalse(element(app, AXID.Inspector.editTemplate).exists, "«Edit Template…» stayed")
         attachScreenshot(app, "invisible")
 
         selectVisibility(app, "Видимая")
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 5), "the stamp did not come back")
+        assertVisible(app, AXID.Inspector.template(0), minHeight: 30)
         let after = stampValue(app)
         XCTAssertEqual([after.page, after.x, after.y, after.w, after.h], [before.page, before.x, before.y, before.w, before.h])
         assertVisible(app, AXID.Inspector.moveHint)

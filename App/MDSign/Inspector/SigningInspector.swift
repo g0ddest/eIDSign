@@ -30,7 +30,8 @@ private struct InspectorContent: View {
                 // A document that can't be signed has no stamp to set up: only the signer and its signatures stay.
                 if session.analysis.issue == nil {
                     VisibilitySection(session: session)
-                    TemplateGallery(session: session)
+                    // An invisible signature has no picture, so there is no template to choose.
+                    if session.isVisible { TemplateGallery(session: session) }
                     ReasonLocationSection(session: session)
                 }
                 SignaturesList(signatures: session.analysis.existingSignatures)
