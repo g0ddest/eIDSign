@@ -78,6 +78,7 @@ final class DocumentWindowModel {
             result = entry.outcome
             resultDetails = entry.details
             pendingFrame = entry.frame
+            undoManager.removeAllActions()
             stage.enterResultMode(showing: entry.details.stampPage, around: entry.details.stampRect)
         }
         trackLibrary()
@@ -111,6 +112,7 @@ final class DocumentWindowModel {
     /// The window shows `newData` from now on: page view, thumbnails and a new session.
     private func replaceDocument(with newData: Data) async {
         generation += 1
+        undoManager.removeAllActions()   // the stamp moves belonged to the old bytes' session
         data = newData
         session = nil
         pdfDocument = PDFDocument(data: newData)
@@ -324,6 +326,7 @@ final class DocumentWindowModel {
         // No new window took the result (the signed file was open already, say): this window shows it.
         result = outcome
         resultDetails = details
+        undoManager.removeAllActions()   // stamp moves of the signing just done can't be undone in result mode
         stage.enterResultMode(showing: details.stampPage, around: details.stampRect)
     }
 
