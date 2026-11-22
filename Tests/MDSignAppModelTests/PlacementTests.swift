@@ -59,7 +59,7 @@ private typealias RGB = (r: Int, g: Int, b: Int)
         let scale = CGFloat(raster.width) / g.visibleSize.width
         func color(_ p: CGPoint) -> RGB { raster.color(x: Int(p.x * scale), y: Int(p.y * scale)) }
         let top = color(probes.top), bottom = color(probes.bottom)
-        if page == 0 {   // rotation 0
+        if g.rotation == 0 {
             Self.expectRedOverBlue(top: top, bottom: bottom)
         } else {
             // Known PDFKit defect (see SignaturePreparerTests): widget annotations are not painted on pages with
