@@ -1,8 +1,8 @@
 import Foundation
 
-/// A throwaway SoftHSM token with its own token directory and configuration, for subprocess tests (the `mdsign` CLI,
+/// A throwaway SoftHSM token with its own token directory and configuration, for subprocess tests (the `eidsign` CLI,
 /// `pkcs11-tool`). SoftHSM sets CKF_USER_PIN_COUNT_LOW after a wrong PIN and clears it after the next correct login,
-/// and `mdsign --pin-stdin` refuses to send a PIN while that flag is set, so CLI tests must not share a token with
+/// and `eidsign --pin-stdin` refuses to send a PIN while that flag is set, so CLI tests must not share a token with
 /// tests that send wrong PINs. The shared token (`scripts/setup-softhsm.sh`) stays with the in-process tests.
 struct PrivateSoftHSMToken {
     static let label = "MDSignPrivate"

@@ -401,7 +401,7 @@ final class DocumentWindowModel {
 
     func panel(_ sender: Any, validate url: URL) throws {
         guard Self.sameFile(url, original) else { return }
-        throw NSError(domain: "md.mdsign.save", code: 1, userInfo: [
+        throw NSError(domain: "md.eidsign.save", code: 1, userInfo: [
             NSLocalizedDescriptionKey: Messages.cannotOverwriteOriginal,
             NSLocalizedRecoverySuggestionErrorKey: Messages.cannotOverwriteOriginalDetail,
         ])

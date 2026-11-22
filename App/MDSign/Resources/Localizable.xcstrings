@@ -178,18 +178,18 @@
         }
       }
     },
-    "You can quit MDSign when it finishes (usually a few seconds).": {
+    "You can quit eIDSign when it finishes (usually a few seconds).": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Завершить MDSign можно, когда она закончится (обычно несколько секунд)."
+            "value": "Завершить eIDSign можно, когда она закончится (обычно несколько секунд)."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puteți ieși din MDSign după ce se termină (de obicei, câteva secunde)."
+            "value": "Puteți ieși din eIDSign după ce se termină (de obicei, câteva secunde)."
           }
         }
       }
@@ -626,18 +626,18 @@
         }
       }
     },
-    "MDSign signs only PDFs.": {
+    "eIDSign signs only PDFs.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "MDSign подписывает только PDF."
+            "value": "eIDSign подписывает только PDF."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "MDSign semnează doar fișiere PDF."
+            "value": "eIDSign semnează doar fișiere PDF."
           }
         }
       }
@@ -658,18 +658,18 @@
         }
       }
     },
-    "MDSign doesn't sign password-protected PDFs — you need a copy without a password.": {
+    "eIDSign doesn't sign password-protected PDFs — you need a copy without a password.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "MDSign не подписывает PDF под паролем — нужна копия без пароля."
+            "value": "eIDSign не подписывает PDF под паролем — нужна копия без пароля."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "MDSign nu semnează PDF-uri protejate cu parolă — aveți nevoie de o copie fără parolă."
+            "value": "eIDSign nu semnează PDF-uri protejate cu parolă — aveți nevoie de o copie fără parolă."
           }
         }
       }
@@ -754,18 +754,18 @@
         }
       }
     },
-    "The file is damaged or built in a way MDSign can't parse safely.": {
+    "The file is damaged or built in a way eIDSign can't parse safely.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл повреждён или устроен так, что MDSign не может надёжно его разобрать."
+            "value": "Файл повреждён или устроен так, что eIDSign не может надёжно его разобрать."
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fișierul este deteriorat sau are o structură pe care MDSign nu o poate analiza în siguranță."
+            "value": "Fișierul este deteriorat sau are o structură pe care eIDSign nu o poate analiza în siguranță."
           }
         }
       }
@@ -894,7 +894,7 @@
         }
       }
     },
-    "To sign, MDSign needs the card driver — see Settings → Card.": {
+    "To sign, eIDSign needs the card driver — see Settings → Card.": {
       "localizations": {
         "ru": {
           "stringUnit": {
@@ -2804,18 +2804,18 @@
         }
       }
     },
-    "The language changes after MDSign restarts": {
+    "The language changes after eIDSign restarts": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Язык изменится после перезапуска MDSign"
+            "value": "Язык изменится после перезапуска eIDSign"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limba se va schimba după repornirea MDSign"
+            "value": "Limba se va schimba după repornirea eIDSign"
           }
         }
       }

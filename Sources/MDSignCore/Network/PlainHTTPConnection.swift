@@ -49,7 +49,7 @@ enum PlainHTTPConnection {
         if let query = request.url.query(percentEncoded: true) { path += "?" + query }
         var hostHeader = host
         if let port = request.url.port, port != 80 { hostHeader += ":\(port)" }
-        var head = "\(request.method) \(path) HTTP/1.1\r\nHost: \(hostHeader)\r\nUser-Agent: MDSign\r\nConnection: close\r\n"
+        var head = "\(request.method) \(path) HTTP/1.1\r\nHost: \(hostHeader)\r\nUser-Agent: eIDSign\r\nConnection: close\r\n"
         if let contentType = request.contentType { head += "Content-Type: \(contentType)\r\n" }
         if let body = request.body {
             head += "Content-Length: \(body.count)\r\n"

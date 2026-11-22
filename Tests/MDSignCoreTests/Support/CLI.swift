@@ -1,17 +1,17 @@
 import Foundation
 import Testing
 
-/// Drives the real `mdsign` executable (built alongside the tests by `swift test`).
+/// Drives the real `eidsign` executable (built alongside the tests by `swift test`).
 enum CLI {
     /// The executable built next to the test bundle (the same products directory), never a guessed path.
     static var binary: String {
         var directory = Bundle.module.bundleURL
         while directory.path != "/" {
             directory = directory.deletingLastPathComponent()
-            let candidate = directory.appendingPathComponent("mdsign")
+            let candidate = directory.appendingPathComponent("eidsign")
             if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate.path }
         }
-        return "/nonexistent/mdsign"
+        return "/nonexistent/eidsign"
     }
     static var softHSMConf: String { TestEnv.repoRoot.appendingPathComponent(".build/softhsm/softhsm2.conf").path }
     static let nowhere = "/nonexistent/mdsign-test/libnone.dylib"
@@ -21,13 +21,13 @@ enum CLI {
     /// private SoftHSM token (its own configuration); without it the shared test token's configuration is used.
     static func run(_ args: [String], stdin: String? = nil, token: PrivateSoftHSMToken? = nil) async throws -> ExternalTools.Result {
         guard let index = args.firstIndex(of: "--lib"), args.indices.contains(index + 1) else {
-            throw ExternalTools.ToolError(description: "refusing to launch mdsign without an explicit --lib")
+            throw ExternalTools.ToolError(description: "refusing to launch eidsign without an explicit --lib")
         }
         guard !args[index + 1].lowercased().contains("bit4xpki") else {
-            throw ExternalTools.ToolError(description: "refusing to launch mdsign against the real card driver")
+            throw ExternalTools.ToolError(description: "refusing to launch eidsign against the real card driver")
         }
         guard FileManager.default.isExecutableFile(atPath: binary) else {
-            throw ExternalTools.ToolError(description: "mdsign is not built at \(binary)")
+            throw ExternalTools.ToolError(description: "eidsign is not built at \(binary)")
         }
         let conf = token?.configPath ?? softHSMConf
         return try await ExternalTools.run(binary, args, stdin: stdin.map { Data($0.utf8) }, env: ["SOFTHSM2_CONF": conf])
@@ -35,12 +35,12 @@ enum CLI {
 
     /// Like `run`, but the child starts in a new session (`POSIX_SPAWN_SETSID`) and therefore has no controlling terminal,
     /// whatever way `swift test` was launched. stdin/stdout/stderr are files, so nothing depends on a pipe reader.
-    /// `shellPrologue` is an optional shell prologue (e.g. `umask 022`); mdsign is then started with `exec`.
+    /// `shellPrologue` is an optional shell prologue (e.g. `umask 022`); eidsign is then started with `exec`.
     static func runWithoutTerminal(_ args: [String], stdin: String, token: PrivateSoftHSMToken, shellPrologue: String? = nil)
         async throws -> ExternalTools.Result {
         guard let index = args.firstIndex(of: "--lib"), args.indices.contains(index + 1),
               !args[index + 1].lowercased().contains("bit4xpki") else {
-            throw ExternalTools.ToolError(description: "refusing to launch mdsign without a safe explicit --lib")
+            throw ExternalTools.ToolError(description: "refusing to launch eidsign without a safe explicit --lib")
         }
         let dir = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }

@@ -22,7 +22,7 @@ final class CardPresenceWatcher {
     private static let nilReplyBackoff: Duration = .seconds(5)
     /// After a slot turned `.missing`, it is fetched again no sooner than this.
     private static let missingBackoff: Duration = .seconds(1)
-    private static let log = Logger(subsystem: "md.mdsign", category: "card")
+    private static let log = Logger(subsystem: "md.eidsign", category: "card")
 
     private let onEvent: @MainActor (Event) -> Void
     private var manager: TKSmartCardSlotManager?

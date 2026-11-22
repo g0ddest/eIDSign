@@ -13,7 +13,7 @@ extension AppModel {
 struct MDSignApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let model = AppModel.shared
-    private let appName = "MDSign"
+    private let appName = "eIDSign"
 
     var body: some Scene {
         DocumentGroup(viewing: PDFFileDocument.self) { file in

@@ -22,7 +22,7 @@ struct GeneralTab: View {
                 }
                 .accessibilityIdentifier(AXID.Settings.language)
                 if launchLanguage != settings.language {
-                    let note = String(localized: "The language changes after MDSign restarts")
+                    let note = String(localized: "The language changes after eIDSign restarts")
                     Text(note)
                         .font(.caption)
                         .foregroundStyle(.secondary)

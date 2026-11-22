@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "MDSignCore", targets: ["MDSignCore"]),
         .library(name: "MDSignStamp", targets: ["MDSignStamp"]),
         .library(name: "MDSignAppModel", targets: ["MDSignAppModel"]),
-        .executable(name: "mdsign", targets: ["mdsign"]),
+        .executable(name: "eidsign", targets: ["eidsign"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-asn1.git", from: "1.3.0"),
@@ -27,7 +27,7 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "mdsign",
+            name: "eidsign",
             dependencies: [
                 "MDSignCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
@@ -35,8 +35,8 @@ let package = Package(
         ),
         .testTarget(
             name: "MDSignCoreTests",
-            // `mdsign` gives the tests in-process access to CLI logic (PIN policy, messages, output writing).
-            dependencies: ["MDSignCore", "CPKCS11", "mdsign"],
+            // `eidsign` gives the tests in-process access to CLI logic (PIN policy, messages, output writing).
+            dependencies: ["MDSignCore", "CPKCS11", "eidsign"],
             resources: [.copy("Fixtures")]
         ),
         .target(name: "MDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),

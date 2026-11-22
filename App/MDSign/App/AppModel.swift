@@ -156,7 +156,7 @@ final class AppModel {
         cardChecked = true
     }
 
-    /// A newly installed driver is picked up when the person comes back to MDSign: one load attempt per activation.
+    /// A newly installed driver is picked up when the person comes back to eIDSign: one load attempt per activation.
     /// Without a card, the driver is re-initialized instead (at most every 5 s): the fallback for a card inserted after
     /// launch when CryptoTokenKit reports nothing.
     private func observeActivation() {
@@ -191,7 +191,7 @@ final class AppModel {
         signingActivity.onSheetsClosed = { [weak self] in self?.scheduleReinitCheck() }
     }
 
-    private static let cardLog = Logger(subsystem: "md.mdsign", category: "card")
+    private static let cardLog = Logger(subsystem: "md.eidsign", category: "card")
 
     /// No re-init while a signing runs or a signing sheet holds the provider, while the monitor is paused, before the
     /// first card check after choosing the driver, or while a re-init is running.
@@ -293,7 +293,7 @@ final class AppModel {
             let online = path.status == .satisfied
             Task { @MainActor in self?.isOnline = online }
         }
-        pathMonitor.start(queue: DispatchQueue(label: "md.mdsign.network"))
+        pathMonitor.start(queue: DispatchQueue(label: "md.eidsign.network"))
     }
 
     // MARK: Observation helper

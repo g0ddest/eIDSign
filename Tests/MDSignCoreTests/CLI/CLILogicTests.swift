@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import Testing
 @testable import MDSignCore
-@testable import mdsign
+@testable import eidsign
 
 /// Records how often the PIN reader was asked; returns a fixed PIN.
 private final class ReaderLog: @unchecked Sendable {

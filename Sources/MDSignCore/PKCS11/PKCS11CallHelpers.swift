@@ -2,7 +2,7 @@ import CPKCS11
 import Foundation
 import os
 
-let pkcs11Log = Logger(subsystem: "md.mdsign", category: "pkcs11")
+let pkcs11Log = Logger(subsystem: "md.eidsign", category: "pkcs11")
 
 func pkcs11Hex(_ rv: CK_RV) -> String { "0x" + String(UInt(rv), radix: 16, uppercase: true) }
 

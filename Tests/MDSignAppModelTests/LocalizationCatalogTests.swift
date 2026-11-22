@@ -63,7 +63,7 @@ import Testing
             ("This document can't be signed — see the red banner above the page.",
              "Этот документ подписать нельзя — причина в красной плашке над страницей.",
              "Acest document nu poate fi semnat — motivul este în mesajul roșu de deasupra paginii."),
-            ("To sign, MDSign needs the card driver — see Settings → Card.",
+            ("To sign, eIDSign needs the card driver — see Settings → Card.",
              "Чтобы подписать, нужен драйвер карты — см. Настройки → «Карта».",
              "Pentru a semna, este nevoie de driverul cardului — vedeți Configurări → „Card”."),
             ("To sign, the card driver must load — see Settings → Card.",

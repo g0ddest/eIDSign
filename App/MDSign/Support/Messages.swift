@@ -132,7 +132,7 @@ enum Messages {
         case .document:
             LocalizedStringResource("This document can't be signed — see the red banner above the page.", locale: locale)
         case .noDriver:
-            LocalizedStringResource("To sign, MDSign needs the card driver — see Settings → Card.", locale: locale)
+            LocalizedStringResource("To sign, eIDSign needs the card driver — see Settings → Card.", locale: locale)
         case .driverFailed:
             LocalizedStringResource("To sign, the card driver must load — see Settings → Card.", locale: locale)
         case .noCard:
@@ -184,7 +184,7 @@ enum Messages {
     // Quitting during signing (guidance O4).
     static var signingInProgressTitle: String { String(localized: "Signing is in progress.") }
     static var signingInProgressBody: String {
-        String(localized: "You can quit MDSign when it finishes (usually a few seconds).")
+        String(localized: "You can quit eIDSign when it finishes (usually a few seconds).")
     }
     static var unsavedResultTitle: String { String(localized: "The signed file isn't saved yet.") }
     static var unsavedResultBody: String {
@@ -226,10 +226,10 @@ enum Messages {
     static func issueText(_ issue: DocumentIssue) -> (title: String, detail: String) {
         switch issue {
         case .notPDF:
-            (String(localized: "This isn't a PDF file."), String(localized: "MDSign signs only PDFs."))
+            (String(localized: "This isn't a PDF file."), String(localized: "eIDSign signs only PDFs."))
         case .encrypted:
             (String(localized: "The document is password-protected."),
-             String(localized: "MDSign doesn't sign password-protected PDFs — you need a copy without a password."))
+             String(localized: "eIDSign doesn't sign password-protected PDFs — you need a copy without a password."))
         case .protectedFromChanges:
             (String(localized: "The document is protected against changes."),
              String(localized: "Its author disallowed changes, and a signature is a change too; you need an unprotected copy."))
@@ -238,7 +238,7 @@ enum Messages {
              String(localized: "A new signature would break the certification, so it can't be signed."))
         case .damaged:
             (String(localized: "Couldn't read the document."),
-             String(localized: "The file is damaged or built in a way MDSign can't parse safely."))
+             String(localized: "The file is damaged or built in a way eIDSign can't parse safely."))
         case .pageMismatch:
             (String(localized: "The document's pages read ambiguously."),
              String(localized: "So the stamp can't end up on the wrong page, this file can't be signed."))

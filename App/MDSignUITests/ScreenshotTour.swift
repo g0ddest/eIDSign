@@ -31,7 +31,7 @@ import XCTest
         shot(start, "01", "start")
 
         // The Settings item of the app menu carries SwiftUI's generic action; its title depends on the language.
-        let appMenu = app.menuBars.menuBarItems["MDSign"]
+        let appMenu = app.menuBars.menuBarItems["eIDSign"]
         appMenu.click()
         let openSettings = appMenu.menus.menuItems.matching(identifier: "menuAction:").firstMatch
         XCTAssertTrue(openSettings.waitForExistence(timeout: 5), "no Settings item in the app menu")

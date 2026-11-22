@@ -74,7 +74,7 @@ final class PageThumbnails {
 /// Renders thumbnails on a serial queue from a `PDFDocument` of its own, made from the same bytes as the page view's
 /// and touched only on that queue, so no PDFKit object is shared with the main thread.
 private final class ThumbnailRenderer: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "md.mdsign.thumbnails", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "md.eidsign.thumbnails", qos: .userInitiated)
     private let data: Data
     private var document: PDFDocument?   // queue only
     private var opened = false           // queue only

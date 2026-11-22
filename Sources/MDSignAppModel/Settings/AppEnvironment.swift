@@ -6,7 +6,7 @@ public struct AppEnvironment: Sendable, Equatable {
     public var driverOverride: String?
     /// `MDSIGN_TOKEN_FLAGS_OR`, hex ("0x20000"): OR к флагам токена — показать подсказки PIN на SoftHSM.
     public var tokenFlagsOverlay: UInt
-    /// `MDSIGN_APP_SUPPORT_DIR`, иначе `~/Library/Application Support/MDSign`.
+    /// `MDSIGN_APP_SUPPORT_DIR`, иначе `~/Library/Application Support/eIDSign`.
     public var appSupportDirectory: URL
     /// `MDSIGN_DEFAULTS_SUITE`: `UserDefaults(suiteName:)` вместо `.standard`.
     public var defaultsSuite: String?
@@ -29,7 +29,7 @@ public struct AppEnvironment: Sendable, Equatable {
     }
 
     public static func resolve(environment: [String: String], debugBuild: Bool, home: URL) -> AppEnvironment {
-        let defaultSupport = home.appendingPathComponent("Library/Application Support/MDSign")
+        let defaultSupport = home.appendingPathComponent("Library/Application Support/eIDSign")
         guard debugBuild else {
             return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,
                                   defaultsSuite: nil, resetState: false, initialTSAURL: nil, openAtLaunch: nil)

@@ -24,7 +24,7 @@ private struct TestSuite {
     @Test func releaseIgnoresOverrides() {
         #expect(AppEnvironment.resolve(environment: allOverrides, debugBuild: false, home: home) ==
                 AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0,
-                               appSupportDirectory: URL(fileURLWithPath: "/Users/u/Library/Application Support/MDSign"),
+                               appSupportDirectory: URL(fileURLWithPath: "/Users/u/Library/Application Support/eIDSign"),
                                defaultsSuite: nil, resetState: false, initialTSAURL: nil, openAtLaunch: nil))
     }
 
@@ -42,7 +42,7 @@ private struct TestSuite {
 
     @Test func debugWithoutOverridesUsesDefaults() {
         let env = AppEnvironment.resolve(environment: [:], debugBuild: true, home: home)
-        #expect(env.appSupportDirectory.path == "/Users/u/Library/Application Support/MDSign")
+        #expect(env.appSupportDirectory.path == "/Users/u/Library/Application Support/eIDSign")
         #expect(env.tokenFlagsOverlay == 0 && env.driverOverride == nil && !env.resetState)
     }
 

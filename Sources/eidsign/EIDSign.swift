@@ -3,9 +3,9 @@ import Foundation
 import MDSignCore
 
 @main
-struct MDSign: AsyncParsableCommand {
+struct EIDSign: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "mdsign",
+        commandName: "eidsign",
         subcommands: [TokensCommand.self, TestSignCommand.self, SignCommand.self]
     )
 }

@@ -38,7 +38,7 @@ import XCTest
             "MDSIGN_PKCS11_LIBRARY": library,
             "SOFTHSM2_CONF": conf.path,
             "MDSIGN_APP_SUPPORT_DIR": runDir.appendingPathComponent("AppSupport").path,
-            "MDSIGN_DEFAULTS_SUITE": "md.mdsign.uitest",
+            "MDSIGN_DEFAULTS_SUITE": "md.eidsign.uitest",
         ]
         if reset { env["MDSIGN_RESET_STATE"] = "1" }
         if let tsa { env["MDSIGN_TSA_URL"] = tsa }

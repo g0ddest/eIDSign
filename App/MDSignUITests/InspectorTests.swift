@@ -174,7 +174,7 @@ import XCTest
         assertVisible(app, AXID.Inspector.reason)
         assertVisible(app, AXID.Inspector.location)
         // The placeholder is the template's value (MoldSign has one), or «необязательно» when it has none.
-        XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "MDSign Signature")
+        XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "eIDSign Signature")
         XCTAssertEqual(element(app, AXID.Inspector.location).placeholderValue, "Moldova")
         element(app, AXID.Inspector.template(1)).click()
         XCTAssertTrue(waitUntil { self.element(app, AXID.Inspector.reason).placeholderValue == "необязательно" },
@@ -196,7 +196,7 @@ import XCTest
     }
 
     func testAskWhereToSaveLine() throws {
-        let suite = try XCTUnwrap(UserDefaults(suiteName: "md.mdsign.uitest"))
+        let suite = try XCTUnwrap(UserDefaults(suiteName: "md.eidsign.uitest"))
         suite.set("ask", forKey: "saveLocation")
         defer { suite.removeObject(forKey: "saveLocation") }
         let app = openDocument(reset: false)

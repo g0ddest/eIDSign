@@ -21,7 +21,7 @@ import XCTest
     /// The window shows in the Settings menu item of the app menu; returns the Settings window.
     @discardableResult
     private func openSettings(_ app: XCUIApplication, line: UInt = #line) -> XCUIElement {
-        app.menuBars.menuBarItems["MDSign"].click()
+        app.menuBars.menuBarItems["eIDSign"].click()
         let item = app.menuBars.menuItems["Настройки…"]
         XCTAssertTrue(item.waitForExistence(timeout: 5), "no «Настройки…» in the app menu", line: line)
         item.click()
@@ -275,7 +275,7 @@ import XCTest
         language.menuItems["Română"].click()
         let note = element(app, AXID.Settings.restartNote)
         XCTAssertTrue(note.waitForExistence(timeout: 5), "no restart note")
-        XCTAssertEqual(note.label, "Язык изменится после перезапуска MDSign")
+        XCTAssertEqual(note.label, "Язык изменится после перезапуска eIDSign")
         XCTAssertEqual(language.value as? String, "Română")
         screenshot(window, "language-restart-note")
         app.terminate()

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The macOS app: XcodeGen project, build, UI tests, manual runs.
 #   generate                      xcodegen generate --spec App/project.yml
-#   build [debug|release]         generate + xcodebuild -> .build/xcode/Build/Products/<C>/MDSign.app
+#   build [debug|release]         generate + xcodebuild -> .build/xcode/Build/Products/<C>/eIDSign.app
 #   ui-test [Class[/method]]      generate + xcodebuild test; the last output line is the .xcresult path
 #   screens <xcresult> <dir>      export the screenshots attached to a result bundle
 #   run [--softhsm] [file]        open -n the Debug build; --softhsm points it at SoftHSM and a scratch state
@@ -80,13 +80,13 @@ case "$cmd" in
     run)
         softhsm=0
         if [[ "${1:-}" == "--softhsm" ]]; then softhsm=1; shift; fi
-        app=".build/xcode/Build/Products/Debug/MDSign.app"
+        app=".build/xcode/Build/Products/Debug/eIDSign.app"
         [[ -d "$app" ]] || { echo "no Debug build: run scripts/app.sh build" >&2; exit 1; }
         args=(-n)
         if [[ $softhsm -eq 1 ]]; then
             mkdir -p "$ROOT/.build/manual/AppSupport"
             args+=(--env "MDSIGN_PKCS11_LIBRARY=$SOFTHSM_LIB" --env "SOFTHSM2_CONF=$SOFTHSM_CONF"
-                   --env "MDSIGN_APP_SUPPORT_DIR=$ROOT/.build/manual/AppSupport" --env "MDSIGN_DEFAULTS_SUITE=md.mdsign.manual")
+                   --env "MDSIGN_APP_SUPPORT_DIR=$ROOT/.build/manual/AppSupport" --env "MDSIGN_DEFAULTS_SUITE=md.eidsign.manual")
         fi
         app="$ROOT/$app"
         if [[ $# -gt 0 ]]; then

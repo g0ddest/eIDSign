@@ -29,7 +29,7 @@ struct HTTPClientTests {
         let raw = Self.text(server.requests[0])
         #expect(raw.hasPrefix("POST /a/b?x=1&y=2 HTTP/1.1\r\n"))
         #expect(raw.contains("Host: 127.0.0.1:\(server.port)\r\n"))
-        #expect(raw.contains("User-Agent: MDSign\r\n"))
+        #expect(raw.contains("User-Agent: eIDSign\r\n"))
         #expect(raw.contains("Connection: close\r\n"))
         #expect(raw.contains("Content-Type: application/octet-stream\r\n"))
         #expect(raw.contains("Content-Length: 3\r\n"))

@@ -2,7 +2,7 @@ import Foundation
 import SwiftASN1
 import X509
 
-/// Human-readable facts about a certificate, for diagnostics (`mdsign tokens`).
+/// Human-readable facts about a certificate, for diagnostics (`eidsign tokens`).
 public struct CertificateSummary: Sendable {
     public let subjectCommonName: String?
     public let issuerCommonName: String?

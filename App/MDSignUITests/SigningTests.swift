@@ -430,7 +430,7 @@ import XCTest
     /// G14 (S3, S4): in «ask every time» mode the panel comes first; the original can't be chosen.
     func testAskModeRefusesTheOriginal() throws {
         requireTestEnv()
-        let suite = try XCTUnwrap(UserDefaults(suiteName: "md.mdsign.uitest"))
+        let suite = try XCTUnwrap(UserDefaults(suiteName: "md.eidsign.uitest"))
         suite.set("ask", forKey: "saveLocation")
         defer { suite.removeObject(forKey: "saveLocation") }
         // A digits-only name: on the Russian layout, Latin letters typed into the panel's name field act as Return
@@ -627,7 +627,7 @@ import XCTest
     }
 
     private func attemptQuit(_ app: XCUIApplication) {
-        app.menuBars.menuBarItems["MDSign"].click()
+        app.menuBars.menuBarItems["eIDSign"].click()
         app.menuBars.menuItems.matching(identifier: "terminate:").firstMatch.click()
     }
 
