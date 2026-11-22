@@ -136,7 +136,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
     @Test func previewThenEndIsOneUndoStep() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         let id = try #require(model.selectedTemplateID)
         let index = try #require(model.draft?.elements.firstIndex { textOf($0) != nil })
         let original = try #require(textOf(model.draft?.elements[index]))
@@ -165,9 +165,9 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
         let a = try env.id(seed: "default-ro"), b = try env.id(seed: "default-en")
-        model.selectedTemplateID = a
+        model.selectTemplate(a, undoManager: env.undo)
         env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Edited" } }
-        model.selectedTemplateID = b
+        model.selectTemplate(b, undoManager: env.undo)
         model.selection = model.draft?.elements.first?.id
 
         env.undo.undo()
@@ -181,7 +181,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
         let a = try env.id(seed: "default-ro")
-        model.selectedTemplateID = a
+        model.selectTemplate(a, undoManager: env.undo)
         env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Edited" } }
         try env.library.delete(a)   // behind the editor's back: its undo stack still holds the step
         let revision = env.library.revision
@@ -226,7 +226,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let session = env.session()
         session.selectedTemplateID = x
         #expect(session.template?.template.id == x)
-        model.selectedTemplateID = x
+        model.selectTemplate(x, undoManager: env.undo)
         try model.deleteSelectedTemplate(undoManager: env.undo)
         #expect(session.template?.template.id == env.library.defaultID)
     }
@@ -253,7 +253,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let model = env.model()
         let ro = try env.id(seed: "default-ro"), en = try env.id(seed: "default-en")
         try model.deleteSelectedTemplate(undoManager: env.undo)   // MoldSign
-        model.selectedTemplateID = try env.id(seed: "default-ru")
+        model.selectTemplate(try env.id(seed: "default-ru"), undoManager: env.undo)
         try model.deleteSelectedTemplate(undoManager: env.undo)
         #expect(env.library.templates.count == 2)
 
@@ -389,7 +389,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.layers.map(\.kind) == [.text, .rectangle, .text, .image])   // slogan, box, line block, emblem
         #expect(model.layers.map(\.title) == ["MOLDOVA EUROPEANĂ", "", "Digitally signed by {name}", "moldsign-emblem.png"])
         #expect(model.layers.allSatisfy { !$0.hasProblem })
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         #expect(model.layers.map(\.kind) == [.text, .text, .text, .rectangle])
         #expect(model.layers.map(\.id) == model.draft?.elements.reversed().map(\.id))
     }
@@ -414,7 +414,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
     @Test func arrangeIsOneUndoStep() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         let top = try #require(model.layers.first?.id)
         model.selection = top
         env.step { model.sendSelectionToBack(undoManager: env.undo) }
@@ -463,7 +463,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
     @Test func addedElementsGoOnTopAndAreSelected() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         env.step { model.addText(undoManager: env.undo) }
         #expect(model.selection == model.draft?.elements.last?.id && textOf(model.draft?.elements.last) == "{name}")
         env.step { model.addShape(.line, undoManager: env.undo) }
@@ -476,7 +476,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
     @Test func selectionOperations() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         let id = try #require(model.layers.first?.id)
         model.selection = id
         let frame = try #require(model.draft?.frameInPoints(id))
@@ -504,25 +504,168 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
     @Test func elementAtPointIsTopmost() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         let names = try #require(model.draft?.elements[2].id)   // «{name}» line over the frame
         #expect(model.element(at: CGPoint(x: 100, y: 35)) == names)
         #expect(model.element(at: CGPoint(x: 2, y: 2)) == model.draft?.elements[0].id)
         #expect(model.element(at: CGPoint(x: 500, y: 500)) == nil)
     }
 
-    @Test func changingTemplateClearsSelectionAndPreview() throws {
+    /// Types «Sunt de acord» into the first text element of the selected template as a preview (not ended).
+    private func typePreview(_ model: TemplateEditorModel) throws -> Int {
+        let index = try #require(model.draft?.elements.firstIndex { textOf($0) != nil })
+        model.preview { template in
+            guard case .text(var content) = template.elements[index].content else { return }
+            content.text = "Sunt de acord"
+            template.elements[index].content = .text(content)
+        }
+        return index
+    }
+
+    @Test func switchingTemplateEndsPreviewAsOneStep() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model(actionName: { "name:\($0)" })
+        let a = try env.id(seed: "default-ro"), b = try env.id(seed: "default-en")
+        model.selectTemplate(a, undoManager: env.undo)
+        let original = try #require(model.draft)
+        model.selection = model.layers.first?.id
+        let index = try typePreview(model)
+
+        env.step { model.selectTemplate(b, undoManager: env.undo) }
+        #expect(model.selectedTemplateID == b && model.selection == nil)
+        #expect(model.draft?.name == "Digitally signed (en)")
+        #expect(textOf(try env.onDisk(a).elements[index]) == "Sunt de acord")
+        #expect(env.undo.undoActionName == "name:editText")
+
+        env.undo.undo()
+        #expect(model.selectedTemplateID == a)
+        #expect(model.draft == original)
+        #expect(try env.onDisk(a) == original)
+        #expect(!env.undo.canUndo)
+    }
+
+    @Test func newTemplateEndsPreviewAsOneStep() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
-        model.selection = model.layers.first?.id
-        model.preview { $0.name = "Pending" }
-        #expect(model.draft?.name == "Pending")
-        model.selectedTemplateID = try env.id(seed: "default-en")
-        #expect(model.selection == nil)
-        model.selectedTemplateID = env.library.defaultID
-        #expect(model.draft?.name == "MoldSign")
-        model.endPreview(.editText, undoManager: env.undo)   // the preview was dropped: no step
+        let a = try env.id(seed: "default-ro")
+        model.selectTemplate(a, undoManager: env.undo)
+        let original = try #require(model.draft)
+        let index = try typePreview(model)
+
+        try env.step { try model.newTemplate(named: "New", undoManager: env.undo) }
+        #expect(model.draft?.name == "New")
+        #expect(textOf(try env.onDisk(a).elements[index]) == "Sunt de acord")
+
+        env.undo.undo()
+        #expect(model.selectedTemplateID == a)
+        #expect(try env.onDisk(a) == original)
         #expect(!env.undo.canUndo)
+    }
+
+    @Test func templateListOperationsWithoutUndoManagerStillSaveThePreview() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let a = try env.id(seed: "default-ro")
+        model.selectTemplate(a, undoManager: env.undo)
+        var index = try typePreview(model)
+        try model.setDefault(a)
+        #expect(env.library.defaultID == a)
+        #expect(textOf(try env.onDisk(a).elements[index]) == "Sunt de acord")
+
+        model.preview { $0.name = "Before copy" }
+        try model.duplicateSelectedTemplate(named: "Copy")
+        #expect(try env.onDisk(a).name == "Before copy")
+        #expect(model.draft?.name == "Copy")
+        #expect(textOf(model.draft?.elements[index]) == "Sunt de acord")   // the copy has the ended preview
+
+        index = try typePreview(model)
+        model.preview { $0.name = "Copy edited" }
+        try model.restoreDefaults()
+        #expect(model.draft?.name == "Copy edited")
+        #expect(try env.onDisk(try #require(model.selectedTemplateID)).name == "Copy edited")
+        #expect(!env.undo.canUndo)
+    }
+
+    @Test func deletingTemplateDiscardsPreview() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
+        _ = try typePreview(model)
+        try model.deleteSelectedTemplate(undoManager: env.undo)
+        #expect(model.selectedTemplateID == env.library.defaultID)
+        #expect(model.draft == env.library.template(nil)?.template)
+        #expect(!env.undo.canUndo)
+    }
+
+    @Test func commitDuringPreviewEndsItFirst() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model(actionName: { "name:\($0)" })
+        let a = try env.id(seed: "default-ro")
+        model.selectTemplate(a, undoManager: env.undo)
+        let original = try #require(model.draft)
+        let index = try typePreview(model)
+        let element = original.elements[0].id
+        let moved = try #require(original.frameInPoints(element)).offsetBy(dx: 3, dy: 0)
+
+        let revision = env.library.revision
+        env.step { model.commit(.move, undoManager: env.undo) { $0.setFrame(element, points: moved) } }
+        #expect(env.library.revision == revision + 2)   // the typing saved first, then the move
+        let disk = try env.onDisk(a)
+        #expect(textOf(disk.elements[index]) == "Sunt de acord" && disk.frameInPoints(element) == moved)
+        #expect(env.undo.undoActionName == "name:move")
+
+        // Both registrations fall into the event's one undo group: one undo reverts the move and the typing.
+        env.undo.undo()
+        #expect(try model.draft == original && env.onDisk(a) == original)
+        #expect(!env.undo.canUndo)
+
+        env.undo.redo()
+        #expect(textOf(model.draft?.elements[index]) == "Sunt de acord" && model.draft?.frameInPoints(element) == moved)
+    }
+
+    @Test func redoAfterTemplateSwitchingUndo() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let a = try env.id(seed: "default-ro"), b = try env.id(seed: "default-en")
+        model.selectTemplate(a, undoManager: env.undo)
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Edited" } }
+        model.selectTemplate(b, undoManager: env.undo)
+        env.undo.undo()
+        #expect(model.selectedTemplateID == a && model.draft?.name == "Semnat electronic (ro)")
+
+        model.selectTemplate(b, undoManager: env.undo)
+        env.undo.redo()
+        #expect(model.selectedTemplateID == a)
+        #expect(try model.draft?.name == "Edited" && env.onDisk(a).name == "Edited")
+        #expect(env.undo.canUndo && !env.undo.canRedo)
+    }
+
+    @Test func missingFontIsAWarning() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        try model.newTemplate(named: "Font")
+        env.step {
+            model.commit(.editProperty, undoManager: env.undo) { template in
+                guard case .text(var content) = template.elements[0].content else { return }
+                content.fontFamily = "No Such Font Family 4711"
+                template.elements[0].content = .text(content)
+            }
+        }
+        #expect(model.warnings.contains(.templateProblem(.missingFont("No Such Font Family 4711"))))
+        #expect(model.layers.allSatisfy { !$0.hasProblem })
+    }
+
+    @Test func cardPreviewFollowsTheCard() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                      identities: [.fake(cn: "Ion Popescu A")], pinHint: .normal, pinLocked: false)))
+        let model = env.model()
+        #expect(model.previewData.name == "Ion Popescu A")
+        env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                      identities: [.fake(cn: "Ion Popescu B")], pinHint: .normal, pinLocked: false)))
+        #expect(model.previewData.name == "Ion Popescu B")   // the cached identity values follow the card
+        env.card.apply(.noCard)
+        #expect(model.previewSource == .card && model.previewData.name == "Ion Popescu")
     }
 
     @Test func newAndDuplicatedTemplatesAreSavedAndSelected() throws {
@@ -533,7 +676,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(try env.onDisk(new).name == "New")
         #expect(model.layers.map(\.kind) == [.text] && !env.undo.canUndo)
 
-        model.selectedTemplateID = try env.id(seed: "default-ro")
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
         try model.duplicateSelectedTemplate(named: "Copy")
         let copy = try #require(model.selectedTemplateID)
         #expect(model.draft?.name == "Copy" && model.draft?.seedID == nil)
