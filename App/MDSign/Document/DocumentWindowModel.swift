@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 final class DocumentWindowModel {
     let url: URL
     /// From the same bytes that go to the core.
-    let pdfDocument: PDFDocument?
+    private(set) var pdfDocument: PDFDocument?
     /// nil while the document is being analysed.
     private(set) var session: DocumentSession?
     @ObservationIgnored let stage = PDFStageController()
@@ -40,9 +40,11 @@ final class DocumentWindowModel {
     /// Set by the view; opens the signed file in its own window.
     @ObservationIgnored var openDocument: OpenDocumentAction?
 
-    @ObservationIgnored private let data: Data
+    @ObservationIgnored private var data: Data
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var loadStarted = false
+    /// Counts the documents this window has shown; an analysis of an older one is dropped.
+    @ObservationIgnored private var generation = 0
     @ObservationIgnored private var clock: Task<Void, Never>?
     /// The original window's frame, applied once this window exists (result mode).
     @ObservationIgnored private var pendingFrame: NSRect?
@@ -85,7 +87,13 @@ final class DocumentWindowModel {
     func load() async {
         guard !loadStarted else { return }
         loadStarted = true
+        await analyze()
+    }
+
+    /// Builds the session from the bytes shown now; dropped if the window has moved on to other bytes meanwhile.
+    private func analyze() async {
         let data = data
+        let generation = generation
         // A password-protected document is not readable by PDFKit: no page geometry (the core says "encrypted").
         let pages: [PageGeometry]? = pdfDocument.flatMap { document in
             document.isLocked ? nil : (0..<document.pageCount).compactMap { document.page(at: $0).map(PageGeometry.init(pdfKitPage:)) }
@@ -93,10 +101,24 @@ final class DocumentWindowModel {
         let analysis = await Task.detached(priority: .userInitiated) {
             DocumentAnalysis.analyze(data: data, pdfKitPages: pages)
         }.value
+        guard generation == self.generation else { return }
         let session = DocumentSession(sourceURL: url, data: data, analysis: analysis, library: app.library,
                                       settings: app.settings, card: app.card)
         self.session = session
         stage.attach(session: session)
+    }
+
+    /// The window shows `newData` from now on: page view, thumbnails and a new session.
+    private func replaceDocument(with newData: Data) async {
+        generation += 1
+        data = newData
+        session = nil
+        pdfDocument = PDFDocument(data: newData)
+        stage.setDocument(pdfDocument)
+        thumbnails.setDocument(pdfDocument, data: newData)
+        currentPageIndex = 0
+        loadStarted = true
+        await analyze()
     }
 
     /// A template changed behind the stamp: its rectangle takes the new proportions.
@@ -152,6 +174,34 @@ final class DocumentWindowModel {
     func goToPage(_ index: Int) {
         guard (0..<pageCount).contains(index) else { return }
         stage.goToPage(index)
+    }
+
+    // MARK: Result mode (spec UI §4)
+
+    /// «Добавить подпись» (ruling A47): only when this window's file is the one the signing saved. A window showing the
+    /// result of another file (the fallback in `settle`) has no such button.
+    var canAddSignature: Bool {
+        guard let result else { return false }
+        return Self.samePath(result.savedURL, url) && sheet == nil && !switching
+    }
+
+    /// Leaves result mode in place: the banner goes, the signing inspector and the stamp come back. The session
+    /// describes the file as it is on disk now (rebuilt when the bytes this window read are not those).
+    func addSignature() async {
+        guard canAddSignature else { return }
+        let url = url
+        let onDisk = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: url) }.value
+        guard canAddSignature else { return }
+        if let onDisk, onDisk != data {
+            await replaceDocument(with: onDisk)
+        }
+        result = nil
+        resultDetails = ResultDetails()
+        stage.leaveResultMode()
+    }
+
+    private static func samePath(_ a: URL, _ b: URL) -> Bool {
+        a.resolvingSymlinksInPath().standardizedFileURL.path == b.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     // MARK: Signing (spec UI §3)

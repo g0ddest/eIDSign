@@ -194,6 +194,27 @@ final class PDFStageController: NSObject {
         if !wantsReveal, containerView.bounds.width > 1, pdfView.document != nil { revealStamp() }
     }
 
+    /// «Добавить подпись»: the overlay and its gestures come back, and the page scrolls to the new stamp (or, before
+    /// the session is attached, at the first reveal).
+    func leaveResultMode() {
+        guard resultMode else { return }
+        resultMode = false
+        resultPage = nil
+        resultRect = nil
+        guard session != nil, containerView.bounds.width > 1, pdfView.document != nil else {
+            refreshOverlay()
+            return
+        }
+        if wantsReveal {
+            // A session attached since the last layout (the document was replaced): PDFKit lays the new pages out
+            // first, and no layout pass may come by itself.
+            wantsReveal = false
+            DispatchQueue.main.async { [weak self] in self?.revealStamp() }
+        } else {
+            revealStamp()
+        }
+    }
+
     /// Scrolls so that the stamp and a little of the page around it are visible (result mode: the signed stamp).
     func revealStamp() {
         awaitingReveal = false

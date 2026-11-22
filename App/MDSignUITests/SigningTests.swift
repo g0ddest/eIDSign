@@ -75,6 +75,90 @@ import XCTest
         XCTAssertEqual(try sha256(original), originalHash, "the original changed")
     }
 
+    /// Ruling A47 (T18): «Добавить подпись» leaves result mode in the signed file's window; the new stamp avoids the first.
+    func testAddSecondSignature() throws {
+        requireTestEnv()
+        let app = launch(open: document("multipage", as: "twice"))
+        waitForDocument(app)
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15), "no stamp")
+        let first = stampValue(app)
+        openSheet(app)
+        signWithPIN(app)
+
+        let signed = app.windows["twice-signed.pdf"]
+        XCTAssertTrue(signed.waitForExistence(timeout: 60), "the signed document did not open")
+        waitForLabel(app, AXID.Result.banner, contains: "✓ Подписано · Сохранено как twice-signed.pdf")
+        assertVisible(app, AXID.Result.addSignature)
+        XCTAssertEqual(app.buttons[AXID.Result.addSignature].label, "Добавить подпись")
+        XCTAssertFalse(app.buttons[AXID.Doc.sign].isEnabled, "«Подписать…» is enabled in result mode")
+        attachScreenshot(app, "t18-result-add-signature")
+
+        app.buttons[AXID.Result.addSignature].click()
+        XCTAssertTrue(element(app, AXID.Result.banner).waitForNonExistence(timeout: 10), "the result banner stayed")
+        XCTAssertFalse(element(app, AXID.Result.addSignature).exists)
+        XCTAssertTrue(waitUntil(timeout: 15) { app.buttons[AXID.Doc.sign].isEnabled }, "«Подписать…» stayed disabled")
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 10), "the stamp did not come back")
+        XCTAssertTrue(element(app, AXID.Inspector.visibility).exists, "the signing inspector did not come back")
+        waitForLabel(app, AXID.Inspector.signatures, contains: "Ion Popescu Ș")
+        waitForLabel(app, AXID.Doc.signaturesHint, contains: "В документе уже 1 подпись")
+        let second = stampValue(app)
+        XCTAssertEqual(second.page, first.page)
+        let firstRect = CGRect(x: first.x, y: first.y, width: first.w, height: first.h)
+        let secondRect = CGRect(x: second.x, y: second.y, width: second.w, height: second.h)
+        XCTAssertFalse(firstRect.intersects(secondRect), "the new stamp \(secondRect) covers the first \(firstRect)")
+        attachScreenshot(app, "t18-second-stamp-placed")
+
+        openSheet(app)
+        XCTAssertTrue(element(app, AXID.Sheet.summary).label.contains("twice-signed-signed.pdf"))
+        signWithPIN(app)
+        let twice = app.windows["twice-signed-signed.pdf"]
+        XCTAssertTrue(twice.waitForExistence(timeout: 60), "the twice-signed document did not open")
+        XCTAssertTrue(signed.waitForNonExistence(timeout: 10), "the first result's window stayed open")
+        waitForLabel(app, AXID.Result.banner, contains: "✓ Подписано · Сохранено как twice-signed-signed.pdf")
+        let banner = element(app, AXID.Result.banner).label
+        XCTAssertTrue(banner.contains("подпись с меткой времени и долгосрочной проверкой"), "banner '\(banner)'")
+        waitForLabel(app, AXID.Inspector.signatures, contains: "Ion Popescu Ș")
+        let lines = element(app, AXID.Inspector.signatures).label.split(separator: "\n")
+        XCTAssertEqual(lines.count, 2, "signatures '\(lines)'")
+        XCTAssertTrue(lines.allSatisfy { $0.contains("Ion Popescu Ș") }, "signatures '\(lines)'")
+        attachScreenshot(app, "t18-two-signatures-result")
+        XCTAssertTrue(fileExists("docs/twice-signed-signed.pdf"))
+    }
+
+    /// «Добавить подпись» describes the file as it is on disk now: here it was replaced after the window read it.
+    func testAddSignatureReadsTheFileAsItIsNow() throws {
+        requireTestEnv()
+        let app = launch(open: document("multipage", as: "replaced"))
+        waitForDocument(app)
+        openSheet(app)
+        signWithPIN(app)
+        XCTAssertTrue(app.windows["replaced-signed.pdf"].waitForExistence(timeout: 60), "the signed document did not open")
+        assertVisible(app, AXID.Result.addSignature)
+        XCTAssertEqual(element(app, AXID.Doc.pageIndicator).label, "стр. 5 из 5")
+
+        // Another signed PDF (one page, pyHanko's stamp at 40,600 – 240,660) takes the file's place.
+        let signedFile = runDir.appendingPathComponent("docs/replaced-signed.pdf")
+        try FileManager.default.removeItem(at: signedFile)
+        try FileManager.default.copyItem(
+            at: Self.repo.appendingPathComponent("Tests/MDSignCoreTests/Fixtures/pdf/already-signed.pdf"), to: signedFile)
+        app.buttons[AXID.Result.addSignature].click()
+
+        XCTAssertTrue(element(app, AXID.Result.banner).waitForNonExistence(timeout: 10), "the result banner stayed")
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Doc.pageIndicator).label == "стр. 1 из 1" },
+                      "page indicator '\(element(app, AXID.Doc.pageIndicator).label)'")
+        XCTAssertTrue(waitUntil(timeout: 15) { app.buttons[AXID.Doc.sign].isEnabled }, "«Подписать…» stayed disabled")
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 10), "the stamp did not come back")
+        // The page view scrolled to the new stamp: it lies inside the stage.
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Doc.stage).frame.contains(self.element(app, AXID.Doc.stamp).frame) },
+                      "the stamp \(element(app, AXID.Doc.stamp).frame) is outside the page view \(element(app, AXID.Doc.stage).frame)")
+        waitForLabel(app, AXID.Inspector.signatures, contains: "Ion Popescu Ș")
+        let stamp = stampValue(app)
+        XCTAssertEqual(stamp.page, 1)
+        XCTAssertFalse(CGRect(x: stamp.x, y: stamp.y, width: stamp.w, height: stamp.h)
+                        .intersects(CGRect(x: 40, y: 600, width: 200, height: 60)), "stamp \(stamp)")
+        XCTAssertEqual(app.descendants(matching: .any)[AXID.Doc.thumbnail(page: 2)].exists, false, "old thumbnails stayed")
+    }
+
     func testWrongPINKeepsSheet() throws {
         requireTestEnv()
         let app = launch(open: document("multipage", as: "wrong"), softHSMConf: try copiedSoftHSMConf())

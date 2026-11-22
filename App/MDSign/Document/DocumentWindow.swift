@@ -45,7 +45,10 @@ private struct DocumentContent: View {
         } detail: {
             VStack(spacing: 0) {
                 if let result = model.result {
-                    ResultBanner(outcome: result, details: model.resultDetails) { showingImporter = true }
+                    ResultBanner(outcome: result, details: model.resultDetails,
+                                 addSignature: model.canAddSignature ? { Task { await model.addSignature() } } : nil) {
+                        showingImporter = true
+                    }
                 } else {
                     DocumentBanners(model: model) { showingImporter = true }
                 }

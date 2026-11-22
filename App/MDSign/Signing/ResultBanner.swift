@@ -3,11 +3,14 @@ import MDSignAppModel
 import SwiftUI
 
 /// Result mode's banner above the page (spec UI §4, guidance L1–L3, TS2): green when the signature has its timestamp
-/// and long-term validation, yellow with the reason otherwise; «Показать в Finder» and «Подписать другой…». Under it,
-/// A10's note when the stamp sits on a rotated page, where macOS doesn't show it everywhere.
+/// and long-term validation, yellow with the reason otherwise; «Показать в Finder», «Добавить подпись» (only in the
+/// signed file's own window, ruling A47) and «Подписать другой…». Under it, A10's note when the stamp sits on a rotated
+/// page, where macOS doesn't show it everywhere.
 struct ResultBanner: View {
     let outcome: SigningOutcome
     let details: ResultDetails
+    /// nil: no «Добавить подпись» (the window shows the result of another file).
+    let addSignature: (() -> Void)?
     let signAnother: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.openSettings) private var openSettings
@@ -50,6 +53,10 @@ struct ResultBanner: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([outcome.savedURL]) }
                     .accessibilityIdentifier(AXID.Result.reveal)
+                if let addSignature {
+                    Button("Add Signature", action: addSignature)
+                        .accessibilityIdentifier(AXID.Result.addSignature)
+                }
                 Button("Sign Another…", action: signAnother)
                     .accessibilityIdentifier(AXID.Result.signAnother)
             }

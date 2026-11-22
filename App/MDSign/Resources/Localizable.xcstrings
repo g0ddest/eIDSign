@@ -1748,6 +1748,22 @@
         }
       }
     },
+    "Add Signature": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить подпись"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă o semnătură"
+          }
+        }
+      }
+    },
     "Details": {
       "localizations": {
         "ru": {

@@ -86,6 +86,8 @@ enum AXID {
         static let banner = "result.banner"
         static let reveal = "result.reveal"
         static let signAnother = "result.signAnother"
+        /// «Добавить подпись»: only in the window of the signed file itself.
+        static let addSignature = "result.addSignature"
         /// The «Settings…» link of the banner when long-term validation is off (L3).
         static let openSettings = "result.openSettings"
         /// Under the banner: the stamp sits on a rotated page (A10).
