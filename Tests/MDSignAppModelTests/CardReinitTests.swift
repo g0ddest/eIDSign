@@ -95,7 +95,7 @@ private final class FirstBackend: @unchecked Sendable {
         reader.insert(.fake(id: 1, label: "Ion"))
         await monitor.pollOnce()
         #expect(await monitor.state == .noCard)          // the driver initialized without it: never seen
-        #expect(await monitor.reinitialize())
+        #expect(await monitor.reinitialize() == .reinitialized)
         #expect(reader.made == 2)
         #expect(reader.liveAtMake == [0, 0])             // the old backend was gone first: C_Finalize, then C_Initialize
         #expect(await monitor.state == .noCard)          // kept until the next poll reads the token
@@ -130,10 +130,10 @@ private final class FirstBackend: @unchecked Sendable {
         let poll = Task { await monitor.pollOnce() }
         await entered.wait()                     // slots() of the old backend is blocked on the gate
         let reinit = Task { await monitor.reinitialize() }
-        for _ in 0..<50 { await Task.yield() }
+        await waitUntil("reinitialize() waits for the poll") { await monitor.reinitWaiting }
         #expect(reader.made == 1)                        // not before the poll lets go of the old backend
         await gate.open()
-        #expect(await reinit.value)
+        #expect(await reinit.value == .reinitialized)
         await poll.value
         #expect(reader.liveAtMake == [0, 0])
     }
@@ -142,10 +142,10 @@ private final class FirstBackend: @unchecked Sendable {
         let reader = SnapshotReader()
         let monitor = await makeMonitor(reader)
         await monitor.pause()
-        #expect(await monitor.reinitialize() == false)
+        #expect(await monitor.reinitialize() == .refused)
         #expect(reader.made == 1)
         await monitor.resume()
-        #expect(await monitor.reinitialize())
+        #expect(await monitor.reinitialize() == .reinitialized)
         #expect(reader.made == 2)
     }
 
@@ -161,11 +161,11 @@ private final class FirstBackend: @unchecked Sendable {
         let poll = Task { await monitor.pollOnce() }
         await entered.wait()
         let reinit = Task { await monitor.reinitialize() }
-        for _ in 0..<50 { await Task.yield() }
+        await waitUntil("reinitialize() waits for the poll") { await monitor.reinitWaiting }
         let pausing = Task { await monitor.pause() }
         await waitUntil("pause() has started") { await monitor.pauseDepth > 0 }
         await gate.open()
-        #expect(await reinit.value == false)             // no C_Initialize while a signing holds the card
+        #expect(await reinit.value == .refused)          // no C_Initialize while a signing holds the card
         await pausing.value
         await poll.value
         #expect(reader.made == 1)
@@ -175,7 +175,7 @@ private final class FirstBackend: @unchecked Sendable {
     @Test func refusedWithoutADriver() async {
         let monitor = CardMonitor(makeBackend: { _ in SnapshotReader().makeBackend() })
         await monitor.setDriver(.notFound)
-        #expect(await monitor.reinitialize() == false)
+        #expect(await monitor.reinitialize() == .refused)
         #expect(await monitor.state == .noDriver)
     }
 
@@ -188,8 +188,41 @@ private final class FirstBackend: @unchecked Sendable {
             return reader.makeBackend()
         })
         await monitor.setDriver(.override("/fake.so"))
-        #expect(await monitor.reinitialize() == false)
+        #expect(await monitor.reinitialize() == .failed)
         #expect(await monitor.state == .driverFailed(path: "/fake.so"))
+    }
+
+    @Test func refusedWhileTheMonitorSeesOrReadsTheCard() async {
+        let reader = SnapshotReader()
+        reader.insert(.fake(id: 1, label: "Ion"))
+        let monitor = await makeMonitor(reader)
+        _ = await monitor.refreshNow()
+        guard case .card = await monitor.state else {
+            Issue.record("expected .card, got \(await monitor.state)")
+            return
+        }
+        #expect(await monitor.reinitialize() == .refused)   // a lagging copy of the state on the main actor said otherwise
+        #expect(reader.made == 1)
+    }
+
+    @Test func refusedWhileReadingTheCard() async {
+        let gate = AsyncGate()
+        let backend = FakeCardBackend(steps: [.slots([.fake(id: 1, label: "Ion")])],
+                                      identities: .success([.fake(cn: "A")]), identitiesGate: gate)
+        let made = EventLog()
+        let monitor = CardMonitor(makeBackend: { path in made.add(path); return backend })
+        await monitor.setDriver(.override("/fake.so"))
+        let poll = Task { await monitor.pollOnce() }
+        await backend.identitiesEntered.wait()
+        #expect(await monitor.state == .reading(tokenLabel: "Ion"))
+        #expect(await monitor.reinitialize() == .refused)   // the read in flight is not discarded
+        await gate.open()
+        await poll.value
+        guard case .card = await monitor.state else {
+            Issue.record("expected .card, got \(await monitor.state)")
+            return
+        }
+        #expect(made.events.count == 1)
     }
 }
 
@@ -284,6 +317,54 @@ private final class FirstBackend: @unchecked Sendable {
         _ = policy.due(at: at(5), state: .noCard, busy: false)
         #expect(policy.activation(at: at(9.9), state: .noCard, busy: false) == nil)   // 5 s after the last attempt
         #expect(policy.activation(at: at(10), state: .noCard, busy: false) != nil)
+    }
+
+    @Test func refusedAttemptIsDueAgainWithoutUsingASlot() {
+        var policy = CardReinitPolicy()
+        policy.cardEvent(.validCard, at: at(0))
+        let first = policy.due(at: at(0.5), state: .noCard, busy: false)
+        #expect(first == .init(reason: .validCard, number: 1))
+        policy.refused(.init(reason: .validCard, number: 1), at: at(0.6), state: .noCard)
+        #expect(policy.nextDue == at(0.6))                                     // due again, waits like a busy one
+        #expect(policy.due(at: at(0.6), state: .noCard, busy: true) == nil)
+        #expect(policy.due(at: at(1), state: .noCard, busy: false) == .init(reason: .validCard, number: 1))
+        #expect(policy.nextDue == at(2.5))
+    }
+
+    @Test func refusedAttemptIsDroppedWhenTheCardIsSeen() {
+        var policy = CardReinitPolicy()
+        policy.cardEvent(.validCard, at: at(0))
+        _ = policy.due(at: at(0.5), state: .noCard, busy: false)
+        policy.refused(.init(reason: .validCard, number: 1), at: at(0.6), state: card)
+        #expect(policy.nextDue == at(2))                                       // the plan goes on (and ends then)
+        #expect(policy.due(at: at(2), state: card, busy: false) == nil)
+        #expect(policy.nextDue == nil)
+    }
+
+    @Test func lastAttemptRefusedComesBackAndRefusalsAreCapped() {
+        var policy = CardReinitPolicy()
+        policy.cardEvent(.slots, at: at(0))
+        for t in [0.5, 2, 5] { _ = policy.due(at: at(t), state: .noCard, busy: false) }
+        #expect(policy.nextDue == nil)
+        var now = 5.0
+        for _ in 0..<CardReinitPolicy.maxRefusals {
+            policy.refused(.init(reason: .slots, number: 3), at: at(now), state: .noCard)
+            #expect(policy.nextDue == at(now))
+            now += 1
+            #expect(policy.due(at: at(now), state: .noCard, busy: false) == .init(reason: .slots, number: 3))
+        }
+        policy.refused(.init(reason: .slots, number: 3), at: at(now), state: .noCard)
+        #expect(policy.nextDue == nil)                                         // counted as made at last
+    }
+
+    @Test func refusalKeepsAPlanAnEventStartedMeanwhile() {
+        var policy = CardReinitPolicy()
+        policy.cardEvent(.slots, at: at(0))
+        _ = policy.due(at: at(0.5), state: .noCard, busy: false)
+        policy.cardEvent(.validCard, at: at(0.7))
+        policy.refused(.init(reason: .slots, number: 1), at: at(0.8), state: .noCard)
+        #expect(policy.nextDue == at(1.2))
+        #expect(policy.due(at: at(1.2), state: .noCard, busy: false) == .init(reason: .validCard, number: 1))
     }
 
     @Test func stateKindsForTheLog() {

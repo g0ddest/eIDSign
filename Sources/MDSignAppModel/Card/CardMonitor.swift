@@ -57,6 +57,8 @@ public actor CardMonitor {
 
     /// Outstanding `pause()` calls; tests use it to know a `pause()` has begun waiting.
     var pauseDepth: Int { pauseCount }
+    /// True while `reinitialize()` waits for the poll in flight; tests use it to know it has reached that wait.
+    private(set) var reinitWaiting = false
 
     public var signingProvider: (any SigningProvider)? { backend?.signingProvider }
 
@@ -82,24 +84,41 @@ public actor CardMonitor {
         }
     }
 
+    /// The outcome of `reinitialize()`.
+    public enum ReinitResult: Sendable, Equatable {
+        /// A new backend was made: the library was finalized and initialized again.
+        case reinitialized
+        /// Nothing was done: paused (or a pause came in meanwhile), no backend, the card is seen or being read, or
+        /// `setDriver` took over.
+        case refused
+        /// The new backend could not be made: the state is `.driverFailed`.
+        case failed
+    }
+
     /// Drops the backend and makes a new one from the same path, so the library is finalized and initialized again: the
     /// Bit4id driver sees only the tokens present at `C_Initialize`. A poll in flight is waited for first, so its
     /// reference to the old backend is gone before the new one is made (the registry's count reaches 0, `C_Finalize`
-    /// runs, then `C_Initialize`). Refused (false) while paused — no PKCS#11 call during a signing — and without a
-    /// backend; also false when a pause or `setDriver` came in meanwhile (a pause keeps the old backend). The state is
-    /// kept; the next poll reads the token again (`.reading`, then `.card`). Anything else holding the backend's
-    /// provider (a signing sheet) keeps the library initialized, so the caller does not re-init while one exists.
-    public func reinitialize() async -> Bool {
-        guard pauseCount == 0, backend != nil, let path = driverPath else { return false }
+    /// runs, then `C_Initialize`). Refused while paused — no PKCS#11 call during a signing — without a backend, and
+    /// while the monitor itself sees a card or reads one (the main actor's copy of the state may lag, and a read in
+    /// flight must not be discarded); also refused when a pause or `setDriver` came in meanwhile (a pause keeps the old
+    /// backend). The state is kept; the next poll reads the token again (`.reading`, then `.card`). Anything else
+    /// holding the backend's provider (a signing sheet) keeps the library initialized, so the caller does not re-init
+    /// while one exists.
+    public func reinitialize() async -> ReinitResult {
+        guard pauseCount == 0, backend != nil, let path = driverPath, !Self.seesCard(state) else { return .refused }
         generation += 1                         // a poll started earlier is discarded
         let started = generation
         var old = backend
         backend = nil                           // a poll starting meanwhile finds no backend and reads nothing
-        if let running = pollTask { await running.value }
-        guard started == generation else { return false }       // setDriver took over
+        if let running = pollTask {
+            reinitWaiting = true
+            await running.value
+            reinitWaiting = false
+        }
+        guard started == generation else { return .refused }    // setDriver took over
         guard pauseCount == 0 else {
             backend = old
-            return false
+            return .refused
         }
         knownTokens = nil
         failedTokens = nil
@@ -107,10 +126,17 @@ public actor CardMonitor {
         old = nil                               // the last reference: C_Finalize before the new C_Initialize
         do {
             backend = try makeBackend(path)
-            return true
+            return .reinitialized
         } catch {
             update(.driverFailed(path: path))
-            return false
+            return .failed
+        }
+    }
+
+    private static func seesCard(_ state: CardState) -> Bool {
+        switch state {
+        case .card, .reading: true
+        default: false
         }
     }
 

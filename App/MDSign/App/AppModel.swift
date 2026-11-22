@@ -18,8 +18,13 @@ final class SigningActivity {
     /// initialized. Weak, so a window that goes away drops out by itself.
     @ObservationIgnored private let sheetWindows = NSHashTable<AnyObject>.weakObjects()
 
+    /// Called when the last sheet went away (through `setSheet`).
+    @ObservationIgnored var onSheetsClosed: (@MainActor () -> Void)?
+
     func setSheet(_ shown: Bool, for window: AnyObject) {
+        let had = hasSheet
         if shown { sheetWindows.add(window) } else { sheetWindows.remove(window) }
+        if had, !hasSheet { onSheetsClosed?() }
     }
 
     var hasSheet: Bool { !sheetWindows.allObjects.isEmpty }
@@ -159,6 +164,7 @@ final class AppModel {
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.scheduleReinitCheck()   // a plan parked for a sheet whose window went away silently
                 if Messages.isDriverProblem(self.card.state) {
                     Task { await self.applyDriver(force: true) }
                 } else if let attempt = self.reinitPolicy.activation(at: .now, state: self.card.state,
@@ -182,6 +188,7 @@ final class AppModel {
         }
         watcher.start()
         cardWatcher = watcher
+        signingActivity.onSheetsClosed = { [weak self] in self?.scheduleReinitCheck() }
     }
 
     private static let cardLog = Logger(subsystem: "md.mdsign", category: "card")
@@ -192,14 +199,25 @@ final class AppModel {
         signingActivity.activeSignings > 0 || signingActivity.hasSheet || !polling || !cardChecked || reinitRunning
     }
 
-    /// Wakes up when the policy's next attempt is due; an attempt waiting for the card to be free is looked at again
-    /// every 0.5 s (main actor only, no PKCS#11 call).
+    /// Wakes up when the policy's next attempt is due. An attempt waiting for the card to be free is parked while
+    /// that lasts long — no windows (monitor paused: rescheduled when a window opens) or a signing sheet (rescheduled
+    /// when the last sheet closes; looked at every 5 s in case its window went away without saying so). Short waits
+    /// (the first card check, a re-init running) are looked at every 0.5 s. Main actor only, no PKCS#11 call.
     private func scheduleReinitCheck() {
         reinitTimer?.cancel()
         reinitTimer = nil
         guard let due = reinitPolicy.nextDue else { return }
         let now = ContinuousClock.now
-        let wake = due > now ? due : now + .milliseconds(500)
+        let wake: ContinuousClock.Instant
+        if due > now {
+            wake = due
+        } else if !polling {
+            return
+        } else if signingActivity.hasSheet || signingActivity.activeSignings > 0 {
+            wake = now + .seconds(5)
+        } else {
+            wake = now + .milliseconds(500)
+        }
         reinitTimer = Task { [weak self] in
             try? await Task.sleep(until: wake, clock: .continuous)
             guard !Task.isCancelled, let self else { return }
@@ -221,17 +239,19 @@ final class AppModel {
     /// driver choice made meanwhile wins (its own `applyDriver` shows the state).
     private func reinitializeDriver(_ attempt: CardReinitPolicy.Attempt) async {
         let generation = driverGeneration
-        let done = await monitor.reinitialize()
+        let result = await monitor.reinitialize()
         let change = await monitor.refreshRevision()
+        if result == .refused { reinitPolicy.refused(attempt, at: .now, state: change.state) }
         guard generation == driverGeneration else { return }
         card.apply(change)
         let reason = attempt.reason.rawValue, number = attempt.number
         let after = CardReinitPolicy.logKind(change.state)
-        if done {
-            Self.cardLog.info("card reinit: reason=\(reason, privacy: .public) attempt=\(number, privacy: .public) state-after=\(after, privacy: .public)")
-        } else {
-            Self.cardLog.info("card reinit: reason=\(reason, privacy: .public) attempt=\(number, privacy: .public) refused state-after=\(after, privacy: .public)")
+        let outcome = switch result {
+        case .reinitialized: ""
+        case .refused: " refused"
+        case .failed: " failed"
         }
+        Self.cardLog.info("card reinit: reason=\(reason, privacy: .public) attempt=\(number, privacy: .public)\(outcome, privacy: .public) state-after=\(after, privacy: .public)")
     }
 
     private func observeDriverPath() {
@@ -249,6 +269,7 @@ final class AppModel {
             if open, !polling {
                 polling = true
                 chain { await self.monitor.resume() }
+                scheduleReinitCheck()       // a plan parked while the monitor was paused
             } else if !open, polling {
                 polling = false
                 chain { await self.monitor.pause() }

@@ -32,10 +32,14 @@ public struct CardReinitPolicy: Sendable {
     /// Activation re-inits are at least this far from the previous re-init.
     public static let activationSpacing: Duration = .seconds(5)
 
+    /// How many times one attempt may be handed back by `refused` before it counts as made.
+    public static let maxRefusals = 3
+
     private struct Plan: Sendable {
         var reason: Reason
         var attempt: Int        // the next attempt's number
         var due: Instant
+        var refusals = 0        // times attempt number `attempt` was handed back by `refused`
     }
 
     private var plan: Plan?
@@ -73,14 +77,30 @@ public struct CardReinitPolicy: Sendable {
         guard !busy else { return nil }
         let attempt = Attempt(reason: current.reason, number: current.attempt)
         lastReinit = now
+        handedOut = (attempt, current.refusals)
         if current.attempt < Self.gaps.count {
             current.due = now + Self.gaps[current.attempt]
             current.attempt += 1
+            current.refusals = 0
             plan = current
         } else {
             plan = nil
         }
         return attempt
+    }
+
+    /// The attempt `due` returned last, with the refusals it had.
+    private var handedOut: (attempt: Attempt, refusals: Int)?
+
+    /// The monitor refused the attempt `due` just returned (a pause came in, the driver changed, it sees the card).
+    /// While the card is still unseen, the attempt is due again at once — it waits like a busy one — instead of using
+    /// up a slot of the plan; at most `maxRefusals` times. A plan an event started meanwhile is kept.
+    public mutating func refused(_ attempt: Attempt, at now: Instant, state: CardState) {
+        guard let handed = handedOut, handed.attempt == attempt else { return }
+        handedOut = nil
+        guard Self.isUnseen(state), handed.refusals < Self.maxRefusals else { return }
+        if let current = plan, current.reason != attempt.reason || current.attempt != attempt.number + 1 { return }
+        plan = Plan(reason: attempt.reason, attempt: attempt.number, due: now, refusals: handed.refusals + 1)
     }
 
     /// The app became active: one re-init when there is no card, nothing is busy or planned, and the previous re-init
