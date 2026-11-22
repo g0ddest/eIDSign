@@ -312,9 +312,7 @@ import XCTest
     /// Enters the SoftHSM test token's PIN, signs, and returns the steps' label while the timestamp step runs; then waits
     /// for the timestamp-failure choice, so the sheet can be cancelled.
     private func signAndReadSteps(_ app: XCUIApplication, line: UInt = #line) -> String {
-        let pin = element(app, AXID.Sheet.pin)
-        pin.click()
-        pin.typeText("1234")
+        typePIN("1234", in: app, line: line)
         app.buttons[AXID.Sheet.sign].click()
         let progress = element(app, AXID.Sheet.progress)
         XCTAssertTrue(waitUntil(timeout: 15) { progress.exists && progress.label.contains("Метка времени… — идёт") },

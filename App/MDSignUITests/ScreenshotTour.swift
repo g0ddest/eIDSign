@@ -64,16 +64,13 @@ import XCTest
         shot(window, "03", "inspector-gallery")
 
         openSheet(app)
-        let pin = element(app, AXID.Sheet.pin)
-        pin.click()
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app)
         shot(window, "04", "sheet")
         app.buttons[AXID.Sheet.cancel].click()
         XCTAssertTrue(element(app, AXID.Sheet.summary).waitForNonExistence(timeout: 5), "the sheet stayed open")
 
         openSheet(app)
-        pin.click()
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app)
         XCTAssertTrue(waitUntil { app.buttons[AXID.Sheet.sign].isEnabled })
         app.buttons[AXID.Sheet.sign].click()
         window = app.windows["contract-signed.pdf"]

@@ -76,6 +76,33 @@ import XCTest
         }
     }
 
+    /// The signer on the SoftHSM test token (Tests/MDSignCoreTests/Fixtures/pki).
+    static let softHSMSigner = "Ion Popescu Ș"
+
+    /// Card safety: types `pin` into the sheet's PIN field only once the sheet's summary names the SoftHSM test signer,
+    /// so a PIN meant for SoftHSM never reaches another card. Returns false (and fails the test) without typing anything
+    /// otherwise. `click`: click the field first (the callers that check its focus themselves pass false).
+    @discardableResult
+    func typePIN(_ pin: String, in app: XCUIApplication, click: Bool = true, line: UInt = #line) -> Bool {
+        let summary = app.descendants(matching: .any)[AXID.Sheet.summary].firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        while !(summary.exists && summary.label.contains(Self.softHSMSigner)) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        guard summary.exists, summary.label.contains(Self.softHSMSigner) else {
+            XCTFail("the sheet does not name the SoftHSM signer «\(Self.softHSMSigner)» ('\(summary.exists ? summary.label : "no summary")'): no PIN typed", line: line)
+            return false
+        }
+        let field = app.descendants(matching: .any)[AXID.Sheet.pin].firstMatch
+        guard field.waitForExistence(timeout: 10) else {
+            XCTFail("no PIN field", line: line)
+            return false
+        }
+        if click { field.click() }
+        field.typeText(pin)
+        return true
+    }
+
     func attachScreenshot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         attachment.name = name

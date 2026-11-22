@@ -37,7 +37,7 @@ import XCTest
         XCTAssertFalse(app.buttons[AXID.Sheet.sign].isEnabled, "«Подписать» is enabled without a PIN")
         attachScreenshot(app, "sheet-normal")
 
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app, click: false)
         XCTAssertTrue(app.buttons[AXID.Sheet.sign].isEnabled)
         app.buttons[AXID.Sheet.sign].click()
 
@@ -204,7 +204,7 @@ import XCTest
         openSheet(app)
         let pin = element(app, AXID.Sheet.pin)
         XCTAssertTrue(waitUntil { self.hasFocus(pin) }, "the PIN field is not focused")
-        pin.typeText("0000")
+        typePIN("0000", in: app, click: false)
         app.buttons[AXID.Sheet.sign].click()
 
         waitForLabel(app, AXID.Sheet.message, contains: "Неверный PIN", timeout: 30)
@@ -219,7 +219,7 @@ import XCTest
         XCTAssertFalse(fileExists("docs/wrong-signed.pdf"))
         attachScreenshot(app, "sheet-wrong-pin")
 
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app, click: false)
         app.buttons[AXID.Sheet.sign].click()
         XCTAssertTrue(app.windows["wrong-signed.pdf"].waitForExistence(timeout: 60), "the signed document did not open")
         assertVisible(app, AXID.Result.banner, minHeight: 30)
@@ -240,8 +240,7 @@ import XCTest
         XCTAssertFalse(hasFocus(pin), "the PIN field is focused on the last attempt")
         attachScreenshot(app, "sheet-final-try")
 
-        pin.click()
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app)
         XCTAssertTrue(app.buttons[AXID.Sheet.sign].isEnabled)
         app.typeKey(.return, modifierFlags: [])
         RunLoop.current.run(until: Date().addingTimeInterval(3))
@@ -355,7 +354,7 @@ import XCTest
         openSheet(app)
         assertVisible(app, AXID.Sheet.cancel)
         XCTAssertEqual(app.buttons[AXID.Sheet.cancel].label, "Отмена")
-        element(app, AXID.Sheet.pin).typeText(Self.pin)
+        typePIN(Self.pin, in: app, click: false)
         app.buttons[AXID.Sheet.cancel].click()
         XCTAssertTrue(element(app, AXID.Sheet.summary).waitForNonExistence(timeout: 5), "the sheet stayed open")
         let docs = try FileManager.default.contentsOfDirectory(atPath: runDir.appendingPathComponent("docs").path)
@@ -621,10 +620,7 @@ import XCTest
     }
 
     private func signWithPIN(_ app: XCUIApplication, line: UInt = #line) {
-        let pin = element(app, AXID.Sheet.pin)
-        XCTAssertTrue(pin.waitForExistence(timeout: 10), "no PIN field", line: line)
-        pin.click()
-        pin.typeText(Self.pin)
+        typePIN(Self.pin, in: app, line: line)
         let sign = app.buttons[AXID.Sheet.sign]
         XCTAssertTrue(waitUntil { sign.isEnabled }, "«Подписать» stayed disabled", line: line)
         sign.click()
