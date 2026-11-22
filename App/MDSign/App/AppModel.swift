@@ -82,7 +82,7 @@ final class AppModel {
                 return backend
                 #endif
             },
-            onChange: { state in Task { @MainActor in status.apply(state) } })
+            onChange: { change in Task { @MainActor in status.apply(change) } })   // out-of-order tasks: revisions
         presence = WindowPresence()
         editorRoute = EditorRoute()
     }
@@ -130,9 +130,9 @@ final class AppModel {
         driverChoice = choice
         if changed { cardChecked = false }
         await monitor.setDriver(choice)
-        let state = await monitor.refreshNow()
+        let change = await monitor.refreshRevision()
         guard generation == driverGeneration else { return }   // a newer choice took over
-        card.apply(state)
+        card.apply(change)
         cardChecked = true
     }
 

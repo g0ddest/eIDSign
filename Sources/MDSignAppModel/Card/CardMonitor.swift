@@ -23,6 +23,18 @@ public enum CardState: Sendable, Equatable {
     case readError(SigningProviderError)
 }
 
+/// A state the monitor published, numbered in the order of publication: the main actor receives changes in separate
+/// tasks, which may run out of order, and drops one older than what it already shows.
+public struct CardStateRevision: Sendable, Equatable {
+    public let state: CardState
+    public let revision: Int
+
+    public init(state: CardState, revision: Int) {
+        self.state = state
+        self.revision = revision
+    }
+}
+
 /// Polls the token. While paused (signing), no PKCS#11 call is made, so nothing interleaves with the card login.
 public actor CardMonitor {
     private static let tokenInitialized: UInt = 0x400   // CKF_TOKEN_INITIALIZED
@@ -30,10 +42,12 @@ public actor CardMonitor {
     private struct TokenKey: Equatable { let slotID: UInt; let label: String; let serial: String }
 
     private let makeBackend: @Sendable (String) throws -> any CardBackend
-    private let onChange: @Sendable (CardState) -> Void
+    private let onChange: @Sendable (CardStateRevision) -> Void
     private var backend: (any CardBackend)?
     private var generation = 0                  // bumped by setDriver: a poll started earlier is discarded
     private var knownTokens: [TokenKey]?        // token set the cached identities belong to
+    private var failedTokens: [TokenKey]?       // token set whose identities failed to read: no «reading» again for it
+    private var revision = 0                    // bumped by every published change
     private var cachedIdentities: [SigningIdentity] = []
     private var pauseCount = 0
     private var pollTask: Task<Void, Never>?
@@ -46,7 +60,7 @@ public actor CardMonitor {
     public var signingProvider: (any SigningProvider)? { backend?.signingProvider }
 
     public init(makeBackend: @escaping @Sendable (String) throws -> any CardBackend,
-                onChange: @escaping @Sendable (CardState) -> Void = { _ in }) {
+                onChange: @escaping @Sendable (CardStateRevision) -> Void = { _ in }) {
         self.makeBackend = makeBackend
         self.onChange = onChange
     }
@@ -55,6 +69,7 @@ public actor CardMonitor {
         generation += 1
         backend = nil
         knownTokens = nil
+        failedTokens = nil
         cachedIdentities = []
         guard let path = choice.loadablePath else { return update(.noDriver) }
         do {
@@ -89,6 +104,12 @@ public actor CardMonitor {
         return state
     }
 
+    /// `refreshNow()` with the revision of the state it returns, for a caller that applies it next to `onChange`.
+    public func refreshRevision() async -> CardStateRevision {
+        await pollOnce()
+        return CardStateRevision(state: state, revision: revision)
+    }
+
     public func pause() async {
         pauseCount += 1
         // Counted first, so a poll starting meanwhile is refused; then wait for the one already running.
@@ -102,7 +123,8 @@ public actor CardMonitor {
     private func update(_ new: CardState) {
         guard new != state else { return }
         state = new
-        onChange(new)
+        revision += 1
+        onChange(CardStateRevision(state: new, revision: revision))
     }
 
     private func performPoll() async {
@@ -129,16 +151,26 @@ public actor CardMonitor {
             .sorted { $0.slotID < $1.slotID }
         guard !slots.isEmpty else {
             knownTokens = nil
+            failedTokens = nil
             return .noCard
         }
         let key = slots.map { TokenKey(slotID: $0.slotID, label: $0.token.label, serial: $0.token.serial) }
         if key != knownTokens {
             guard started == generation else { return state }
-            update(.reading(tokenLabel: slots[0].token.label))   // until the identities arrive
-            let identities = try await backend.identities()
+            // Until the identities arrive; not again for a token set whose read failed (each poll retries it, and the
+            // line would flip between «reading» and the error every second).
+            if key != failedTokens { update(.reading(tokenLabel: slots[0].token.label)) }
+            let identities: [SigningIdentity]
+            do {
+                identities = try await backend.identities()
+            } catch {
+                if started == generation { failedTokens = key }
+                throw error
+            }
             guard started == generation else { return state }   // discarded by the caller too
             cachedIdentities = identities
             knownTokens = key
+            failedTokens = nil
         }
         for slot in slots {
             let own = cachedIdentities.filter { $0.slotID == slot.slotID }
