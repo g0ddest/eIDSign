@@ -53,12 +53,16 @@ final class FakeCardBackend: CardBackend, @unchecked Sendable {
     /// When set, `slots()` reports `entered`, then suspends until `gate` opens.
     let gate: AsyncGate?
     let entered = AsyncGate()
+    /// When set, `identities()` reports `identitiesEntered`, then suspends until `identitiesGate` opens.
+    let identitiesGate: AsyncGate?
+    let identitiesEntered = AsyncGate()
 
     init(steps: [Step], identities: Result<[SigningIdentity], any Error> = .success([]),
-         gate: AsyncGate? = nil, log: EventLog? = nil) {
+         gate: AsyncGate? = nil, identitiesGate: AsyncGate? = nil, log: EventLog? = nil) {
         self.steps = steps
         self.identityResult = identities
         self.gate = gate
+        self.identitiesGate = identitiesGate
         self.log = log
     }
 
@@ -88,6 +92,10 @@ final class FakeCardBackend: CardBackend, @unchecked Sendable {
 
     func identities() async throws -> [SigningIdentity] {
         lock.withLock { identitiesCalls += 1 }
+        if let identitiesGate {
+            await identitiesEntered.open()
+            await identitiesGate.wait()
+        }
         return try lock.withLock { identityResult }.get()
     }
 

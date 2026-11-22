@@ -3379,6 +3379,38 @@
           }
         }
       }
+    },
+    "Reading the card…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю карту…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se citește cardul…"
+          }
+        }
+      }
+    },
+    "Wait — the card is still being read.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подождите — карта ещё читается."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Așteptați — cardul încă se citește."
+          }
+        }
+      }
     }
   }
 }

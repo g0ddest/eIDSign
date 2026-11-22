@@ -100,6 +100,7 @@ public final class DocumentSession {
         case .noDriver: result.append(.noDriver)
         case .driverFailed: result.append(.driverFailed)
         case .noCard: result.append(.noCard)
+        case .reading: result.append(.cardReading)
         case .noCertificate: result.append(.noCertificate)
         case .readError: result.append(.cardError)
         case .card(let info):

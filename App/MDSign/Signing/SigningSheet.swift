@@ -160,7 +160,9 @@ private struct PINEntry: View {
             // G12: «Подписать» is off because of a blocker (the card was pulled, say): say which, instead of the calm line.
             if let blocker = session.blockers.first {
                 let text = String(localized: Messages.text(for: blocker))
-                Text(text).font(.callout).foregroundStyle(.orange)
+                // A card still being read is a wait, not a problem: grey, like the status lines.
+                Text(text).font(.callout)
+                    .foregroundStyle(blocker == .cardReading ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                     .fixedSize(horizontal: false, vertical: true)
                     .exposingText(text, as: AXID.Sheet.blocker)
             } else {

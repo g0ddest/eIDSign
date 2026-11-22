@@ -7,6 +7,11 @@ public final class CardStatus {
 
     public init() {}
 
+    /// A just-inserted card whose certificates are still being read.
+    public var isReading: Bool {
+        if case .reading = state { true } else { false }
+    }
+
     public func apply(_ state: CardState) {
         if self.state != state { self.state = state }
     }

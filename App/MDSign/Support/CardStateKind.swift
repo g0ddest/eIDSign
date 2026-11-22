@@ -15,6 +15,8 @@ enum CardStateKind: Equatable {
     /// D2.
     case driverFailed
     case noCard
+    /// A card was just inserted; its certificates are being read (never «insert the card» meanwhile).
+    case reading
     case noCertificate
     case readError(SigningProviderError)
     /// C4: the expiry is reported before a locked PIN.
@@ -39,6 +41,8 @@ enum CardStateKind: Equatable {
             return .driverFailed
         case .noCard:
             return .noCard
+        case .reading:
+            return .reading
         case .noCertificate:
             return .noCertificate
         case .readError(let error):
@@ -60,7 +64,7 @@ enum CardStateKind: Equatable {
 
     var tone: Messages.Tone {
         switch self {
-        case .checking: .pending
+        case .checking, .reading: .pending
         case .driverNotFound, .driverFileMissing, .driverFailed, .certificateExpired, .pinLocked: .problem
         case .noCard, .noCertificate, .readError: .attention
         case .ready, .cardWithoutIdentity: .ok

@@ -174,9 +174,11 @@ private func monitor(with backend: FakeCardBackend, onChange: @escaping @Sendabl
         let monitor = await monitor(with: backend, onChange: { recorder.add($0) })
         for _ in 0..<4 { await monitor.pollOnce() }
         let states = recorder.states
-        #expect(states.count == 1)   // .noCard is the initial state: nothing to report until the card appears
-        guard case .card = states.first else {
-            Issue.record("expected .card first, got \(states)")
+        // .noCard is the initial state: nothing to report until the card appears; then reading it, then the card.
+        #expect(states.count == 2)
+        #expect(states.first == .reading(tokenLabel: "Card"))
+        guard case .card = states.last else {
+            Issue.record("expected .card last, got \(states)")
             return
         }
     }
@@ -239,6 +241,52 @@ private func monitor(with backend: FakeCardBackend, onChange: @escaping @Sendabl
         await gate.open()
         await poll.value
         #expect(await monitor.state == .noDriver)
+    }
+
+    @Test func readingIsPublishedBeforeIdentitiesArrive() async {
+        let recorder = StateRecorder()
+        let gate = AsyncGate()
+        let backend = FakeCardBackend(steps: [.slots([]), .slots([.fake(id: 1, label: "Ion")])],
+                                      identities: .success([.fake(cn: "Ion Popescu Ș")]), identitiesGate: gate)
+        let monitor = await monitor(with: backend, onChange: { recorder.add($0) })
+        await monitor.pollOnce()
+        #expect(await monitor.state == .noCard)
+        let poll = Task { await monitor.pollOnce() }
+        await backend.identitiesEntered.wait()          // identities() is now blocked on the gate
+        #expect(await monitor.state == .reading(tokenLabel: "Ion"))
+        await gate.open()
+        await poll.value
+        let states = recorder.states
+        #expect(states.count == 2)
+        #expect(states.first == .reading(tokenLabel: "Ion"))
+        guard case .card(let info) = states.last else {
+            Issue.record("expected .card last, got \(states)")
+            return
+        }
+        #expect(info.tokenLabel == "Ion")
+    }
+
+    @Test func driverChangeWhileReadingDiscardsTheRead() async {
+        let gate = AsyncGate()
+        let backend = FakeCardBackend(steps: [.slots([.fake(id: 1, label: "Ion")])],
+                                      identities: .success([.fake(cn: "A")]), identitiesGate: gate)
+        let monitor = await monitor(with: backend)
+        let poll = Task { await monitor.pollOnce() }
+        await backend.identitiesEntered.wait()
+        #expect(await monitor.state == .reading(tokenLabel: "Ion"))
+        await monitor.setDriver(.notFound)
+        await gate.open()
+        await poll.value
+        #expect(await monitor.state == .noDriver)
+    }
+
+    @Test func knownTokenIsNotReadAgain() async {
+        let recorder = StateRecorder()
+        let backend = FakeCardBackend(polls: [[.fake(id: 1)], [.fake(id: 1)]], identities: [.fake(cn: "A")])
+        let monitor = await monitor(with: backend, onChange: { recorder.add($0) })
+        await monitor.pollOnce()
+        await monitor.pollOnce()
+        #expect(recorder.states.filter { if case .reading = $0 { true } else { false } }.count == 1)
     }
 
     @Test func overlayBackendOrsFlags() async throws {

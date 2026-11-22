@@ -76,6 +76,8 @@ import Testing
             ("To sign, remove and reinsert the card — it couldn't be read.",
              "Чтобы подписать, выньте карту и вставьте снова — её не удалось прочитать.",
              "Pentru a semna, scoateți cardul și introduceți-l din nou — nu a putut fi citit."),
+            ("Wait — the card is still being read.", "Подождите — карта ещё читается.",
+             "Așteptați — cardul încă se citește."),
             ("Can't sign: the certificate expired on %@.", "Подписать нельзя: срок сертификата истёк %@.",
              "Nu se poate semna: certificatul a expirat la %@."),
             ("Can't sign: the PIN is blocked; ASP can unblock it.", "Подписать нельзя: PIN заблокирован, разблокировка — в ASP.",

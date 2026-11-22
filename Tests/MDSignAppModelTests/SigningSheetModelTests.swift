@@ -126,6 +126,16 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         #expect(m.canSign)
     }
 
+    @Test func cardBeingReadSendsNoPIN() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let service = FakeSigningService(outcome: .success(signed()))
+        let m = try await env.readyModel(service)
+        env.card.apply(.reading(tokenLabel: "Card"))
+        #expect(!m.canSign)
+        await m.sign()
+        #expect(service.callCount == 0)
+    }
+
     @Test func pinFieldClearedBeforeServiceRuns() async throws {
         let env = try await Env(); defer { env.cleanup() }
         let seen = EventLog()

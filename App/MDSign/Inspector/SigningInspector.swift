@@ -92,7 +92,7 @@ private struct VisibilitySection: View {
             if session.isVisible {
                 HintLine(text: String(localized: "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there."),
                          identifier: AXID.Inspector.moveHint)
-                if session.signingIdentity == nil, app.cardChecked {
+                if session.signingIdentity == nil, app.cardChecked, !app.card.isReading {
                     HintLine(text: String(localized: "Without a card, the stamp shows a sample name — yours appears once the card is in."),
                              identifier: AXID.Inspector.sampleNameHint)
                 }

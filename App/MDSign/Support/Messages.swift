@@ -33,6 +33,7 @@ enum Messages {
         case .driverFileMissing: return String(localized: "The chosen driver file is missing")
         case .driverFailed: return String(localized: "Couldn't load the card driver")
         case .noCard: return String(localized: "Insert the card")
+        case .reading: return String(localized: "Reading the card…")
         case .noCertificate: return String(localized: "The card has no signing certificate")
         case .readError: return String(localized: "Couldn't read the card — remove and reinsert it")
         case .certificateExpired(_, let identity):
@@ -84,6 +85,8 @@ enum Messages {
         switch kind {
         case .checking:
             return SignerStatus(String(localized: "Checking the card…"), tone: .pending)
+        case .reading:
+            return SignerStatus(String(localized: "Reading the card…"), tone: kind.tone)
         case .driverFileMissing:
             return SignerStatus(String(localized: "The chosen driver file is missing."),
                                 String(localized: "It was moved or deleted. Choose it again or switch to automatic search."),
@@ -138,6 +141,8 @@ enum Messages {
             LocalizedStringResource("To sign, insert a card with a signing certificate.", locale: locale)
         case .cardError:
             LocalizedStringResource("To sign, remove and reinsert the card — it couldn't be read.", locale: locale)
+        case .cardReading:
+            LocalizedStringResource("Wait — the card is still being read.", locale: locale)
         case .certificateExpired(let date):
             LocalizedStringResource("Can't sign: the certificate expired on \(shortDate(date, locale: locale)).", locale: locale)
         case .pinLocked:

@@ -115,6 +115,7 @@ struct CardTab: View {
     private func tokenLine(kind: CardStateKind) -> String {
         if let info = kind.cardInfo { return Messages.tokenLine(label: info.tokenLabel, model: info.tokenModel) }
         if case .noCertificate(let label) = model.card.state, case .noCertificate = kind { return label }
+        if case .reading(let label) = model.card.state, case .reading = kind { return label }
         return dash
     }
 }

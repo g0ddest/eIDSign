@@ -5,6 +5,8 @@ import MDSignStamp
 public enum SignBlocker: Sendable, Equatable {
     case document(DocumentIssue)
     case noDriver, driverFailed, noCard, noCertificate, cardError
+    /// A card was just inserted and its certificates are still being read.
+    case cardReading
     case certificateExpired(Date)
     /// The card's PIN is blocked; only unblocking at ASP helps.
     case pinLocked

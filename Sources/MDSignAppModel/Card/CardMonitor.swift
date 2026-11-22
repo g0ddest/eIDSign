@@ -16,6 +16,8 @@ public enum CardState: Sendable, Equatable {
     case noDriver
     case driverFailed(path: String)
     case noCard
+    /// A new token is in the reader and its certificates are being read (this can take seconds on a real card).
+    case reading(tokenLabel: String)
     case card(CardInfo)
     case noCertificate(tokenLabel: String)
     case readError(SigningProviderError)
@@ -131,6 +133,8 @@ public actor CardMonitor {
         }
         let key = slots.map { TokenKey(slotID: $0.slotID, label: $0.token.label, serial: $0.token.serial) }
         if key != knownTokens {
+            guard started == generation else { return state }
+            update(.reading(tokenLabel: slots[0].token.label))   // until the identities arrive
             let identities = try await backend.identities()
             guard started == generation else { return state }   // discarded by the caller too
             cachedIdentities = identities
