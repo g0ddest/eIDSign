@@ -1,7 +1,7 @@
 import ArgumentParser
 import CryptoKit
 import Foundation
-import MDSignCore
+import EIDSignCore
 import Security
 
 struct TestSignCommand: AsyncParsableCommand {

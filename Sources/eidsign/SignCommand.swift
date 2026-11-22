@@ -3,7 +3,7 @@ import Darwin
 import CoreGraphics
 import Foundation
 import ImageIO
-import MDSignCore
+import EIDSignCore
 
 struct SignCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -251,7 +251,7 @@ struct SignCommand: AsyncParsableCommand {
     /// never more readable than the original, also when it replaces a more open existing file.
     static func writeAtomically(_ data: Data, to url: URL, permissions: mode_t) throws {
         let directory = url.deletingLastPathComponent()
-        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).mdsign-\(UUID().uuidString).tmp")
+        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).eidsign-\(UUID().uuidString).tmp")
         func failure(_ detail: String) -> CLIFailure { CLIFailure(message: "cannot write \(url.path): \(detail)") }
         func posixFailure() -> CLIFailure { failure(String(cString: strerror(errno))) }
 

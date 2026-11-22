@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Local test servers for integration tests (MDSIGN_INTEGRATION=1):
-#   18081  static HTTP server over Tests/MDSignCoreTests/Fixtures/pki   (AIA caIssuers, CRLs)
+# Local test servers for integration tests (EIDSIGN_INTEGRATION=1):
+#   18081  static HTTP server over Tests/EIDSignCoreTests/Fixtures/pki   (AIA caIssuers, CRLs)
 #   18082  OCSP responder (scripts/ocsp_server.py, sub-ca database)
 #   18083  RFC 3161 TSA (scripts/tsa_server.py)
 # Usage: scripts/test-env.sh up|down|status
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PKI="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
-STATE="${MDSIGN_TEST_ENV_STATE:-$ROOT/.build/test-env}"   # pid files and logs (overridable for the script's own tests)
+PKI="$ROOT/Tests/EIDSignCoreTests/Fixtures/pki"
+STATE="${EIDSIGN_TEST_ENV_STATE:-$ROOT/.build/test-env}"   # pid files and logs (overridable for the script's own tests)
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
 PYTHON="${PYTHON:-/usr/bin/python3}"
 SERVICES=(pki ocsp tsa)

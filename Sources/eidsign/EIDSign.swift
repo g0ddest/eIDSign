@@ -1,6 +1,6 @@
 import ArgumentParser
 import Foundation
-import MDSignCore
+import EIDSignCore
 
 @main
 struct EIDSign: AsyncParsableCommand {

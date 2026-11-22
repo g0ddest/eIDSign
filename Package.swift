@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "MDSign",
+    name: "EIDSign",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "MDSignCore", targets: ["MDSignCore"]),
-        .library(name: "MDSignStamp", targets: ["MDSignStamp"]),
-        .library(name: "MDSignAppModel", targets: ["MDSignAppModel"]),
+        .library(name: "EIDSignCore", targets: ["EIDSignCore"]),
+        .library(name: "EIDSignStamp", targets: ["EIDSignStamp"]),
+        .library(name: "EIDSignAppModel", targets: ["EIDSignAppModel"]),
         .executable(name: "eidsign", targets: ["eidsign"]),
     ],
     dependencies: [
@@ -19,7 +19,7 @@ let package = Package(
         .target(name: "CPKCS11", path: "Sources/CPKCS11"),
         .systemLibrary(name: "CZlib", path: "Sources/CZlib"),
         .target(
-            name: "MDSignCore",
+            name: "EIDSignCore",
             dependencies: [
                 "CPKCS11", "CZlib",
                 .product(name: "SwiftASN1", package: "swift-asn1"),
@@ -29,20 +29,20 @@ let package = Package(
         .executableTarget(
             name: "eidsign",
             dependencies: [
-                "MDSignCore",
+                "EIDSignCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
         .testTarget(
-            name: "MDSignCoreTests",
+            name: "EIDSignCoreTests",
             // `eidsign` gives the tests in-process access to CLI logic (PIN policy, messages, output writing).
-            dependencies: ["MDSignCore", "CPKCS11", "eidsign"],
+            dependencies: ["EIDSignCore", "CPKCS11", "eidsign"],
             resources: [.copy("Fixtures")]
         ),
-        .target(name: "MDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),
-        .testTarget(name: "MDSignStampTests", dependencies: ["MDSignStamp"]),
-        .target(name: "MDSignAppModel", dependencies: ["MDSignCore", "MDSignStamp"]),
-        .testTarget(name: "MDSignAppModelTests", dependencies: ["MDSignAppModel", "MDSignCore", "MDSignStamp"]),
+        .target(name: "EIDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),
+        .testTarget(name: "EIDSignStampTests", dependencies: ["EIDSignStamp"]),
+        .target(name: "EIDSignAppModel", dependencies: ["EIDSignCore", "EIDSignStamp"]),
+        .testTarget(name: "EIDSignAppModelTests", dependencies: ["EIDSignAppModel", "EIDSignCore", "EIDSignStamp"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,6 +1,6 @@
 import ArgumentParser
 import Foundation
-import MDSignCore
+import EIDSignCore
 
 struct TokensCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(

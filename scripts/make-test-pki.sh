@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Regenerates the whole MDSign test PKI from scratch (test-only keys).
-# Output: Tests/MDSignCoreTests/Fixtures/pki/
+# Regenerates the whole EIDSign test PKI from scratch (test-only keys).
+# Output: Tests/EIDSignCoreTests/Fixtures/pki/
 set -euo pipefail
 
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
+OUT="$ROOT/Tests/EIDSignCoreTests/Fixtures/pki"
 DAYS=7300   # 20 years
 
 rm -rf "$OUT"

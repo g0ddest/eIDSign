@@ -2,7 +2,7 @@
 # Re-creates the SoftHSM test token "MDSignTest" under .build/softhsm.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PKI="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
+PKI="$ROOT/Tests/EIDSignCoreTests/Fixtures/pki"
 HSM="$ROOT/.build/softhsm"
 MODULE="${SOFTHSM_MODULE:-/opt/homebrew/lib/softhsm/libsofthsm2.so}"
 

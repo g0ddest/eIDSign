@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Generates the committed PDF test corpus in Tests/MDSignCoreTests/Fixtures/pdf.
+"""Generates the committed PDF test corpus in Tests/EIDSignCoreTests/Fixtures/pdf.
 
 Run with:  .venv/bin/python -I scripts/make-pdf-corpus.py
 Signatures use the generated test PKI only (Fixtures/pki).
@@ -14,8 +14,8 @@ import pikepdf
 from pikepdf import Array, Dictionary, Name, Pdf, String
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "Tests/MDSignCoreTests/Fixtures/pdf"
-PKI = ROOT / "Tests/MDSignCoreTests/Fixtures/pki"
+OUT = ROOT / "Tests/EIDSignCoreTests/Fixtures/pdf"
+PKI = ROOT / "Tests/EIDSignCoreTests/Fixtures/pki"
 
 
 def content_stream(pdf: Pdf, label: str, w: float, h: float):

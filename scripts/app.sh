@@ -38,7 +38,7 @@ case "$cmd" in
     build)
         config="$(configuration "${1:-debug}")"
         generate
-        xcodebuild -project App/MDSign.xcodeproj -scheme MDSign -configuration "$config" \
+        xcodebuild -project App/EIDSign.xcodeproj -scheme EIDSign -configuration "$config" \
             -derivedDataPath .build/xcode build
         ;;
 
@@ -56,12 +56,12 @@ case "$cmd" in
             fi
         done
         mkdir -p .build/xcode/results
-        only=(-only-testing:MDSignUITests)
-        [[ -z "$filter" ]] || only=(-only-testing:"MDSignUITests/$filter")
+        only=(-only-testing:EIDSignUITests)
+        [[ -z "$filter" ]] || only=(-only-testing:"EIDSignUITests/$filter")
         name="${filter//\//-}"
         result=".build/xcode/results/${name:-all}-$(date +%Y%m%d-%H%M%S).xcresult"
         set +e
-        xcodebuild test -project App/MDSign.xcodeproj -scheme MDSign -configuration Debug \
+        xcodebuild test -project App/EIDSign.xcodeproj -scheme EIDSign -configuration Debug \
             -derivedDataPath .build/xcode -destination 'platform=macOS' "${only[@]}" \
             -resultBundlePath "$result"
         status=$?
@@ -85,8 +85,8 @@ case "$cmd" in
         args=(-n)
         if [[ $softhsm -eq 1 ]]; then
             mkdir -p "$ROOT/.build/manual/AppSupport"
-            args+=(--env "MDSIGN_PKCS11_LIBRARY=$SOFTHSM_LIB" --env "SOFTHSM2_CONF=$SOFTHSM_CONF"
-                   --env "MDSIGN_APP_SUPPORT_DIR=$ROOT/.build/manual/AppSupport" --env "MDSIGN_DEFAULTS_SUITE=md.eidsign.manual")
+            args+=(--env "EIDSIGN_PKCS11_LIBRARY=$SOFTHSM_LIB" --env "SOFTHSM2_CONF=$SOFTHSM_CONF"
+                   --env "EIDSIGN_APP_SUPPORT_DIR=$ROOT/.build/manual/AppSupport" --env "EIDSIGN_DEFAULTS_SUITE=md.eidsign.manual")
         fi
         app="$ROOT/$app"
         if [[ $# -gt 0 ]]; then

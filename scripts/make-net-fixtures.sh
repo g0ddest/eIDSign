@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Generates TSA test fixtures from the EXISTING test PKI (read-only; never touches Fixtures/pki).
-# Output: Tests/MDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der,ocsp-request.der,ocsp-signer-rsa.der}
+# Output: Tests/EIDSignCoreTests/Fixtures/net/{tsa-data.bin,tsa-request.tsq,tsa-response.tsr,tsa-token.der,ocsp-request.der,ocsp-signer-rsa.der}
 set -euo pipefail
 
 OPENSSL="${OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PKI="$ROOT/Tests/MDSignCoreTests/Fixtures/pki"
-OUT="$ROOT/Tests/MDSignCoreTests/Fixtures/net"
+PKI="$ROOT/Tests/EIDSignCoreTests/Fixtures/pki"
+OUT="$ROOT/Tests/EIDSignCoreTests/Fixtures/net"
 mkdir -p "$OUT"
 
 WORK="$(mktemp -d)"

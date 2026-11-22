@@ -1,17 +1,17 @@
-name: MDSign
+name: EIDSign
 options: { bundleIdPrefix: md.eidsign, deploymentTarget: { macOS: "15.0" }, developmentLanguage: en, createIntermediateGroups: true }
-packages: { MDSign: { path: .. } }
+packages: { EIDSign: { path: .. } }
 settings: { base: { SWIFT_VERSION: "6.0", MACOSX_DEPLOYMENT_TARGET: "15.0", CODE_SIGN_IDENTITY: "-", CODE_SIGN_STYLE: Manual,
                     DEVELOPMENT_TEAM: "", ENABLE_APP_SANDBOX: NO } }
 targets:
-  MDSign:
+  EIDSign:
     type: application
     platform: macOS
-    sources: [MDSign, Shared]
+    sources: [EIDSign, Shared]
     dependencies:
-      - { package: MDSign, product: MDSignCore }
-      - { package: MDSign, product: MDSignStamp }
-      - { package: MDSign, product: MDSignAppModel }
+      - { package: EIDSign, product: EIDSignCore }
+      - { package: EIDSign, product: EIDSignStamp }
+      - { package: EIDSign, product: EIDSignAppModel }
     info:
       path: Generated/Info.plist
       properties:
@@ -24,7 +24,7 @@ targets:
         CFBundleDocumentTypes:
           - { CFBundleTypeName: PDF, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [com.adobe.pdf] }
     entitlements:
-      path: Generated/MDSign.entitlements
+      path: Generated/EIDSign.entitlements
       # smartcard: CryptoTokenKit's slot manager (CardPresenceWatcher) is nil without it, sandboxed or not.
       properties: { com.apple.security.cs.disable-library-validation: true, com.apple.security.smartcard: true }
     settings:
@@ -33,30 +33,30 @@ targets:
               ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
       # Debug has its own id: UI tests terminate and reset whatever runs as md.eidsign.app — the user's Release copy.
       configs: { Debug: { PRODUCT_BUNDLE_IDENTIFIER: md.eidsign.app.debug } }
-  MDSignUITests:
+  EIDSignUITests:
     type: bundle.ui-testing
     platform: macOS
-    sources: [MDSignUITests, Shared]
-    dependencies: [{ target: MDSign }]
+    sources: [EIDSignUITests, Shared]
+    dependencies: [{ target: EIDSign }]
     entitlements:
-      path: Generated/MDSignUITests.entitlements
+      path: Generated/EIDSignUITests.entitlements
       properties: { com.apple.security.app-sandbox: false }
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: md.eidsign.uitests, ENABLE_APP_SANDBOX: NO, ENABLE_HARDENED_RUNTIME: NO } }
-  MDSignLogicTests:
+  EIDSignLogicTests:
     # App logic without a running app: the classifier and the texts, compiled straight from the app's sources.
     type: bundle.unit-test
     platform: macOS
     sources:
-      - MDSignLogicTests
-      - { path: MDSign/Support/CardStateKind.swift }
-      - { path: MDSign/Support/Messages.swift }
-      - { path: MDSign/Signing/ResultDetails.swift }
+      - EIDSignLogicTests
+      - { path: EIDSign/Support/CardStateKind.swift }
+      - { path: EIDSign/Support/Messages.swift }
+      - { path: EIDSign/Signing/ResultDetails.swift }
     dependencies:
-      - { package: MDSign, product: MDSignCore }
-      - { package: MDSign, product: MDSignStamp }
-      - { package: MDSign, product: MDSignAppModel }
+      - { package: EIDSign, product: EIDSignCore }
+      - { package: EIDSign, product: EIDSignStamp }
+      - { package: EIDSign, product: EIDSignAppModel }
     settings: { base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: md.eidsign.logictests, ENABLE_APP_SANDBOX: NO, ENABLE_HARDENED_RUNTIME: NO } }
 schemes:
-  MDSign:
-    build: { targets: { MDSign: all, MDSignUITests: [test], MDSignLogicTests: [test] } }
-    test: { config: Debug, targets: [MDSignUITests, MDSignLogicTests], captureScreenshotsAutomatically: true, deleteScreenshotsWhenEachTestSucceeds: true }
+  EIDSign:
+    build: { targets: { EIDSign: all, EIDSignUITests: [test], EIDSignLogicTests: [test] } }
+    test: { config: Debug, targets: [EIDSignUITests, EIDSignLogicTests], captureScreenshotsAutomatically: true, deleteScreenshotsWhenEachTestSucceeds: true }
