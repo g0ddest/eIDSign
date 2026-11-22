@@ -55,6 +55,23 @@ import Testing
         #expect(library.templates.count == 4)
     }
 
+    @Test func unreadableIndexIsShownAndRestoreRepairsIt() throws {
+        let (library, store, dir) = try seeded()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(!library.indexUnreadable)
+        try Data("{".utf8).write(to: dir.appendingPathComponent("library.json"))
+        library.reload()
+        #expect(library.indexUnreadable)
+        #expect(library.templates.count == 4)
+        let en = try #require(library.templates.first { $0.template.seedID == "default-en" }).template.id
+        #expect(throws: TemplateStoreError.unreadableIndex) { try library.setDefault(en) }
+        try library.restoreDefaults()
+        #expect(!library.indexUnreadable)
+        #expect(library.templates.first?.template.seedID == "default-moldsign")
+        try library.setDefault(en)
+        #expect(library.defaultID == en && !store.load().indexUnreadable)
+    }
+
     @Test func emptyLibraryHasNoTemplate() throws {
         let dir = try AppTestEnv.tmpDir()
         defer { try? FileManager.default.removeItem(at: dir) }

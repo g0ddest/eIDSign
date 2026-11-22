@@ -62,12 +62,15 @@ public enum StampRenderer {
     }
 
     /// For `fitToFrame` text: the largest size not above `content.fontSize` (0.25 pt steps, not below 4 pt) at which
-    /// the text fits the frame.
+    /// the whole text fits the frame. This is the size drawn for text without `lineHeight` only; with `lineHeight`
+    /// each line is fitted to the frame width on its own and this value says nothing about what is drawn.
     public static func fittedFontSize(for content: TextContent, text: String, frameSize: CGSize) -> CGFloat {
         TextDrawing.fittedFontSize(for: content, text: text, frameSize: frameSize)
     }
 
     /// Whether `text` fits a QR code: CIQRCodeGenerator (error correction M) returns an image for it.
+    /// Empty text gives true (the generator encodes it), yet the renderer draws nothing for an empty QR; the editor
+    /// treats «empty» on its own.
     public static func canEncodeQR(_ text: String) -> Bool {
         QRDrawing.symbol(text: text) != nil
     }

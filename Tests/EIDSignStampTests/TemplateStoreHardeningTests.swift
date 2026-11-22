@@ -50,9 +50,43 @@ import Testing
             try store.saveIndex(TemplateLibraryIndex(defaultID: t.id, order: [t.id]))
         }
         #expect(throws: TemplateStoreError.unreadableIndex) { try store.duplicate(id: t.id, newName: "copy") }
-        #expect(throws: TemplateStoreError.unreadableIndex) { try store.restoreDefaults() }
         #expect(try Data(contentsOf: index) == broken)
         #expect(store.load().templates.map(\.template.id) == [t.id])
+    }
+
+    @Test func restoreDefaultsRepairsAnUnreadableIndex() throws {
+        let dir = StampTestEnv.tmpDir()
+        let store = TemplateStore(directory: dir)
+        try store.seedIfNeeded()
+        let seeded = store.load()
+        let moldSign = try #require(seeded.templates.first).template
+        let ru = try #require(seeded.templates.first { $0.template.seedID == "default-ru" }).template
+        try store.delete(id: ru.id)
+        let mine = StampTestEnv.template(name: "A mine")
+        try store.save(mine)
+        let index = dir.appendingPathComponent("library.json")
+        let broken = Data("{ not json".utf8)
+        try broken.write(to: index)
+        #expect(store.load().indexUnreadable)
+
+        let created = try store.restoreDefaults()
+        #expect(created.count == 1)
+        // The bad bytes survive next to the new index.
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        let aside = try #require(names.first { $0.hasPrefix("library.json.unreadable-") })
+        #expect(try Data(contentsOf: dir.appendingPathComponent(aside)) == broken)
+        // MoldSign first, then the language defaults in seed order (ru re-created at the end), then the rest by name.
+        let after = store.load()
+        #expect(!after.indexUnreadable)
+        #expect(after.templates.map(\.template.seedID) == ["default-moldsign", "default-ro", "default-en", nil, "default-ru"])
+        #expect(after.templates[3].template.id == mine.id)
+        #expect(after.index.defaultID == moldSign.id)
+        // Writes work again.
+        let other = StampTestEnv.template(name: "other")
+        try store.save(other)
+        try store.saveIndex(TemplateLibraryIndex(defaultID: other.id, order: store.load().index.order))
+        #expect(store.load().defaultID == other.id)
+        _ = try store.duplicate(id: mine.id, newName: "copy")
     }
 
     @Test func restoredMoldSignGoesFirst() throws {

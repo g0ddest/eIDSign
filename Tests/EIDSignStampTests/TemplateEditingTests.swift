@@ -152,6 +152,25 @@ import Testing
         #expect(t.elements[0].frame == StampRect(x: 0.15, y: 0.1, width: 0.5, height: 0.5))
     }
 
+    @Test func lineMinimumIsOnItsLengthOnly() throws {
+        var t = StampTestEnv.template(canvas: canvas, frames: [])
+        let line = t.insert(ElementDefaults.shape(.line, in: canvas), above: nil)
+        // The default line is 2.8 pt thick on a 70 pt canvas and stays so when moved through setFrame.
+        let frame = try #require(t.frameInPoints(line))
+        #expect(frame == CGRect(x: 20, y: 33.6, width: 160, height: 2.8))
+        t.setFrame(line, points: frame.offsetBy(dx: 5, dy: 0))
+        #expect(t.frameInPoints(line) == CGRect(x: 25, y: 33.6, width: 160, height: 2.8))
+        // Too short a horizontal line grows in length only; a vertical one in height only.
+        t.setFrame(line, points: CGRect(x: 10, y: 10, width: 1, height: 0.5))
+        #expect(t.frameInPoints(line) == CGRect(x: 10, y: 10, width: 4, height: 0.5))
+        t.setFrame(line, points: CGRect(x: 10, y: 10, width: 0.5, height: 2))
+        #expect(t.frameInPoints(line) == CGRect(x: 10, y: 10, width: 0.5, height: 4))
+        // A rectangle keeps the minimum on both sides.
+        let box = t.insert(ElementDefaults.shape(.rectangle, in: canvas), above: nil)
+        t.setFrame(box, points: CGRect(x: 10, y: 10, width: 100, height: 1))
+        #expect(t.frameInPoints(box) == CGRect(x: 10, y: 10, width: 100, height: 4))
+    }
+
     @Test func topmostHitTest() {
         var t = StampTestEnv.template(
             canvas: canvas,
@@ -166,25 +185,33 @@ import Testing
 
     @Test func snapToCenterAndEdges() {
         let size = CGSize(width: 200, height: 70)
-        let r = SnapGuides.snap(CGRect(x: 48.5, y: 10, width: 100, height: 20), canvas: size, threshold: 2, resizing: false)
+        let r = SnapGuides.snap(CGRect(x: 48.5, y: 10, width: 100, height: 20), canvas: size, threshold: 2, moving: .all)
         #expect(r.frame.midX == 100)
         #expect(r.frame.size == CGSize(width: 100, height: 20) && r.frame.minY == 10)
         #expect(r.verticalGuides == [100])
         #expect(r.horizontalGuides.isEmpty)
         // 5 pt away from the centre: unchanged, no guides.
         let far = CGRect(x: 45, y: 10, width: 100, height: 20)
-        let none = SnapGuides.snap(far, canvas: size, threshold: 2, resizing: false)
+        let none = SnapGuides.snap(far, canvas: size, threshold: 2, moving: .all)
         #expect(none == SnapResult(frame: far, verticalGuides: [], horizontalGuides: []))
         // Edges: the left edge and the vertical centre.
-        let edges = SnapGuides.snap(CGRect(x: 1.5, y: 26, width: 50, height: 20), canvas: size, threshold: 2, resizing: false)
+        let edges = SnapGuides.snap(CGRect(x: 1.5, y: 26, width: 50, height: 20), canvas: size, threshold: 2, moving: .all)
         #expect(edges.frame == CGRect(x: 0, y: 25, width: 50, height: 20))
         #expect(edges.verticalGuides == [0] && edges.horizontalGuides == [35])
-        // Resizing: an edge moves on its own (the size changes) and the centre does not snap.
-        let resized = SnapGuides.snap(CGRect(x: 10, y: 10, width: 188.5, height: 20), canvas: size, threshold: 2, resizing: true)
+        // Resizing: the moving edge snaps on its own (the size changes) and the centre does not snap.
+        let resized = SnapGuides.snap(CGRect(x: 10, y: 10, width: 188.5, height: 20), canvas: size, threshold: 2, moving: [.maxX])
         #expect(resized.frame == CGRect(x: 10, y: 10, width: 190, height: 20))
-        #expect(resized.verticalGuides == [200])
+        #expect(resized.verticalGuides == [200] && resized.horizontalGuides.isEmpty)
         let centred = CGRect(x: 48.5, y: 10, width: 100, height: 20)
-        #expect(SnapGuides.snap(centred, canvas: size, threshold: 2, resizing: true).frame == centred)
+        #expect(SnapGuides.snap(centred, canvas: size, threshold: 2, moving: [.minX, .maxX]).frame == centred)
+        // The left edge sits at 0 while the right edge is dragged: only the right edge shows a guide.
+        let fromZero = SnapGuides.snap(CGRect(x: 0, y: 10, width: 198.5, height: 20), canvas: size, threshold: 2, moving: [.maxX])
+        #expect(fromZero.frame == CGRect(x: 0, y: 10, width: 200, height: 20))
+        #expect(fromZero.verticalGuides == [200])
+        // An edge that does not move stays put even near a line.
+        let still = SnapGuides.snap(CGRect(x: 1.5, y: 10, width: 100, height: 26.5), canvas: size, threshold: 2, moving: [.maxY])
+        #expect(still.frame == CGRect(x: 1.5, y: 10, width: 100, height: 25))
+        #expect(still.verticalGuides.isEmpty && still.horizontalGuides == [35])
     }
 
     @Test func insertPlaceholderAtCaret() {

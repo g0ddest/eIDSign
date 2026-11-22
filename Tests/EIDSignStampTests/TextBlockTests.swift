@@ -208,10 +208,14 @@ import Testing
         #expect(t.textOverflowIDs(data: values) == [id])
         // A collapsed line has nothing to overflow.
         #expect(t.textOverflowIDs(data: data(reason: "", location: "")).isEmpty)
-        // Fit on shrinks instead.
+        // Fit on shrinks instead (to 4 pt, which fits 5 pt)...
         content.fitToFrame = true
         t.elements[0].content = .text(content)
         #expect(t.textOverflowIDs(data: values).isEmpty)
+        // ...but not below 4 pt: text that does not fit even then is flagged too.
+        t.elements[0].content = .text(content.with(text: String(repeating: "word ", count: 300)))
+        #expect(t.textOverflowIDs(data: values) == [id])
+        t.elements[0].content = .text(content)
         // A frame that holds the line, and a block with lineHeight whose last line falls below the frame.
         content.fitToFrame = false
         t.elements[0].content = .text(content)
@@ -221,8 +225,17 @@ import Testing
         content.lineHeight = 9.5
         t.elements[0].content = .text(content)
         #expect(t.textOverflowIDs(data: values) == [id])
-        // The built-in MoldSign fits with ordinary data.
-        #expect(DefaultTemplates.makeMoldSign().textOverflowIDs(data: data(reason: "eIDSign Signature", location: "Moldova")).isEmpty)
+        // The built-in MoldSign fits with ordinary data. Its block is fit on with a fixed pitch: shortened to 30 pt,
+        // «Location» falls below the frame and is not drawn, so the block is flagged.
+        var moldSign = DefaultTemplates.makeMoldSign()
+        let full = data(reason: "eIDSign Signature", location: "Moldova")
+        #expect(moldSign.textOverflowIDs(data: full).isEmpty)
+        moldSign.elements[1].frame.height = 30.0 / 56
+        #expect(moldSign.textOverflowIDs(data: full) == [moldSign.elements[1].id])
+        let lines = StampTestEnv.inkBands(render(linesOnly(moldSign), data: full))
+        #expect(lines.count == 3)
+        // Without a reason only three lines remain, and they fit.
+        #expect(moldSign.textOverflowIDs(data: data(reason: "", location: "Moldova")).isEmpty)
     }
 
     @Test func missingFontIsAProblem() throws {

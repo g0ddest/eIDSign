@@ -8,6 +8,9 @@ public final class TemplateLibrary {
     public private(set) var templates: [LoadedTemplate] = []
     public private(set) var skipped: [SkippedTemplate] = []
     public private(set) var defaultID: UUID?
+    /// `library.json` cannot be read: order and default are lost and saving, deleting, duplicating and setting the
+    /// default fail until `restoreDefaults()` repairs it.
+    public private(set) var indexUnreadable = false
     public private(set) var revision = 0
 
     @ObservationIgnored private let store: TemplateStore
@@ -22,6 +25,7 @@ public final class TemplateLibrary {
         templates = result.templates
         skipped = result.skipped
         defaultID = result.defaultID
+        indexUnreadable = result.indexUnreadable
         revision += 1
     }
 

@@ -345,7 +345,6 @@ public struct TemplateStore: Sendable {
                 }
                 try JSONEncoder.stamp.encode(copy).write(
                     to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
-                index.order.removeAll { $0 == copy.id }
                 if let position = index.order.firstIndex(of: id) {
                     index.order.insert(copy.id, at: position + 1)
                 } else {
@@ -425,9 +424,11 @@ public struct TemplateStore: Sendable {
     /// first in the order, the others to the end.
     /// The default moves only when the current one no longer exists (deleted, or never set): then MoldSign becomes the
     /// default, whether it was just re-created or was there all along. A default the user chose is kept.
+    /// It is also the way out of an unreadable `library.json`, which every other write refuses: the file is moved
+    /// aside and the index rebuilt first (`repairIndex`).
     @discardableResult
     public func restoreDefaults() throws -> [UUID] {
-        _ = try io { try writableIndex() }
+        if readIndex().isUnreadable { try io { try repairIndex() } }
         let present = Set(load().templates.compactMap(\.template.seedID))
         var created: [UUID] = []
         if !present.contains(DefaultTemplates.moldSignSeedID) {
@@ -454,6 +455,34 @@ public struct TemplateStore: Sendable {
             try saveIndex(index)
         }
         return created
+    }
+
+    /// The repair path for an unreadable `library.json`, run by `restoreDefaults`: the file is moved aside as
+    /// `library.json.unreadable-<yyyyMMdd-HHmmss>` (its bytes kept), and a new index is built from the templates that
+    /// load: MoldSign first, then ro, ru and en, then the rest by name; the default is MoldSign if present, else the
+    /// first template.
+    private func repairIndex() throws {
+        let url = directory.appendingPathComponent(Self.indexFile)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stem = "\(Self.indexFile).unreadable-\(formatter.string(from: Date()))"
+        var aside = directory.appendingPathComponent(stem)
+        var counter = 2
+        while (try? FileManager.default.attributesOfItem(atPath: aside.path)) != nil {
+            aside = directory.appendingPathComponent("\(stem)-\(counter)")
+            counter += 1
+        }
+        try FileManager.default.moveItem(at: url, to: aside)
+
+        // With no index, load() lists the templates by name (then folder name).
+        let templates = load().templates.map(\.template)
+        let seedOrder = [DefaultTemplates.moldSignSeedID] + StampLanguage.allCases.map(DefaultTemplates.seedID)
+        let seeded = seedOrder.flatMap { seed in templates.filter { $0.seedID == seed } }
+        let rest = templates.filter { template in !seedOrder.contains { $0 == template.seedID } }
+        let order = (seeded + rest).map(\.id)
+        let moldSign = templates.first { $0.seedID == DefaultTemplates.moldSignSeedID }
+        try writeIndex(TemplateLibraryIndex(defaultID: moldSign?.id ?? order.first, order: order))
     }
 
     /// Saves MoldSign with its emblem next to it; the image goes first so the template never points at nothing.

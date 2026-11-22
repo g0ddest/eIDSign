@@ -48,15 +48,23 @@ extension StampTemplate {
         return points(element.frame)
     }
 
-    /// Sets the frame from canvas points (y down); width and height are at least `minimumElementSize`.
+    /// Sets the frame from canvas points (y down); width and height are at least `minimumElementSize`. For a line
+    /// shape only its length (the longer side) has that minimum: its thickness axis may stay thin.
     public mutating func setFrame(_ id: UUID, points rect: CGRect) {
         guard let index = index(of: id), hasUsableCanvas else { return }
         let r = rect.standardized
         guard r.minX.isFinite, r.minY.isFinite, r.width.isFinite, r.height.isFinite else { return }
+        var width = Double(r.width)
+        var height = Double(r.height)
+        if case .shape(let shape) = elements[index].content, shape.kind == .line {
+            if width >= height { width = max(width, Self.minimumElementSize) } else { height = max(height, Self.minimumElementSize) }
+        } else {
+            width = max(width, Self.minimumElementSize)
+            height = max(height, Self.minimumElementSize)
+        }
         elements[index].frame = StampRect(
             x: Double(r.minX) / canvas.width, y: Double(r.minY) / canvas.height,
-            width: max(Double(r.width), Self.minimumElementSize) / canvas.width,
-            height: max(Double(r.height), Self.minimumElementSize) / canvas.height)
+            width: width / canvas.width, height: height / canvas.height)
     }
 
     /// Inserts `element` just above the element `id`, or on top when `id` is nil or unknown. An element whose id is
@@ -124,6 +132,25 @@ extension StampTemplate {
     public mutating func sendToBack(_ id: UUID) {
         guard let index = index(of: id) else { return }
         elements.insert(elements.remove(at: index), at: 0)
+    }
+
+    /// S5 (ruling R5): text elements whose visible lines, with these values, are not all laid out inside their frame,
+    /// whatever `fitToFrame`: fit off and too much text; `lineHeight` with fit, where the fixed pitch runs past the
+    /// frame's bottom; or fit without `lineHeight` that does not fit even at 4 pt. Such a line is not drawn (CoreText
+    /// does not draw a line taller than what is left of the frame). Collapsed lines do not count. Editor only.
+    public func textOverflowIDs(data: StampData) -> Set<UUID> {
+        guard hasUsableCanvas else { return [] }
+        var result = Set<UUID>()
+        for element in elements {
+            guard case .text(let content) = element.content else { continue }
+            let lines = Placeholders.visibleLines(content.text, data: data)
+            let text = lines.joined(separator: "\n")
+            guard !text.isEmpty else { continue }
+            let size = CGSize(width: element.frame.width * canvas.width, height: element.frame.height * canvas.height)
+            // No layout at all (a degenerate frame) means none of the text is drawn.
+            if TextDrawing.layout(content, text: text, frameSize: size)?.isComplete != true { result.insert(element.id) }
+        }
+        return result
     }
 
     // MARK: Helpers
