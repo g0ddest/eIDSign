@@ -16,7 +16,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: MDSign
-        CFBundleDevelopmentRegion: en
+        # The fallback when the system language is none of en, ru, ro: Romanian (the catalog's source stays en).
+        CFBundleDevelopmentRegion: ro
         CFBundleLocalizations: [en, ru, ro]
         LSApplicationCategoryType: public.app-category.productivity
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }

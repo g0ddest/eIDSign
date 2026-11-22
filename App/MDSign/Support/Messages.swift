@@ -163,9 +163,10 @@ enum Messages {
         }
     }
 
-    /// The language the interface is shown in (not the region format of the system).
+    /// The language the interface is shown in (not the region format of the system); Romanian when the system
+    /// language is none of the app's (CFBundleDevelopmentRegion).
     static var displayLocale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "ro")
     }
 
     static func shortDate(_ date: Date, locale: Locale) -> String {

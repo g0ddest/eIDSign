@@ -29,6 +29,21 @@ import XCTest
         attachScreenshot(app, "start")
     }
 
+    /// «As in the system»: the system language when it is ru, ro or en; Romanian for any other.
+    func testInterfaceLanguageFollowsTheSystemElseRomanian() {
+        let cases = [("de", "Trageți aici un PDF", "Alege fișierul…"), ("fr-FR", "Trageți aici un PDF", "Alege fișierul…"),
+                     ("uk", "Trageți aici un PDF", "Alege fișierul…"), ("en-US", "Drop a PDF here", "Choose File…"),
+                     ("ru", "Перетащите PDF сюда", "Выбрать файл…"), ("ro", "Trageți aici un PDF", "Alege fișierul…")]
+        for (language, dropZone, chooseFile) in cases {
+            let app = launch(language: language)
+            XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), language)
+            let zone = app.descendants(matching: .any)[AXID.Start.dropZone].firstMatch
+            XCTAssertEqual(zone.label, dropZone, "drop zone with system language \(language)")
+            XCTAssertEqual(app.buttons[AXID.Start.chooseFile].label, chooseFile, "button with system language \(language)")
+            app.terminate()
+        }
+    }
+
     func testNoCard() {
         let app = launch(softHSMConf: emptySoftHSMConf())
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10))
