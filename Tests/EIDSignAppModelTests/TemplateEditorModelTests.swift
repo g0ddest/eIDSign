@@ -665,7 +665,95 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
                                       identities: [.fake(cn: "Ion Popescu B")], pinHint: .normal, pinLocked: false)))
         #expect(model.previewData.name == "Ion Popescu B")   // the cached identity values follow the card
         env.card.apply(.noCard)
-        #expect(model.previewSource == .card && model.previewData.name == "Ion Popescu")
+        #expect(model.previewSource == .sample && model.previewData.name == "Ion Popescu")   // R13: falls back
+    }
+
+    /// R13: until the person chooses, the source follows the card; without a card it is the sample, and a choice of
+    /// «С карты» comes back with the card.
+    @Test func previewSourceFollowsTheCardUntilChosen() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let card = CardState.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                           identities: [.fake(cn: "Ion Popescu A")], pinHint: .normal, pinLocked: false))
+        let model = env.model()
+        #expect(model.previewSource == .sample && !model.canPreviewCard)
+        env.card.apply(card)
+        #expect(model.previewSource == .card && model.canPreviewCard)
+        #expect(model.previewData.name == "Ion Popescu A")
+        env.card.apply(.noCard)
+        #expect(model.previewSource == .sample && !model.canPreviewCard)
+
+        env.card.apply(card)
+        model.previewSource = .sample   // chosen: stays, whatever the card does
+        env.card.apply(.noCard)
+        env.card.apply(card)
+        #expect(model.previewSource == .sample && model.previewData.name == "Ion Popescu")
+
+        model.previewSource = .card
+        env.card.apply(.noCard)
+        #expect(model.previewSource == .sample)   // nothing to show from the card
+        env.card.apply(card)
+        #expect(model.previewSource == .card)     // the choice comes back with the card
+    }
+
+    /// R11: ↶ with typing in progress undoes the typing (saved first as one step), not the step before it; ↷ brings
+    /// the typing back.
+    @Test func undoEndsAPendingPreviewFirst() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
+        let id = try #require(model.selectedTemplateID)
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Renamed" } }
+        let index = try #require(model.draft?.elements.firstIndex { textOf($0) != nil })
+        let original = try #require(textOf(model.draft?.elements[index]))
+        #expect(!model.hasPendingPreview)
+        model.preview { template in
+            guard case .text(var content) = template.elements[index].content else { return }
+            content.text = "Sunt de acord"
+            template.elements[index].content = .text(content)
+        }
+        #expect(model.hasPendingPreview)
+
+        model.undo(undoManager: env.undo)
+        #expect(!model.hasPendingPreview)
+        #expect(textOf(model.draft?.elements[index]) == original)
+        #expect(textOf(try env.onDisk(id).elements[index]) == original)
+        #expect(try env.onDisk(id).name == "Renamed")   // the step before the typing is still there
+        #expect(env.undo.canUndo && env.undo.canRedo)
+
+        model.redo(undoManager: env.undo)
+        #expect(textOf(try env.onDisk(id).elements[index]) == "Sunt de acord")
+        model.undo(undoManager: env.undo)
+        model.undo(undoManager: env.undo)
+        #expect(try env.onDisk(id).name != "Renamed" && !env.undo.canUndo)
+    }
+
+    /// R11: ↷ with typing in progress keeps the typing (a new step, which ends the redo history).
+    @Test func redoEndsAPendingPreviewFirst() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let id = try #require(model.selectedTemplateID)
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Renamed" } }
+        model.undo(undoManager: env.undo)
+        #expect(env.undo.canRedo)
+        model.preview { $0.location = "Chișinău" }
+        model.redo(undoManager: env.undo)
+        #expect(!model.hasPendingPreview && !env.undo.canRedo)
+        #expect(try env.onDisk(id).location == "Chișinău")
+        #expect(try env.onDisk(id).name != "Renamed")
+        model.undo(undoManager: env.undo)
+        #expect(try env.onDisk(id).location != "Chișinău")
+    }
+
+    /// A preview that changed nothing leaves no empty step behind.
+    @Test func undoWithAnUnchangedPreviewUndoesTheStepBefore() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let id = try #require(model.selectedTemplateID)
+        let name = try env.onDisk(id).name
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Renamed" } }
+        model.preview { _ in }
+        model.undo(undoManager: env.undo)
+        #expect(try env.onDisk(id).name == name && !env.undo.canUndo)
     }
 
     @Test func newAndDuplicatedTemplatesAreSavedAndSelected() throws {
@@ -726,5 +814,17 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         try model.restoreDefaults()
         env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "Kept" } }
         #expect(model.saveError == nil && model.draft?.name == "Kept")
+    }
+
+    /// R12: the editor's alert clears the error when it is dismissed.
+    @Test func saveErrorIsClearedWhenDismissed() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        try Data("{".utf8).write(to: env.dir.appendingPathComponent("library.json"))
+        env.library.reload()
+        model.commit(.editProperty, undoManager: env.undo) { $0.name = "Lost" }
+        #expect(model.saveError == .unreadableIndex)
+        model.dismissSaveError()
+        #expect(model.saveError == nil)
     }
 }

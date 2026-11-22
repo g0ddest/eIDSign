@@ -566,3 +566,52 @@ extension Messages {
         return (identity.subjectCommonName, detail)
     }
 }
+
+// MARK: Template editor
+
+extension Messages {
+    /// The name of an editor step in Edit → Undo / Redo.
+    static func undoName(_ action: EditorAction) -> String {
+        switch action {
+        case .move: String(localized: "Move")
+        case .resize: String(localized: "Resize")
+        case .nudge: String(localized: "Nudge")
+        case .addText: String(localized: "Add Text")
+        case .addImage: String(localized: "Add Image")
+        case .addEmblem: String(localized: "Add Coat of Arms")
+        case .addShape: String(localized: "Add Shape")
+        case .addQR: String(localized: "Add QR Code")
+        case .delete: String(localized: "Delete")
+        case .duplicate: String(localized: "Duplicate")
+        case .reorder: String(localized: "Reorder Layers")
+        case .arrange: String(localized: "Arrange")
+        case .editText: String(localized: "Edit Text")
+        case .editProperty: String(localized: "Change Property")
+        case .canvasSize: String(localized: "Change Stamp Size")
+        }
+    }
+
+    /// The mark of the default template in the editor's list.
+    static var defaultMark: String { String(localized: "default") }
+
+    /// The title of the alert for a template change that could not be saved (R12); `storeErrorDetail` says why.
+    static var templateNotSaved: String { String(localized: "Couldn't save the template.") }
+
+    /// Why the template store refused; `io` carries the system's own (English) description.
+    static func storeErrorDetail(_ error: TemplateStoreError) -> String {
+        switch error {
+        case .unsupportedImage: String(localized: "Only PNG and JPEG are supported.")
+        case .imageTooLarge: String(localized: "The file is larger than 20 MB.")
+        case .templateNotFound: String(localized: "The template's folder is missing — it may have been deleted outside eIDSign.")
+        case .unreadableIndex:
+            String(localized: "The template list can't be read — restore the default templates to repair it.")
+        case .io(let detail): detail
+        }
+    }
+
+    /// The canvas size in the editor's footer, e.g. «200 × 70 pt».
+    static func stampSize(_ size: StampSize) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2)).grouping(.never)
+        return "\(size.width.formatted(format)) × \(size.height.formatted(format)) pt"
+    }
+}

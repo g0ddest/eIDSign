@@ -125,6 +125,67 @@ enum AXID {
     }
 
     enum Editor {
+        /// The template editor window itself.
         static let window = "editor.window"
+        /// The list of templates (sidebar, top).
+        static let templateList = "editor.templateList"
+        static let newTemplate = "editor.newTemplate"
+        static let deleteTemplate = "editor.deleteTemplate"
+        static let duplicateTemplate = "editor.duplicateTemplate"
+        static let makeDefault = "editor.makeDefault"
+        static let restoreDefaults = "editor.restoreDefaults"
+        /// The layers of the selected template (sidebar, bottom).
+        static let layers = "editor.layers"
+        static let layerUp = "editor.layerUp"
+        static let layerDown = "editor.layerDown"
+        /// The stamp canvas; label: the stamp's text with the preview data (`StampTemplate.plainText(data:)`).
+        static let canvas = "editor.canvas"
+        static let addText = "editor.addText"
+        static let addImage = "editor.addImage"
+        static let addShape = "editor.addShape"
+        static let addRectangle = "editor.addRectangle"
+        static let addLine = "editor.addLine"
+        static let addQR = "editor.addQR"
+        /// ↶ and ↷: the editor's own undo steps (the window's undo manager).
+        static let undo = "editor.undo"
+        static let redo = "editor.redo"
+        static let canvasWidth = "editor.canvasWidth"
+        static let canvasHeight = "editor.canvasHeight"
+        static let done = "editor.done"
+        /// «Данные для превью»: the segments «С карты» / «Пример»; «С карты» is inactive without a card.
+        static let previewSource = "editor.previewSource"
+        static let warnings = "editor.warnings"
+        static let text = "editor.text"
+        static let fontFamily = "editor.fontFamily"
+        static let fontSize = "editor.fontSize"
+        static let fit = "editor.fit"
+        static let bold = "editor.bold"
+        static let italic = "editor.italic"
+        static let alignment = "editor.alignment"
+        static let color = "editor.color"
+        static let opacity = "editor.opacity"
+        static let frameX = "editor.frameX"
+        static let frameY = "editor.frameY"
+        static let frameW = "editor.frameW"
+        static let frameH = "editor.frameH"
+        static let imageMode = "editor.imageMode"
+        static let replaceImage = "editor.replaceImage"
+        static let shapeKind = "editor.shapeKind"
+        static let stroke = "editor.stroke"
+        static let strokeWidth = "editor.strokeWidth"
+        static let fill = "editor.fill"
+        static let cornerRadius = "editor.cornerRadius"
+        static let qrText = "editor.qrText"
+        static let templateName = "editor.templateName"
+        static let templateReason = "editor.templateReason"
+        static let templateLocation = "editor.templateLocation"
+        /// A row of the template list; index in `TemplateLibrary.templates`. Label: the name, plus «по умолч.» for the default.
+        static func template(_ index: Int) -> String { "editor.template.\(index)" }
+        /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`).
+        static func layer(_ index: Int) -> String { "editor.layer.\(index)" }
+        /// An element on the canvas; index as in `layer(_:)`.
+        static func element(_ index: Int) -> String { "editor.element.\(index)" }
+        /// A placeholder chip of the inspector, e.g. `chip("{name}")`.
+        static func chip(_ token: String) -> String { "editor.chip.\(token)" }
     }
 }

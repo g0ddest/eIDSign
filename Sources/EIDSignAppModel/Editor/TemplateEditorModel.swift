@@ -28,8 +28,12 @@ public final class TemplateEditorModel {
     }
     /// The selected element of `draft`.
     public var selection: UUID?
-    /// `.card` at start when the card offers an identity; `.card` without one shows the sample data.
-    public var previewSource: PreviewSource
+    /// «Данные для превью» (R13): what the person chose, or `.card` until they choose; always `.sample` while the
+    /// card offers no identity («С карты» is inactive then), and a choice of `.card` comes back with the card.
+    public var previewSource: PreviewSource {
+        get { canPreviewCard ? (chosenSource ?? .card) : .sample }
+        set { chosenSource = newValue }
+    }
     /// The last committed change that could not be saved (it was dropped); cleared by the next successful save.
     public private(set) var saveError: TemplateStoreError?
 
@@ -38,6 +42,8 @@ public final class TemplateEditorModel {
     @ObservationIgnored private let actionName: (EditorAction) -> String
     /// A gesture or typing in progress: shown in `draft`, saved and made undoable by `endPreview`.
     private var pending: Preview?
+    /// The person's choice in «Данные для превью»; nil until they make one.
+    private var chosenSource: PreviewSource?
     /// `canEncodeQR` by substituted text; CIQRCodeGenerator is too slow to run for every read of `layers`/`warnings`.
     @ObservationIgnored private var qrEncodable: [String: Bool] = [:]
     /// The identity's values for `previewData` (parsed from its certificate), for the identity they came from.
@@ -49,13 +55,18 @@ public final class TemplateEditorModel {
         self.card = card
         self.actionName = actionName
         selectedTemplateID = library.defaultID
-        previewSource = Self.identity(of: card) != nil ? .card : .sample
     }
 
     // MARK: Derived state
 
     /// The working copy of the selected template: the library's version, or the preview in progress.
     public var draft: StampTemplate? { pending?.current ?? loaded?.template }
+
+    /// A gesture or typing has changed the draft but is not saved yet (`endPreview` saves it).
+    public var hasPendingPreview: Bool { pending != nil }
+
+    /// The card offers an identity, so «С карты» can be chosen.
+    public var canPreviewCard: Bool { Self.identity(of: card) != nil }
 
     /// The selected template as loaded from disk, with its images and problems; nil when it is not in the library.
     public var loaded: LoadedTemplate? {
@@ -172,6 +183,27 @@ public final class TemplateEditorModel {
         _ = try? record(action, from: state.start, to: state.current, undoManager: undoManager)
     }
 
+    /// ↶ and Edit → Undo (R11): an unfinished preview is saved first as its own step, so this undoes it — undoing
+    /// with the preview still pending would discard it and undo the step before.
+    public func undo(undoManager: UndoManager?) {
+        guard let undoManager else { return }
+        endPreviewBeforeUndoOrRedo(undoManager)
+        if undoManager.canUndo { undoManager.undo() }
+    }
+
+    /// ↷ and Edit → Redo (R11): an unfinished preview is saved first; as a new step it ends the redo history, so the
+    /// typing stays and nothing is redone.
+    public func redo(undoManager: UndoManager?) {
+        guard let undoManager else { return }
+        endPreviewBeforeUndoOrRedo(undoManager)
+        if undoManager.canRedo { undoManager.redo() }
+    }
+
+    /// The alert showing `saveError` was dismissed.
+    public func dismissSaveError() {
+        saveError = nil
+    }
+
     /// New elements go on top and become the selection.
     public func addText(undoManager: UndoManager?) {
         guard let canvas = draft?.canvas else { return }
@@ -283,6 +315,20 @@ public final class TemplateEditorModel {
     }
 
     // MARK: Private
+
+    /// The app's undo manager groups by event: the step lands in the event's group, which `undo()` closes first. A
+    /// manager without event groups needs one around the step — only for a real change, as an empty group would
+    /// still count as a step.
+    private func endPreviewBeforeUndoOrRedo(_ undoManager: UndoManager) {
+        guard let state = pending else { return }
+        guard !undoManager.groupsByEvent, undoManager.groupingLevel == 0, state.start != state.current else {
+            endPreview(.editText, undoManager: undoManager)
+            return
+        }
+        undoManager.beginUndoGrouping()
+        endPreview(.editText, undoManager: undoManager)
+        undoManager.endUndoGrouping()
+    }
 
     private static func identity(of card: CardStatus) -> SigningIdentity? {
         guard case .card(let info) = card.state else { return nil }

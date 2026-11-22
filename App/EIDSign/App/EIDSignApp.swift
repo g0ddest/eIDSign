@@ -2,7 +2,9 @@ import SwiftUI
 
 enum SceneID {
     static let start = "start"
-    static let templateEditor = "template-editor"
+    /// Also the window's frame autosave name: renamed with the real editor so that the placeholder's small saved
+    /// frame does not carry over (the editor opens at its default 1100 × 640).
+    static let templateEditor = "stamp-templates"
 }
 
 extension AppModel {
@@ -30,9 +32,10 @@ struct EIDSignApp: App {
         .restorationBehavior(.disabled)
         .windowResizability(.contentSize)
 
-        Window("Template Editor", id: SceneID.templateEditor) {
-            TemplateEditorPlaceholder().environment(model)
+        Window("Stamp Templates", id: SceneID.templateEditor) {
+            TemplateEditorWindow(app: model).environment(model)
         }
+        .defaultSize(width: 1100, height: 640)
 
         Settings {
             SettingsView().environment(model)
