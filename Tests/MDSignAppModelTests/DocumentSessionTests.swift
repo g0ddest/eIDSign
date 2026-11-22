@@ -174,6 +174,25 @@ import Testing
         #expect(env.settings.placementMemory?.pageRule == .index(0))
     }
 
+    @Test func undoRegistrationDoesNotKeepTheUndoManagerAlive() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let s = try env.session()
+        weak var weakManager: UndoManager?
+        do {
+            let um = UndoManager()
+            um.groupsByEvent = false
+            weakManager = um
+            let start = s.placement
+            s.setPlacement(StampPlacement(pageIndex: 0, rect: CGRect(x: 100, y: 100, width: 200, height: 70)))
+            um.beginUndoGrouping()
+            s.commitPlacement(from: start, undoManager: um, actionName: "Move")
+            um.endUndoGrouping()
+            um.undo()   // the redo registered by restore() captures the manager too
+            #expect(um.canRedo)
+        }
+        #expect(weakManager == nil, "the undo closure keeps its UndoManager alive (a cycle)")
+    }
+
     @Test func commitWithoutChangeRegistersNothing() throws {
         let env = try Env(); defer { env.cleanup() }
         let s = try env.session()

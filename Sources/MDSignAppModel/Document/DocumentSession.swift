@@ -180,7 +180,8 @@ public final class DocumentSession {
         let end = placement
         guard end != start else { return }
         remember(end)
-        undoManager?.registerUndo(withTarget: self) { target in
+        // Weak: the manager owns this closure, so a strong capture would be a cycle.
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] target in
             MainActor.assumeIsolated { target.restore(start, undoManager: undoManager) }
         }
         undoManager?.setActionName(actionName)
@@ -233,7 +234,7 @@ public final class DocumentSession {
         placement = target
         normalizeAspect()
         remember(placement)
-        undoManager?.registerUndo(withTarget: self) { session in
+        undoManager?.registerUndo(withTarget: self) { [weak undoManager] session in
             MainActor.assumeIsolated { session.restore(current, undoManager: undoManager) }
         }
     }
