@@ -128,6 +128,21 @@ import XCTest
         assertVisible(app, AXID.Inspector.moveHint)
     }
 
+    func testDoubleClickWhileInvisibleKeepsStamp() {
+        let app = openDocument()
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15))
+        let before = stampValue(app)
+        selectVisibility(app, "Невидимая")
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForNonExistence(timeout: 5), "the stamp stayed on the page")
+        element(app, AXID.Doc.stage).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).doubleClick()
+
+        selectVisibility(app, "Видимая")
+        XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 5), "the stamp did not come back")
+        let after = stampValue(app)
+        XCTAssertEqual([after.page, after.x, after.y, after.w, after.h], [before.page, before.x, before.y, before.w, before.h],
+                       "a double-click in «Невидимая» moved the hidden stamp")
+    }
+
     func testTemplateSwitch() {
         let app = openDocument()
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15))

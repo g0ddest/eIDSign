@@ -383,7 +383,8 @@ final class PDFStageController: NSObject {
     }
 
     private func doubleClick(on page: PDFPage, at point: CGPoint) {
-        guard let session, !resultMode, session.analysis.issue == nil, let document = pdfView.document else { return }
+        guard let session, session.isVisible, !resultMode, session.analysis.issue == nil,
+              let document = pdfView.document else { return }
         let index = document.index(for: page)
         guard index != NSNotFound, let geometry = geometry(index) else { return }
         let visible = geometry.visibleRect(fromPage: CGRect(origin: point, size: .zero)).origin
