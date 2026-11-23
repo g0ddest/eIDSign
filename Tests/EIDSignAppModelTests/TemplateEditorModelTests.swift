@@ -103,7 +103,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
         #expect(model.selectedTemplateID == env.library.defaultID)
-        #expect(model.draft?.name == "MoldSign")
+        #expect(model.draft?.name == "eIDSign")
         #expect(model.draft == env.library.template(nil)?.template)
         #expect(model.selection == nil)
         #expect(model.loaded?.template.id == env.library.defaultID)

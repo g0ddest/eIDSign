@@ -4,7 +4,7 @@ import XCTest
 /// could not load, and the selected template's layers (order, front and back, warnings). Texts are the Russian ones
 /// (the tests launch in ru).
 @MainActor final class EditorListsTests: EIDSignUITestCase {
-    private static let defaultNames = ["MoldSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
+    private static let defaultNames = ["eIDSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
     private static let defaultSuffix = ", по умолч."
     /// «Подписано ЭП (ru)»: four layers (dates, name, the heading, the frame).
     private static let ruTemplate = 2
@@ -127,7 +127,7 @@ import XCTest
         let row = element(app, AXID.Editor.template(4))
         XCTAssertEqual(row.label, "Новый шаблон")
         XCTAssertTrue(waitUntil { row.isSelected }, "the new template is not selected")
-        XCTAssertFalse(element(app, AXID.Editor.template(0)).isSelected, "MoldSign stayed selected")
+        XCTAssertFalse(element(app, AXID.Editor.template(0)).isSelected, "eIDSign stayed selected")
         XCTAssertTrue(waitUntil { self.elements(app).count == 1 }, "\(elements(app).count) elements on the canvas")
         XCTAssertEqual(element(app, AXID.Editor.element(0)).label, "{name}")
         XCTAssertTrue(canvasLabel(app).contains("Ion Popescu"), "canvas is '\(canvasLabel(app))'")
@@ -186,7 +186,7 @@ import XCTest
         let app = openEditor(template: 1, open: document("multipage", as: "multi"))
         element(app, AXID.Editor.duplicateTemplate).click()
         XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
-        XCTAssertEqual(templateNames(app), ["MoldSign", "Semnat electronic (ro)", "Semnat electronic (ro) (копия)",
+        XCTAssertEqual(templateNames(app), ["eIDSign", "Semnat electronic (ro)", "Semnat electronic (ro) (копия)",
                                             "Подписано ЭП (ru)", "Digitally signed (en)"])
         XCTAssertTrue(waitUntil { self.element(app, AXID.Editor.template(2)).isSelected }, "the copy is not selected")
         XCTAssertTrue(canvasLabel(app).hasPrefix("Semnat electronic de"), "canvas is '\(canvasLabel(app))'")
@@ -206,7 +206,7 @@ import XCTest
         selectTemplate(app, 0)
 
         element(app, AXID.Editor.deleteTemplate).click()
-        let question = app.staticTexts["Удалить шаблон «MoldSign»? Это действие нельзя отменить."]
+        let question = app.staticTexts["Удалить шаблон «eIDSign»? Это действие нельзя отменить."]
         XCTAssertTrue(question.waitForExistence(timeout: 5), "no confirmation")
         attachScreenshot(app, "editor-delete-confirmation")
         dialogButton(app, "Отмена").click()
@@ -237,7 +237,7 @@ import XCTest
         let english = element(app, AXID.Editor.template(3))
         XCTAssertTrue(waitUntil { english.label == "Digitally signed (en)" + Self.defaultSuffix },
                       "row 3 is '\(english.label)'")
-        XCTAssertEqual(element(app, AXID.Editor.template(0)).label, "MoldSign", "MoldSign kept the default mark")
+        XCTAssertEqual(element(app, AXID.Editor.template(0)).label, "eIDSign", "eIDSign kept the default mark")
         app.terminate()
 
         // A new document window starts with it.
@@ -261,7 +261,7 @@ import XCTest
         menuItem(app, AXID.Editor.templateMenu, "Восстановить стандартные шаблоны")
         XCTAssertTrue(waitUntil { self.templateRows(app).count == 4 }, "\(templateRows(app).count) templates listed")
         XCTAssertEqual(Set(templateNames(app)), Set(Self.defaultNames))
-        XCTAssertEqual(templateLabels(app).first, "MoldSign" + Self.defaultSuffix, "the default mark moved")
+        XCTAssertEqual(templateLabels(app).first, "eIDSign" + Self.defaultSuffix, "the default mark moved")
         XCTAssertEqual(templateLabels(app).filter { $0.hasSuffix(Self.defaultSuffix) }.count, 1)
     }
 
@@ -287,7 +287,7 @@ import XCTest
         unreadable.click()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         XCTAssertFalse(unreadable.isSelected, "the skipped row is selected")
-        XCTAssertTrue(element(app, AXID.Editor.template(0)).isSelected, "MoldSign is no longer selected")
+        XCTAssertTrue(element(app, AXID.Editor.template(0)).isSelected, "eIDSign is no longer selected")
         XCTAssertFalse(element(app, AXID.Editor.indexUnreadable).exists)
     }
 

@@ -3604,18 +3604,18 @@
         }
       }
     },
-    "Coat of Arms (MoldSign)": {
+    "Coat of Arms": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Герб (MoldSign)"
+            "value": "Герб"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stema (MoldSign)"
+            "value": "Stema"
           }
         }
       }

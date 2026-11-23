@@ -83,7 +83,7 @@ struct TemplateEditorWindow: View {
             Menu {
                 Button("From File…") { importImage() }
                     .accessibilityIdentifier(AXID.Editor.addImageFile)
-                Button("Coat of Arms (MoldSign)") { addEmblem() }
+                Button("Coat of Arms") { addEmblem() }
                     .accessibilityIdentifier(AXID.Editor.addEmblem)
             } label: {
                 Label("Image", systemImage: "plus")

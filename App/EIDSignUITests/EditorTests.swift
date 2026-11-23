@@ -3,7 +3,7 @@ import XCTest
 /// The template editor window: how it opens, the template list, the preview data, undo and redo, save errors and
 /// «Готово». Texts are the Russian ones (the tests launch in ru).
 @MainActor final class EditorTests: EIDSignUITestCase {
-    private static let defaultNames = ["MoldSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
+    private static let defaultNames = ["eIDSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
@@ -84,9 +84,9 @@ import XCTest
         XCTAssertEqual(editorWindow(app).title, "Шаблоны штампа")
         XCTAssertTrue(waitUntil { self.templateRows(app).count == 4 }, "\(templateRows(app).count) templates listed")
         let first = element(app, AXID.Editor.template(0))
-        XCTAssertTrue(first.label.hasPrefix("MoldSign"), "first row is '\(first.label)'")
+        XCTAssertTrue(first.label.hasPrefix("eIDSign"), "first row is '\(first.label)'")
         XCTAssertTrue(first.label.contains("по умолч."), "first row is '\(first.label)'")
-        XCTAssertTrue(first.isSelected, "MoldSign is not selected")
+        XCTAssertTrue(first.isSelected, "eIDSign is not selected")
         for index in 1..<4 {
             let row = element(app, AXID.Editor.template(index))
             XCTAssertFalse(row.isSelected, "row \(index) is selected")
@@ -105,8 +105,8 @@ import XCTest
         XCTAssertFalse(element(app, AXID.Editor.undo).isEnabled, "↶ is active with nothing to undo")
         XCTAssertFalse(element(app, AXID.Editor.redo).isEnabled, "↷ is active with nothing to redo")
         XCTAssertTrue(editorWindow(app).staticTexts["Размер штампа по умолчанию:"].exists, "no default size label")
-        XCTAssertEqual(element(app, AXID.Editor.canvasWidth).value as? String, "196", "MoldSign is 196 × 56 pt")
-        XCTAssertEqual(element(app, AXID.Editor.canvasHeight).value as? String, "56", "MoldSign is 196 × 56 pt")
+        XCTAssertEqual(element(app, AXID.Editor.canvasWidth).value as? String, "196", "eIDSign is 196 × 56 pt")
+        XCTAssertEqual(element(app, AXID.Editor.canvasHeight).value as? String, "56", "eIDSign is 196 × 56 pt")
         // 1100 × 640 by default; a frame saved by an earlier run wins, but never below the minimum content size.
         let frame = editorWindow(app).frame
         XCTAssertTrue(frame.width >= 900 && frame.height >= 520, "window \(frame)")

@@ -372,11 +372,11 @@ import XCTest
 
     func testTemplatePropertiesWithoutSelection() {
         let app = openEditor(template: nil, open: document("multipage", as: "multi"))
-        XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.templateName) == "MoldSign" },
+        XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.templateName) == "eIDSign" },
                       "name is '\(value(app, AXID.Editor.templateName))'")
         XCTAssertEqual(value(app, AXID.Editor.templateReason), "eIDSign Signature")
         XCTAssertEqual(value(app, AXID.Editor.templateLocation), "Moldova")
-        XCTAssertFalse(element(app, AXID.Editor.templateMakeDefault).isEnabled, "MoldSign is already the default")
+        XCTAssertFalse(element(app, AXID.Editor.templateMakeDefault).isEnabled, "eIDSign is already the default")
         attachScreenshot(app, "свойства шаблона")
         enter("Sunt de acord", into: AXID.Editor.templateReason, in: app)
         XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.templateReason) == "Sunt de acord" })

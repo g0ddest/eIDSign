@@ -150,7 +150,7 @@ import XCTest
         // MoldSign is the first and the selected one.
         for index in 0..<4 { assertVisible(app, AXID.Inspector.template(index), minHeight: 30) }
         XCTAssertTrue(element(app, AXID.Inspector.template(0)).isSelected)
-        XCTAssertTrue(element(app, AXID.Inspector.template(0)).label.hasPrefix("MoldSign"))
+        XCTAssertTrue(element(app, AXID.Inspector.template(0)).label.hasPrefix("eIDSign"))
         XCTAssertTrue(element(app, AXID.Doc.stamp).label.hasPrefix("Digitally signed by"))
         let before = stampValue(app)
 

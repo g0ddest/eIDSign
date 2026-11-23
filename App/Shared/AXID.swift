@@ -156,7 +156,7 @@ enum AXID {
         static let canvas = "editor.canvas"
         static let addText = "editor.addText"
         static let addImage = "editor.addImage"
-        /// The items of «+ Картинка»: «Из файла…» and «Герб (MoldSign)».
+        /// The items of «+ Картинка»: «Из файла…» and «Герб».
         static let addImageFile = "editor.addImageFile"
         static let addEmblem = "editor.addEmblem"
         static let addShape = "editor.addShape"

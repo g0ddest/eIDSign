@@ -63,7 +63,7 @@ extension DefaultTemplates {
     public static func makeMoldSign() -> StampTemplate {
         let grey = StampColor(red: 128.0 / 255, green: 128.0 / 255, blue: 128.0 / 255)
         return StampTemplate(
-            name: "MoldSign", seedID: moldSignSeedID, canvas: StampSize(width: 196, height: 56),
+            name: "eIDSign", seedID: moldSignSeedID, canvas: StampSize(width: 196, height: 56),
             elements: [
                 StampElement(
                     frame: StampRect(x: 0, y: 0, width: 1, height: 1),

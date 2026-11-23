@@ -293,8 +293,8 @@ import XCTest
     func testAddEmblem() {
         let app = openEditor(template: nil)   // MoldSign
         let count = elementCount(app)
-        toolbarMenuItem(app, AXID.Editor.addImage, "Герб (MoldSign)")
-        XCTAssertTrue(waitUntil { self.elementCount(app) == count + 1 }, "«Герб (MoldSign)» added nothing")
+        toolbarMenuItem(app, AXID.Editor.addImage, "Герб")
+        XCTAssertTrue(waitUntil { self.elementCount(app) == count + 1 }, "«Герб» added nothing")
         XCTAssertTrue(canvasElement(app, 0).label.hasSuffix(".png"), "the top layer is '\(canvasElement(app, 0).label)'")
         XCTAssertTrue(canvasElement(app, 0).isSelected, "the coat of arms is not selected")
         editMenuItem(app, "undo:").click()
