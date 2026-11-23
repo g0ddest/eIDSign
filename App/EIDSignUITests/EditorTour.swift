@@ -77,6 +77,25 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
     }
 
+    /// The same for the window's close button: the steps go with the window.
+    func testClosingEditorWindowClearsItsUndo() {
+        let app = openDocumentAndEditor(template: Self.ruTemplate)
+        let index = canvasIndex(of: "{name}", in: app)
+        let item = element(app, AXID.Editor.element(index))
+        let before = item.value as? String ?? ""
+        drag(centre(of: item), by: CGVector(dx: 40, dy: 0))
+        XCTAssertTrue(waitUntil { (item.value as? String ?? "") != before }, "the drag did not move «{name}»")
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Editor.undo).isEnabled }, "↶ is inactive after a move")
+
+        editorWindow(app).buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertTrue(waitUntil { !self.editorWindow(app).exists }, "the close button did not close the editor")
+        openEditorFromMenu(app)
+        XCTAssertFalse(element(app, AXID.Editor.undo).isEnabled, "↶ is active in the reopened editor")
+        XCTAssertFalse(element(app, AXID.Editor.redo).isEnabled, "↷ is active in the reopened editor")
+        XCTAssertFalse(editMenuItem(app, "undo:").isEnabled, "«Правка → Отменить» is active in the reopened editor")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     func testLiveUpdateInDocument() {
         let app = launch(open: document("multipage", as: "contract"))
         waitForDocument(app)
