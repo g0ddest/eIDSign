@@ -43,7 +43,7 @@ struct ImageInspector: View {
         (model.loaded?.problems ?? []).compactMap { problem in
             switch problem {
             case .missingImage(let name) where name == fileName, .unreadableImage(let name) where name == fileName:
-                Messages.caption(for: problem)
+                Messages.imageProblem(problem)
             default:
                 nil
             }

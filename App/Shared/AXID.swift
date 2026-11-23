@@ -132,12 +132,26 @@ enum AXID {
         static let newTemplate = "editor.newTemplate"
         static let deleteTemplate = "editor.deleteTemplate"
         static let duplicateTemplate = "editor.duplicateTemplate"
+        /// «…» under the template list: «Сделать шаблоном по умолчанию» (`makeDefault`), «Восстановить стандартные
+        /// шаблоны» (`restoreDefaults`).
+        static let templateMenu = "editor.templateMenu"
         static let makeDefault = "editor.makeDefault"
         static let restoreDefaults = "editor.restoreDefaults"
+        /// The name field of a template row being renamed (double click on the row).
+        static let templateRename = "editor.templateRename"
+        /// A folder of the library whose template could not be loaded: an inactive row. Label: why, and the folder.
+        static func skippedTemplate(_ index: Int) -> String { "editor.skipped.\(index)" }
+        /// The row saying `library.json` can't be read; its button (`repairIndex`) restores the default templates.
+        static let indexUnreadable = "editor.indexUnreadable"
+        static let repairIndex = "editor.repairIndex"
         /// The layers of the selected template (sidebar, bottom).
         static let layers = "editor.layers"
         static let layerUp = "editor.layerUp"
         static let layerDown = "editor.layerDown"
+        /// «…» under the layer list: «На передний план» (`bringToFront`), «На задний план» (`sendToBack`).
+        static let layerMenu = "editor.layerMenu"
+        static let bringToFront = "editor.bringToFront"
+        static let sendToBack = "editor.sendToBack"
         /// The stamp canvas; label: the stamp's text with the preview data (`StampTemplate.plainText(data:)`).
         static let canvas = "editor.canvas"
         static let addText = "editor.addText"
@@ -154,8 +168,8 @@ enum AXID {
         static let done = "editor.done"
         /// «Данные для превью»: the segments «С карты» / «Пример»; «С карты» is inactive without a card.
         static let previewSource = "editor.previewSource"
-        /// The inspector's warning lines for the selected element (S5, S8, a QR code too long); absent when there are
-        /// none. Label: the lines.
+        /// The inspector's warning lines for the selected element (S5, S8, a QR code too long, a missing or damaged
+        /// image, naming the file); absent when there are none. Label: the lines.
         static let warnings = "editor.warnings"
         /// The selected text element's text (a multi-line text view).
         static let text = "editor.text"
@@ -191,7 +205,8 @@ enum AXID {
         static let templateMakeDefault = "editor.templateMakeDefault"
         /// A row of the template list; index in `TemplateLibrary.templates`. Label: the name, plus «по умолч.» for the default.
         static func template(_ index: Int) -> String { "editor.template.\(index)" }
-        /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`).
+        /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`). Label: its caption; value: «Есть
+        /// предупреждение» when the layer has a problem (a missing image, a QR code too long).
         static func layer(_ index: Int) -> String { "editor.layer.\(index)" }
         /// An element on the canvas; index as in `layer(_:)`.
         static func element(_ index: Int) -> String { "editor.element.\(index)" }

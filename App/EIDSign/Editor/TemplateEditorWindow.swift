@@ -10,7 +10,8 @@ struct TemplateEditorWindow: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var model: TemplateEditorModel
-    /// An image that could not be stored (the coat of arms): shown like a failed save.
+    /// An image that could not be stored (the coat of arms) or a template-list operation that failed: shown like a
+    /// failed save.
     @State private var actionError: TemplateStoreError?
     /// A file from «Из файла…» or dropped on the canvas that could not be added.
     @State private var imageError: TemplateStoreError?
@@ -28,7 +29,7 @@ struct TemplateEditorWindow: View {
 
     var body: some View {
         NavigationSplitView {
-            EditorSidebar(model: model, library: app.library, select: select)
+            TemplateSidebar(model: model, library: app.library) { actionError = $0 }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             VStack(spacing: 0) {
@@ -138,10 +139,6 @@ struct TemplateEditorWindow: View {
 
     // MARK: Actions
 
-    private func select(_ id: UUID) {
-        model.selectTemplate(id, undoManager: undoManager)
-    }
-
     /// The template «Изменить шаблон…» asked for, or on opening the default; the route is used once.
     private func showRoute(appearing: Bool) {
         let route = app.editorRoute
@@ -232,114 +229,6 @@ struct TemplateEditorWindow: View {
             actionError = nil
             model.dismissSaveError()
         })
-    }
-}
-
-// MARK: - Sidebar
-
-/// Templates on top, the selected template's layers below (Task 6 adds the list operations and the layer tools).
-private struct EditorSidebar: View {
-    @Environment(\.undoManager) private var undoManager
-    let model: TemplateEditorModel
-    let library: TemplateLibrary
-    let select: (UUID) -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            List(selection: Binding(get: { model.selectedTemplateID }, set: { id in if let id { select(id) } })) {
-                Section("Templates") {
-                    ForEach(Array(library.templates.enumerated()), id: \.element.template.id) { index, loaded in
-                        let id = loaded.template.id
-                        TemplateRow(name: loaded.template.name, isDefault: id == library.defaultID,
-                                    isSelected: id == model.selectedTemplateID, index: index)
-                            .tag(id)
-                    }
-                }
-            }
-            .accessibilityIdentifier(AXID.Editor.templateList)
-            Divider()
-            List(selection: Binding(get: { model.selection }, set: { id in
-                // Typing still pending in the inspector is its own step, saved before another element shows there.
-                model.endPreview(.editText, undoManager: undoManager)
-                model.selection = id
-            })) {
-                Section("Layers") {
-                    ForEach(Array(model.layers.enumerated()), id: \.element.id) { index, layer in
-                        LayerRow(layer: layer, index: index, isSelected: layer.id == model.selection)
-                            .tag(layer.id)
-                    }
-                }
-            }
-            .accessibilityIdentifier(AXID.Editor.layers)
-            .frame(minHeight: 140, idealHeight: 200)
-        }
-    }
-}
-
-private struct TemplateRow: View {
-    let name: String
-    let isDefault: Bool
-    let isSelected: Bool
-    let index: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: name).lineLimit(1)
-            if isDefault {
-                Text(Messages.defaultMark)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().strokeBorder(Color.secondary.opacity(0.6)))
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: isDefault ? "\(name), \(Messages.defaultMark)" : name))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier(AXID.Editor.template(index))
-    }
-}
-
-private struct LayerRow: View {
-    let layer: LayerInfo
-    let index: Int
-    let isSelected: Bool
-
-    var body: some View {
-        Label {
-            Text(verbatim: layer.displayTitle).lineLimit(1)
-        } icon: {
-            Image(systemName: icon)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: layer.displayTitle))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier(AXID.Editor.layer(index))
-    }
-
-    private var icon: String {
-        switch layer.kind {
-        case .text: "textformat"
-        case .image: "photo"
-        case .rectangle: "rectangle"
-        case .line: "line.diagonal"
-        case .qr: "qrcode"
-        }
-    }
-}
-
-extension LayerInfo {
-    /// The layer's caption in the list and on the canvas: a text's first line, an image's file name, «Рамка»,
-    /// «Линия», «QR-код».
-    var displayTitle: String {
-        switch kind {
-        case .text, .image: title
-        case .rectangle: String(localized: "Frame")
-        case .line: String(localized: "Line")
-        case .qr: String(localized: "QR Code")
-        }
     }
 }
 

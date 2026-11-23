@@ -603,6 +603,38 @@ extension Messages {
     /// The mark of the default template in the editor's list.
     static var defaultMark: String { String(localized: "default") }
 
+    /// The name of a template made with «+».
+    static var newTemplateName: String { String(localized: "New Template") }
+
+    /// The name of a template made with «⧉».
+    static func copyName(_ name: String) -> String { String(localized: "\(name) (copy)") }
+
+    /// The question before a template is deleted (deleting is not undoable).
+    static func deleteTemplateQuestion(_ name: String) -> String {
+        String(localized: "Delete template “\(name)”? This can't be undone.")
+    }
+
+    /// Why a folder of the library is listed as a template that could not be loaded.
+    static func skippedReason(_ reason: SkippedTemplate.Reason) -> String {
+        switch reason {
+        case .unreadable: String(localized: "The template file can't be read")
+        case .unsupportedVersion: String(localized: "The template is from a newer version of eIDSign")
+        case .idMismatch: String(localized: "The template folder isn't named after its ID")
+        }
+    }
+
+    /// The accessible value of a layer row with a problem (the row shows a warning sign).
+    static var layerHasWarning: String { String(localized: "Has a warning") }
+
+    /// The image inspector's line for a missing or damaged image file, naming it.
+    static func imageProblem(_ problem: TemplateProblem) -> String? {
+        switch problem {
+        case .missingImage(let file): String(localized: "The image “\(file)” is missing")
+        case .unreadableImage(let file): String(localized: "The image “\(file)” is damaged")
+        case .missingFont: nil
+        }
+    }
+
     /// The title of the alert for a template change that could not be saved (R12); `storeErrorDetail` says why.
     static var templateNotSaved: String { String(localized: "Couldn't save the template.") }
 
