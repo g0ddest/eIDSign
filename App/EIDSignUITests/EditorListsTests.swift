@@ -163,6 +163,41 @@ import XCTest
         XCTAssertTrue(waitUntil { row.label == "Новый шаблон" }, "row is '\(row.label)' after «Отменить»")
     }
 
+    /// Opens the rename field of template row `index` with a double click and types `name` without Return.
+    private func typeRename(_ app: XCUIApplication, row index: Int, _ name: String, line: UInt = #line) {
+        element(app, AXID.Editor.template(index)).doubleClick()
+        let field = element(app, AXID.Editor.templateRename)
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no rename field on row \(index)", line: line)
+        field.typeKey(.rightArrow, modifierFlags: .command)
+        field.typeKey(.leftArrow, modifierFlags: [.command, .shift])
+        field.typeText(name)
+    }
+
+    func testRenameIsKeptWhenSelectionChanges() {
+        let app = openEditor()
+        // Another row chosen while the name is being typed: the name is taken first.
+        typeRename(app, row: 1, "X")
+        element(app, AXID.Editor.template(2)).click()
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Editor.template(2)).isSelected }, "row 2 is not selected")
+        XCTAssertTrue(waitUntil { self.templateNames(app)[1] == "X" }, "names are \(templateNames(app))")
+        XCTAssertFalse(element(app, AXID.Editor.templateRename).exists, "the rename field stayed")
+
+        // «⧉» while typing: the copy is named after the new name.
+        typeRename(app, row: 2, "Z")
+        element(app, AXID.Editor.duplicateTemplate).click()
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
+        XCTAssertEqual(Array(templateNames(app)[2...3]), ["Z", "Z (копия)"])
+        XCTAssertTrue(element(app, AXID.Editor.template(3)).isSelected, "the copy is not selected")
+
+        // «+» while typing.
+        typeRename(app, row: 0, "W")
+        element(app, AXID.Editor.newTemplate).click()
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 6 }, "\(templateRows(app).count) templates listed")
+        XCTAssertEqual(templateLabels(app)[0], "W" + Self.defaultSuffix)
+        XCTAssertEqual(templateNames(app)[5], "Новый шаблон")
+        XCTAssertTrue(element(app, AXID.Editor.template(5)).isSelected, "the new template is not selected")
+    }
+
     func testDuplicateTemplateAppearsInDocument() {
         let app = openEditor(template: 1, open: document("multipage", as: "multi"))
         element(app, AXID.Editor.duplicateTemplate).click()

@@ -34,8 +34,10 @@ private struct TemplateList: View {
     let model: TemplateEditorModel
     let library: TemplateLibrary
     let failed: (TemplateStoreError) -> Void
-    /// The template whose row shows the name field.
+    /// The template whose row shows the name field, and what is typed there. Kept here, not in the field: every
+    /// action of the list takes a pending rename first, even one (a borderless button) that leaves the field focused.
     @State private var renaming: UUID?
+    @State private var renameText = ""
     @State private var deletion: Deletion?
 
     var body: some View {
@@ -46,7 +48,7 @@ private struct TemplateList: View {
                         let id = loaded.template.id
                         Group {
                             if renaming == id {
-                                RenameField(name: loaded.template.name) { rename(id, to: $0) }
+                                RenameField(text: $renameText, commit: commitRename) { renaming = nil }
                             } else {
                                 TemplateRow(name: loaded.template.name, isDefault: id == library.defaultID,
                                             isSelected: id == model.selectedTemplateID, index: index)
@@ -69,6 +71,7 @@ private struct TemplateList: View {
             toolbar
         }
         .onChange(of: model.selectedTemplateID) { _, id in
+            // A switch from outside the list (undo, «Изменить шаблон…»): the rename no longer applies.
             if renaming != id { renaming = nil }
         }
         .confirmationDialog(Text(verbatim: Messages.deleteTemplateQuestion(deletion?.name ?? "")),
@@ -128,33 +131,40 @@ private struct TemplateList: View {
 
     private func select(_ id: UUID?) {
         guard let id else { return }
+        commitRename()
         model.selectTemplate(id, undoManager: undoManager)
     }
 
     private func startRenaming(_ id: UUID) {
         select(id)
-        guard model.selectedTemplateID == id else { return }
+        guard let template = model.loaded?.template, template.id == id else { return }
+        renameText = template.name
         renaming = id
     }
 
-    /// One step; an empty name or the same one changes nothing.
-    private func rename(_ id: UUID, to name: String?) {
+    /// Takes the typed name as one step, while its template is still the selected one; an empty name or the same one
+    /// changes nothing. Return, leaving the field and every action of the list call it first.
+    private func commitRename() {
+        guard let id = renaming else { return }
         renaming = nil
-        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty, model.selectedTemplateID == id else { return }
-        model.commit(.editProperty, undoManager: undoManager) { $0.name = trimmed }
+        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, model.selectedTemplateID == id else { return }
+        model.commit(.editProperty, undoManager: undoManager) { $0.name = name }
     }
 
     private func newTemplate() {
+        commitRename()
         perform { try model.newTemplate(named: Messages.newTemplateName, undoManager: undoManager) }
     }
 
     private func duplicate() {
+        commitRename()
         guard let name = model.loaded?.template.name else { return }
         perform { try model.duplicateSelectedTemplate(named: Messages.copyName(name), undoManager: undoManager) }
     }
 
     private func askToDelete() {
+        commitRename()
         guard let template = model.loaded?.template else { return }
         deletion = Deletion(id: template.id, name: template.name)
     }
@@ -165,11 +175,13 @@ private struct TemplateList: View {
     }
 
     private func makeDefault() {
+        commitRename()
         guard let id = model.selectedTemplateID else { return }
         perform { try model.setDefault(id, undoManager: undoManager) }
     }
 
     private func restoreDefaults() {
+        commitRename()
         perform { try model.restoreDefaults(undoManager: undoManager) }
     }
 
@@ -208,13 +220,11 @@ private struct TemplateRow: View {
     }
 }
 
-/// The name of the template being renamed: Return or leaving the field takes it (nil when the field was left
-/// unchanged), Esc gives up.
+/// The name of the template being renamed: Return or leaving the field takes it (`commit`), Esc gives up.
 private struct RenameField: View {
-    let name: String
-    let done: (String?) -> Void
-    @State private var text = ""
-    @State private var finished = false
+    @Binding var text: String
+    let commit: () -> Void
+    let cancel: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -222,22 +232,15 @@ private struct RenameField: View {
             .labelsHidden()
             .textFieldStyle(.plain)
             .focused($focused)
-            .onSubmit { finish(text) }
-            .onExitCommand { finish(nil) }
+            .onSubmit(commit)
+            .onExitCommand(perform: cancel)
             .onChange(of: focused) { _, isFocused in
-                if !isFocused { finish(text) }
+                if !isFocused { commit() }
             }
             .onAppear {
-                text = name
                 Task { @MainActor in focused = true }
             }
             .accessibilityIdentifier(AXID.Editor.templateRename)
-    }
-
-    private func finish(_ value: String?) {
-        guard !finished else { return }
-        finished = true
-        done(value == name ? nil : value)
     }
 }
 
