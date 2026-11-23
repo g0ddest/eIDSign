@@ -33,8 +33,8 @@ struct ShapeInspector: View {
                         .accessibilityIdentifier(AXID.Editor.stroke)
                         Spacer(minLength: 4)
                         StampColorWell(title: String(localized: "Stroke"), color: content.strokeColor ?? Self.defaultStroke,
-                                       identifier: AXID.Editor.color, enabled: content.strokeColor != nil) { color in
-                            editor.commit { $0.updateShape { $0.strokeColor = color } }
+                                       identifier: AXID.Editor.color, enabled: content.strokeColor != nil, editor: editor) { element, color in
+                            element.updateShape { $0.strokeColor = color }
                         }
                     }
                     InspectorRow(label: String(localized: "Stroke Width, pt")) {
@@ -51,8 +51,8 @@ struct ShapeInspector: View {
                             .accessibilityIdentifier(AXID.Editor.fill)
                             Spacer(minLength: 4)
                             StampColorWell(title: String(localized: "Fill Color"), color: content.fillColor ?? Self.defaultFill,
-                                           identifier: AXID.Editor.fillColor, enabled: content.fillColor != nil) { color in
-                                editor.commit { $0.updateShape { $0.fillColor = color } }
+                                           identifier: AXID.Editor.fillColor, enabled: content.fillColor != nil, editor: editor) { element, color in
+                                element.updateShape { $0.fillColor = color }
                             }
                         }
                         InspectorRow(label: String(localized: "Corner Radius, pt")) {

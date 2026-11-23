@@ -42,6 +42,8 @@ public final class TemplateEditorModel {
     @ObservationIgnored private let actionName: (EditorAction) -> String
     /// A gesture or typing in progress: shown in `draft`, saved and made undoable by `endPreview`.
     private var pending: Preview?
+    /// How many previews have started (`pendingPreviewID`).
+    private var previewCount = 0
     /// The person's choice in «Данные для превью»; nil until they make one.
     private var chosenSource: PreviewSource?
     /// `canEncodeQR` by substituted text; CIQRCodeGenerator is too slow to run for every read of `layers`/`warnings`.
@@ -64,6 +66,10 @@ public final class TemplateEditorModel {
 
     /// A gesture or typing has changed the draft but is not saved yet (`endPreview` saves it).
     public var hasPendingPreview: Bool { pending != nil }
+
+    /// Identifies the preview in progress (nil when there is none); each preview that starts gets a new one. A control
+    /// that ends its preview later (the colour well, after a pause) ends it only while it is still the one it began.
+    public var pendingPreviewID: Int? { pending == nil ? nil : previewCount }
 
     /// The card offers an identity, so «С карты» can be chosen.
     public var canPreviewCard: Bool { Self.identity(of: card) != nil }
@@ -171,6 +177,7 @@ public final class TemplateEditorModel {
     /// A gesture or typing in progress: changes the draft only; nothing is saved or undoable until `endPreview`.
     public func preview(_ change: (inout StampTemplate) -> Void) {
         guard let saved = loaded?.template else { return }
+        if pending == nil { previewCount &+= 1 }
         var state = pending ?? Preview(start: saved, current: saved)
         change(&state.current)
         pending = state

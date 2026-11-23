@@ -341,6 +341,33 @@ import XCTest
                       "no QR warning: '\(warnings.exists ? warnings.label : "")'")
     }
 
+    /// R18: a drag in the colour panel (many colours) is one undo step.
+    func testColourDragIsOneUndoStep() {
+        let app = openEditor()
+        select("{name}", in: app)
+        let well = element(app, AXID.Editor.color)
+        XCTAssertTrue(well.waitForExistence(timeout: 5), "no colour well")
+        let before = well.value as? String ?? ""
+        XCTAssertFalse(editMenuItem(app, "undo:").isEnabled, "an undo step before anything changed")
+        app.typeKey(.escape, modifierFlags: [])
+        well.click()
+        let panel = app.windows.matching(NSPredicate(format: "title == %@", "Цвета")).firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "the colour panel did not open")
+        // Across the colour wheel (the panel's default mode): the panel sends a colour for every point of the drag.
+        let start = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+        start.click(forDuration: 0.3, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(waitUntil { (well.value as? String ?? "") != before }, "the drag did not change the colour")
+        let dragged = well.value as? String ?? ""
+        undo(app)
+        XCTAssertTrue(waitUntil { (well.value as? String ?? "") == before },
+                      "one ⌘Z did not bring the colour back: '\(well.value ?? "")', was '\(before)'")
+        XCTAssertFalse(editMenuItem(app, "undo:").isEnabled, "the drag left more than one undo step")
+        app.typeKey(.escape, modifierFlags: [])
+        redo(app)
+        XCTAssertTrue(waitUntil { (well.value as? String ?? "") == dragged }, "⇧⌘Z did not bring the dragged colour back")
+    }
+
     // MARK: Template
 
     func testTemplatePropertiesWithoutSelection() {

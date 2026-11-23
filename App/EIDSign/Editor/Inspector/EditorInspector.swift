@@ -305,14 +305,28 @@ struct OpacitySlider: View {
     }
 }
 
-/// A colour well without transparency; every pick is one step. The value is kept at the 8 bits per channel that the
-/// template file stores.
+/// A colour well without transparency. The value is kept at the 8 bits per channel that the template file stores.
+///
+/// R18 (one gesture, one step): the colour panel sends a stream of colours while the person drags in the wheel or on a
+/// slider, so each colour is only previewed; the preview is saved as one `.editProperty` step when the mouse goes up in
+/// the colour panel, after `settle` without a new colour (typed values), or when a click or a key outside the panel
+/// starts something else; ⌘Z and closing the window end previews too. The well ends only the preview it began
+/// (`pendingPreviewID`), never someone else's.
 struct StampColorWell: View {
     let title: String
     let color: StampColor
     let identifier: String
     var enabled = true
-    let set: (StampColor) -> Void
+    let editor: ElementEditor
+    /// Puts the colour into the element.
+    let apply: (inout StampElement, StampColor) -> Void
+
+    private static let settle: Duration = .milliseconds(500)
+
+    /// The model's preview this well began and has not ended yet.
+    @State private var previewID: Int?
+    @State private var generation = 0
+    @State private var eventMonitor: Any?
 
     var body: some View {
         ColorPicker(selection: Binding(get: { Color(cgColor: color.cgColor) }, set: picked), supportsOpacity: false) {
@@ -322,6 +336,12 @@ struct StampColorWell: View {
         .disabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityIdentifier(identifier)
+        .onAppear(perform: watchColourPanel)
+        .onDisappear {
+            if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+            eventMonitor = nil
+            end()
+        }
     }
 
     private func picked(_ new: Color) {
@@ -329,7 +349,40 @@ struct StampColorWell: View {
         let picked = StampColor(red: Double(rgb.redComponent), green: Double(rgb.greenComponent),
                                 blue: Double(rgb.blueComponent))
         guard let quantized = StampColor(hex: picked.hex), quantized != color else { return }
-        set(quantized)
+        if previewID == nil || previewID != editor.model.pendingPreviewID {
+            // Something else's preview (typing) is saved as its own step before the colour starts.
+            editor.endTyping()
+        }
+        editor.preview { apply(&$0, quantized) }
+        previewID = editor.model.pendingPreviewID
+        generation &+= 1
+        let current = generation
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.settle)
+            if generation == current { end() }
+        }
+    }
+
+    /// Saves this well's preview as one step, if it is still the one in progress.
+    private func end() {
+        guard let id = previewID else { return }
+        previewID = nil
+        guard editor.model.pendingPreviewID == id else { return }
+        editor.endSliding()
+    }
+
+    /// The colour step ends in an event of its own, never in the next action's (which would put both in one undo
+    /// group, or let typing continue the colour's preview): on the mouse-up that ends a drag in the colour panel, and
+    /// before a click or a key anywhere else is handled.
+    private func watchColourPanel() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseUp, .leftMouseDown, .rightMouseDown, .keyDown]
+        ) { event in
+            let inPanel = event.window is NSColorPanel
+            if event.type == .leftMouseUp ? inPanel : !inPanel { end() }
+            return event
+        }
     }
 }
 

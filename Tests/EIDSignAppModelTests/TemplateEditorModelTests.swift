@@ -829,6 +829,42 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.draft?.elements.first { $0.id == id } == before)
     }
 
+    /// R18: a colour dragged in the colour panel is previewed change by change and saved as one step.
+    @Test func colourPreviewsEndAsOneStep() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let saved = try #require(model.draft)
+        let id = try #require(saved.elements.first { if case .text = $0.content { true } else { false } }).id
+        func colour(_ red: Double) -> StampColor { StampColor(red: red, green: 0.2, blue: 0.4) }
+        func setColour(_ template: inout StampTemplate, _ color: StampColor) {
+            guard let index = template.elements.firstIndex(where: { $0.id == id }),
+                case .text(var text) = template.elements[index].content else { return }
+            text.color = color
+            template.elements[index].content = .text(text)
+        }
+        #expect(model.pendingPreviewID == nil)
+        model.preview { setColour(&$0, colour(0.1)) }
+        let first = try #require(model.pendingPreviewID)
+        for red in [0.2, 0.3, 0.4] {
+            model.preview { setColour(&$0, colour(red)) }
+            #expect(model.pendingPreviewID == first, "one preview for the whole drag")
+        }
+        #expect(try env.onDisk(saved.id) == saved, "nothing saved while dragging")
+        env.step { model.endPreview(.editProperty, undoManager: env.undo) }
+        #expect(model.pendingPreviewID == nil)
+        let after = try #require(model.draft?.elements.first { $0.id == id })
+        guard case .text(let text) = after.content else { Issue.record("not a text"); return }
+        #expect(text.color == colour(0.4))
+        #expect(try env.onDisk(saved.id) == model.draft)
+        #expect(env.undo.undoActionName == "editProperty")
+        env.undo.undo()
+        #expect(model.draft == saved, "one undo step returns the colour from before the drag")
+        #expect(!env.undo.canUndo)
+        // The next preview is another one.
+        model.preview { setColour(&$0, colour(0.5)) }
+        #expect(model.pendingPreviewID != nil && model.pendingPreviewID != first)
+    }
+
     @Test func saveFailureIsReportedAndNotUndoable() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()

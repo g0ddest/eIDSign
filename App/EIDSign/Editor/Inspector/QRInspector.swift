@@ -25,8 +25,8 @@ struct QRInspector: View {
                     InspectorWarnings(lines: editor.warnings)
                     InspectorRow(label: String(localized: "Color")) {
                         StampColorWell(title: String(localized: "Color"), color: content.color,
-                                       identifier: AXID.Editor.color) { color in
-                            editor.commit { $0.updateQR { $0.color = color } }
+                                       identifier: AXID.Editor.color, editor: editor) { element, color in
+                            element.updateQR { $0.color = color }
                         }
                     }
                     OpacitySlider(editor: editor)
