@@ -182,6 +182,8 @@ struct EditorCanvas: View {
     /// Mouse down: a marker of the selected element starts a resize; otherwise the topmost element there is selected
     /// and a move starts; on nothing the selection is cleared.
     private func press(at location: CGPoint, draft: StampTemplate, geometry: CanvasGeometry) {
+        // A click on the canvas ends typing in the inspector (one step), before the selection may change under it.
+        model.endPreview(.editText, undoManager: undoManager)
         guidesGeneration &+= 1   // lines still lingering from the last drag go now
         guides = SnapLines()
         if let id = model.selection, let frame = draft.frameInPoints(id),
@@ -329,19 +331,38 @@ enum ImageImport {
     static func add(_ url: URL, at point: CGPoint?, to model: TemplateEditorModel, undoManager: UndoManager?)
         throws(TemplateStoreError)
     {
-        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > TemplateStore.maxImageBytes {
-            throw .imageTooLarge
-        }
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch {
-            throw .io(error.localizedDescription)
-        }
+        let data = try read(url)
         do {
             try model.addImage(data: data, fileName: url.lastPathComponent, at: point, undoManager: undoManager)
         } catch let error as TemplateStoreError {
             throw error
+        } catch {
+            throw .io(error.localizedDescription)
+        }
+    }
+
+    /// «Заменить…»: the image element `id` shows the PNG or JPEG at `url`; frame, mode and opacity stay.
+    @MainActor
+    static func replace(_ id: UUID, with url: URL, in model: TemplateEditorModel, undoManager: UndoManager?)
+        throws(TemplateStoreError)
+    {
+        let data = try read(url)
+        do {
+            try model.replaceImage(id, data: data, fileName: url.lastPathComponent, undoManager: undoManager)
+        } catch let error as TemplateStoreError {
+            throw error
+        } catch {
+            throw .io(error.localizedDescription)
+        }
+    }
+
+    /// The file's bytes; a file over the size limit is refused before it is read.
+    private static func read(_ url: URL) throws(TemplateStoreError) -> Data {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > TemplateStore.maxImageBytes {
+            throw .imageTooLarge
+        }
+        do {
+            return try Data(contentsOf: url)
         } catch {
             throw .io(error.localizedDescription)
         }

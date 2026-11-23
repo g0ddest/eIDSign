@@ -232,6 +232,20 @@ public final class TemplateEditorModel {
                            at: nil, action: .addEmblem, undoManager: undoManager)
     }
 
+    /// «Заменить…»: stores the PNG or JPEG next to the template and points the image element `id` at it; the frame,
+    /// fit mode and opacity stay. One step. Throws `TemplateStoreError`; an image that is refused changes nothing.
+    public func replaceImage(_ id: UUID, data: Data, fileName: String, undoManager: UndoManager?) throws {
+        guard let templateID = selectedTemplateID,
+            case .image = draft?.elements.first(where: { $0.id == id })?.content else { return }
+        let stored = try library.saveImage(data, preferredName: fileName, templateID: templateID)
+        try apply(.replaceImage, undoManager: undoManager) { template in
+            guard let index = template.elements.firstIndex(where: { $0.id == id }),
+                case .image(var content) = template.elements[index].content else { return }
+            content.fileName = stored
+            template.elements[index].content = .image(content)
+        }
+    }
+
     public func bringSelectionToFront(undoManager: UndoManager?) {
         guard let id = selection else { return }
         commit(.arrange, undoManager: undoManager) { $0.bringToFront(id) }

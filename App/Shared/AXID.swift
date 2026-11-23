@@ -154,11 +154,18 @@ enum AXID {
         static let done = "editor.done"
         /// «Данные для превью»: the segments «С карты» / «Пример»; «С карты» is inactive without a card.
         static let previewSource = "editor.previewSource"
+        /// The inspector's warning lines for the selected element (S5, S8, a QR code too long); absent when there are
+        /// none. Label: the lines.
         static let warnings = "editor.warnings"
+        /// The selected text element's text (a multi-line text view).
         static let text = "editor.text"
         static let fontFamily = "editor.fontFamily"
+        /// Value: the size in pt, «.» as the decimal separator (as every number field of the inspector).
         static let fontSize = "editor.fontSize"
         static let fit = "editor.fit"
+        /// «Межстрочный интервал, pt»; empty means automatic.
+        static let lineSpacing = "editor.lineSpacing"
+        static let kerning = "editor.kerning"
         static let bold = "editor.bold"
         static let italic = "editor.italic"
         static let alignment = "editor.alignment"
@@ -174,11 +181,14 @@ enum AXID {
         static let stroke = "editor.stroke"
         static let strokeWidth = "editor.strokeWidth"
         static let fill = "editor.fill"
+        static let fillColor = "editor.fillColor"
         static let cornerRadius = "editor.cornerRadius"
         static let qrText = "editor.qrText"
         static let templateName = "editor.templateName"
         static let templateReason = "editor.templateReason"
         static let templateLocation = "editor.templateLocation"
+        /// «Сделать шаблоном по умолчанию» in the inspector (nothing selected); inactive for the default template.
+        static let templateMakeDefault = "editor.templateMakeDefault"
         /// A row of the template list; index in `TemplateLibrary.templates`. Label: the name, plus «по умолч.» for the default.
         static func template(_ index: Int) -> String { "editor.template.\(index)" }
         /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`).

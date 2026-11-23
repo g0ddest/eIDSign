@@ -801,6 +801,34 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.warnings.contains(.templateProblem(.missingImage("missing.png"))))
     }
 
+    @Test func replaceImageKeepsFrameAndIsOneStep() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        try model.newTemplate(named: "Replace")
+        try env.step {
+            try model.addImage(data: try halfTransparentPNG(width: 40, height: 20), fileName: "old.png", at: nil,
+                               undoManager: env.undo)
+        }
+        let id = try #require(model.selection)
+        let before = try #require(model.draft?.elements.first { $0.id == id })
+        try env.step {
+            try model.replaceImage(id, data: try halfTransparentPNG(width: 10, height: 30), fileName: "new.png",
+                                   undoManager: env.undo)
+        }
+        let after = try #require(model.draft?.elements.first { $0.id == id })
+        guard case .image(let content) = after.content else { Issue.record("not an image"); return }
+        #expect(content.fileName == "new.png")
+        #expect(after.frame == before.frame && after.opacity == before.opacity)
+        #expect(model.loaded?.problems.isEmpty == true)
+        #expect(env.undo.undoActionName == "replaceImage")
+        // Refused data changes nothing.
+        #expect(throws: TemplateStoreError.unsupportedImage) {
+            try model.replaceImage(id, data: Data("hello".utf8), fileName: "x.png", undoManager: env.undo)
+        }
+        env.undo.undo()
+        #expect(model.draft?.elements.first { $0.id == id } == before)
+    }
+
     @Test func saveFailureIsReportedAndNotUndoable() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()

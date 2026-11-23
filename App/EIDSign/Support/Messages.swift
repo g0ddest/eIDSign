@@ -588,8 +588,17 @@ extension Messages {
         case .editText: String(localized: "Edit Text")
         case .editProperty: String(localized: "Change Property")
         case .canvasSize: String(localized: "Change Stamp Size")
+        case .replaceImage: String(localized: "Replace Image")
         }
     }
+
+    /// S5: the text's visible lines don't all fit its frame with the preview data (a warning; signing is not blocked).
+    static var textDoesNotFit: String {
+        String(localized: "The text doesn't fit the frame — enlarge the frame or turn on Fit to Frame")
+    }
+
+    /// A QR code's content (with the preview data) is more than a QR code can hold; it would draw nothing.
+    static var qrTooLong: String { String(localized: "Too much text for a QR code") }
 
     /// The mark of the default template in the editor's list.
     static var defaultMark: String { String(localized: "default") }

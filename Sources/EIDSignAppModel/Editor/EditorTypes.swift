@@ -9,7 +9,7 @@ public enum PreviewSource: Sendable, Equatable {
 /// One undoable step of the template editor; the app names it (`TemplateEditorModel.init(actionName:)`).
 public enum EditorAction: Sendable, Equatable {
     case move, resize, nudge, addText, addImage, addEmblem, addShape, addQR, delete, duplicate, reorder, arrange,
-         editText, editProperty, canvasSize
+         editText, editProperty, canvasSize, replaceImage
 }
 
 public enum LayerKind: Sendable, Equatable {

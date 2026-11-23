@@ -44,8 +44,10 @@ struct TemplateEditorWindow: View {
                 Text(verbatim: Messages.imageErrorDetail(error))
             }
             .inspector(isPresented: .constant(true)) {
-                EditorInspectorShell(model: model)
-                    .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+                EditorInspector(model: model, defaultID: app.library.defaultID, replaceImage: replaceImage) {
+                    actionError = $0
+                }
+                .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
             }
             .toolbar { toolbarContent }
         }
@@ -167,8 +169,24 @@ struct TemplateEditorWindow: View {
 
     /// «+ Картинка → Из файла…»: a PNG or JPEG from the open panel (in UI tests, `AppEnvironment.testImportFile`).
     private func importImage() {
+        chooseImage(then: addImage(from:))
+    }
+
+    /// «Заменить…» in the inspector: the image element `id` shows the chosen file instead.
+    private func replaceImage(_ id: UUID) {
+        chooseImage { url in
+            do throws(TemplateStoreError) {
+                try ImageImport.replace(id, with: url, in: model, undoManager: undoManager)
+            } catch {
+                imageError = error
+            }
+        }
+    }
+
+    /// The open panel for one PNG or JPEG (in UI tests, `AppEnvironment.testImportFile`).
+    private func chooseImage(then use: @escaping (URL) -> Void) {
         if let url = app.environment.testImportFile {
-            addImage(from: url)
+            use(url)
             return
         }
         let panel = NSOpenPanel()
@@ -179,7 +197,7 @@ struct TemplateEditorWindow: View {
         Task { @MainActor in
             let response = if let window { await panel.beginSheetModal(for: window) } else { await panel.begin() }
             guard response == .OK, let url = panel.url else { return }
-            addImage(from: url)
+            use(url)
         }
     }
 
@@ -221,6 +239,7 @@ struct TemplateEditorWindow: View {
 
 /// Templates on top, the selected template's layers below (Task 6 adds the list operations and the layer tools).
 private struct EditorSidebar: View {
+    @Environment(\.undoManager) private var undoManager
     let model: TemplateEditorModel
     let library: TemplateLibrary
     let select: (UUID) -> Void
@@ -239,7 +258,11 @@ private struct EditorSidebar: View {
             }
             .accessibilityIdentifier(AXID.Editor.templateList)
             Divider()
-            List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
+            List(selection: Binding(get: { model.selection }, set: { id in
+                // Typing still pending in the inspector is its own step, saved before another element shows there.
+                model.endPreview(.editText, undoManager: undoManager)
+                model.selection = id
+            })) {
                 Section("Layers") {
                     ForEach(Array(model.layers.enumerated()), id: \.element.id) { index, layer in
                         LayerRow(layer: layer, index: index, isSelected: layer.id == model.selection)
@@ -320,8 +343,9 @@ extension LayerInfo {
     }
 }
 
-/// One side of the canvas in the footer. Shows the template's value while it is not being edited; Return or leaving
-/// the field takes a value in `StampTemplate.canvasSizeRange` (one undo step), anything else goes back.
+/// One side of the canvas in the footer. Return or leaving the field takes a value in `StampTemplate.canvasSizeRange`
+/// (one undo step), anything else goes back. R15: leaving it takes the text only when the person typed since the value
+/// last changed; a change from outside (↶, ↷) replaces the text at once, even while the field has focus.
 private struct CanvasSizeField: View {
     enum Axis { case width, height }
 
@@ -329,10 +353,16 @@ private struct CanvasSizeField: View {
     let axis: Axis
     @Environment(\.undoManager) private var undoManager
     @State private var text = ""
+    /// The person typed since the text last came from the template.
+    @State private var edited = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(axis == .width ? String(localized: "Width") : String(localized: "Height"), text: $text)
+        TextField(axis == .width ? String(localized: "Width") : String(localized: "Height"),
+                  text: Binding(get: { text }, set: { new in
+                      if new != text { edited = true }
+                      text = new
+                  }))
             .labelsHidden()
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
@@ -346,7 +376,8 @@ private struct CanvasSizeField: View {
                 if !isFocused { commit() }
             }
             .onChange(of: current, initial: true) { _, value in
-                if !focused { text = Self.format(value) }
+                text = Self.format(value)
+                edited = false
             }
             .accessibilityIdentifier(axis == .width ? AXID.Editor.canvasWidth : AXID.Editor.canvasHeight)
     }
@@ -357,8 +388,11 @@ private struct CanvasSizeField: View {
     }
 
     private func commit() {
-        defer { text = Self.format(current) }
-        guard let canvas = model.draft?.canvas,
+        defer {
+            text = Self.format(current)
+            edited = false
+        }
+        guard edited, let canvas = model.draft?.canvas,
             let value = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")),
             StampTemplate.canvasSizeRange.contains(value)
         else { return }
@@ -384,7 +418,7 @@ extension FocusedValues {
     @Entry var templateEditor: EditorMenuActions?
 }
 
-// MARK: - Preview data, inspector
+// MARK: - Preview data
 
 /// «Данные для превью: С карты / Пример». «С карты» is inactive while the card offers no identity (R13).
 private struct PreviewSourceBar: View {
@@ -434,21 +468,6 @@ private struct PreviewSourcePicker: NSViewRepresentable {
         @objc func changed(_ control: NSSegmentedControl) {
             selection.wrappedValue = control.selectedSegment == 0 ? .card : .sample
         }
-    }
-}
-
-/// The right column; Task 5 fills it with the element's and the template's properties.
-private struct EditorInspectorShell: View {
-    let model: TemplateEditorModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: model.draft?.name ?? "")
-                .font(.headline)
-            Spacer()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
