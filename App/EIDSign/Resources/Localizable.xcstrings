@@ -3391,7 +3391,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fontul «%@» nu a fost găsit — se folosește cel de sistem"
+            "value": "Fontul „%@” nu a fost găsit — se folosește cel de sistem"
           }
         }
       }

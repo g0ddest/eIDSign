@@ -35,7 +35,7 @@ struct TemplateEditorWindow: View {
             VStack(spacing: 0) {
                 PreviewSourceBar(model: model)
                 Divider()
-                EditorCanvas(model: model, focusRequest: canvasFocusRequest) { imageError = $0 }
+                EditorCanvas(model: model, focusRequest: canvasFocusRequest) { imageFailed($0) }
                 Divider()
                 footer
             }
@@ -177,7 +177,7 @@ struct TemplateEditorWindow: View {
             do throws(TemplateStoreError) {
                 try ImageImport.replace(id, with: url, in: model, undoManager: undoManager)
             } catch {
-                imageError = error
+                imageFailed(error)
             }
         }
     }
@@ -205,25 +205,51 @@ struct TemplateEditorWindow: View {
             try ImageImport.add(url, at: nil, to: model, undoManager: undoManager)
             added()
         } catch {
-            imageError = error
+            imageFailed(error)
         }
+    }
+
+    /// An image that could not be added. When the file was stored but the template then could not be saved, the
+    /// save-error alert already says so (R12): one alert, not a second one about the image.
+    private func imageFailed(_ error: TemplateStoreError) {
+        guard model.saveError == nil else { return }
+        imageError = error
     }
 
     private var imageErrorShown: Binding<Bool> {
         Binding(get: { imageError != nil }, set: { shown in if !shown { imageError = nil } })
     }
 
+    /// «Готово»: an unfinished edit is saved first. If that save fails (or one before it is still unreported), the
+    /// window stays open and the alert says why (R12); «Готово» after it closes the window.
     private func done() {
+        guard model.endPreview(.editText, undoManager: undoManager), model.saveError == nil else { return }
         finishSession()
         dismissWindow(id: SceneID.templateEditor)
     }
 
     /// The window closes («Готово» or its close button): an unfinished edit is saved, and the undo steps go with the
-    /// window; a reopened editor starts without them (the window's undo manager outlives the closed window).
+    /// window; a reopened editor starts without them (the window's undo manager outlives the closed window). The close
+    /// button can't be refused, so a save that fails then is shown in an alert of its own once the window is gone.
     private func finishSession() {
         model.endPreview(.editText, undoManager: undoManager)
         undoManager?.removeAllActions()
         undoRevision &+= 1
+        if let error = model.saveError {
+            model.dismissSaveError()
+            Self.showAfterClosing(error)
+        }
+    }
+
+    /// The R12 alert, app-modal: the editor window that would carry it has closed.
+    private static func showAfterClosing(_ error: TemplateStoreError) {
+        Task { @MainActor in
+            let alert = NSAlert()
+            alert.messageText = Messages.templateNotSaved
+            alert.informativeText = Messages.storeErrorDetail(error)
+            alert.addButton(withTitle: Messages.ok)
+            alert.runModal()
+        }
     }
 
     private func undoChanged(_ note: Notification) {
@@ -395,6 +421,13 @@ private struct EditorUndoBridge: NSViewRepresentable {
     final class BridgeView: NSView {
         let responder = UndoResponder()
 
+        /// Leaving the window (it closes, or this view goes): the responder leaves its chain, so a window AppKit
+        /// reuses never keeps one that answers with a closed session's actions.
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow !== window { unsplice() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
@@ -406,17 +439,36 @@ private struct EditorUndoBridge: NSViewRepresentable {
         }
 
         /// Puts the responder in the chain just before the window (after the content view and its hosting
-        /// controller), once.
+        /// controller), once; any other `UndoResponder` still there (from an earlier view) is taken out.
         func splice() {
             guard let window, let content = window.contentView else { return }
             var current: NSResponder = content
             while let next = current.nextResponder, next !== window {
                 if next === responder { return }
+                if next is UndoResponder {
+                    current.nextResponder = next.nextResponder
+                    next.nextResponder = nil
+                    continue
+                }
                 current = next
             }
             guard current.nextResponder === window else { return }
             responder.nextResponder = window
             current.nextResponder = responder
+        }
+
+        /// Takes the responder out of the window's chain.
+        private func unsplice() {
+            guard let window, let content = window.contentView else { return }
+            var current: NSResponder = content
+            while let next = current.nextResponder, next !== window {
+                if next === responder {
+                    current.nextResponder = responder.nextResponder
+                    responder.nextResponder = nil
+                    return
+                }
+                current = next
+            }
         }
 
         @objc private func windowBecameKey(_ note: Notification) { splice() }

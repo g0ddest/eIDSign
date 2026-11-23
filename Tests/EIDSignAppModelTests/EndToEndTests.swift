@@ -70,12 +70,15 @@ import Testing
 
         let sig = try await AppTestEnv.pdfsig(signedData)
         #expect(sig.stdout.contains("Signature is Valid."), "\(sig.stdout) \(sig.stderr)")
+        // This pdfsig prints neither entry, so the signature dictionary's keys are looked up in the bytes.
+        let raw = String(decoding: signedData, as: UTF8.self)
         if leavingOut {
-            // This pdfsig prints neither entry, so the signature dictionary's keys are looked up in the bytes.
-            let raw = String(decoding: try Data(contentsOf: dir.appendingPathComponent("multipage-signed.pdf")), as: UTF8.self)
             #expect(!raw.contains("/Reason"))
             #expect(raw.contains("/Location"))
             #expect(raw.contains("Moldova"))
+        } else {
+            // The negative control: the same lookup finds the template's reason when it is not left out.
+            #expect(raw.contains("/Reason"))
         }
 
         let signedModel = try PDFDocumentModel(data: signedData)

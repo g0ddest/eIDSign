@@ -41,7 +41,8 @@ struct ShapeInspector: View {
                         PreviewField(title: String(localized: "Stroke Width, pt"),
                                      value: { Self.shape(of: editor).map { InspectorNumber.format($0.strokeWidth, digits: 1) } ?? "" },
                                      accept: { accept($0, range: 0.1...100) { $0.strokeWidth = $1 } },
-                                     end: editor.endTyping, identifier: AXID.Editor.strokeWidth)
+                                     end: editor.endTyping, discard: editor.discardTyping,
+                                     identifier: AXID.Editor.strokeWidth)
                     }
                     if content.kind == .rectangle {
                         HStack(spacing: 8) {
@@ -59,7 +60,8 @@ struct ShapeInspector: View {
                             PreviewField(title: String(localized: "Corner Radius, pt"),
                                          value: { Self.shape(of: editor).map { InspectorNumber.format($0.cornerRadius, digits: 1) } ?? "" },
                                          accept: { accept($0, range: 0...1000) { $0.cornerRadius = $1 } },
-                                         end: editor.endTyping, identifier: AXID.Editor.cornerRadius)
+                                         end: editor.endTyping, discard: editor.discardTyping,
+                                         identifier: AXID.Editor.cornerRadius)
                         }
                     }
                     OpacitySlider(editor: editor)

@@ -17,13 +17,13 @@ public final class TemplateEditorModel {
     }
 
     /// At start the library's default; changed by `selectTemplate` and the template-list operations, which end an
-    /// unfinished preview first. A change clears the element selection.
+    /// unfinished preview first. A change clears the element selection; a `saveError` from ending the preview stays,
+    /// so the alert still shows it (R12).
     public private(set) var selectedTemplateID: UUID? {
         didSet {
             guard selectedTemplateID != oldValue else { return }
             selection = nil
             pending = nil
-            saveError = nil
         }
     }
     /// The selected element of `draft`.
@@ -34,7 +34,8 @@ public final class TemplateEditorModel {
         get { canPreviewCard ? (chosenSource ?? .card) : .sample }
         set { chosenSource = newValue }
     }
-    /// The last committed change that could not be saved (it was dropped); cleared by the next successful save.
+    /// The last committed change that could not be saved (it was dropped); cleared by the next successful save or
+    /// `dismissSaveError`.
     public private(set) var saveError: TemplateStoreError?
 
     @ObservationIgnored private let library: TemplateLibrary
@@ -183,11 +184,18 @@ public final class TemplateEditorModel {
         pending = state
     }
 
-    /// Saves everything since the first `preview` as one step (with a nil `undoManager`: saved, no step).
-    public func endPreview(_ action: EditorAction, undoManager: UndoManager?) {
-        guard let state = pending else { return }
+    /// Saves everything since the first `preview` as one step (with a nil `undoManager`: saved, no step). False when
+    /// the save failed: the preview is dropped and `saveError` says why; nothing pending is true.
+    @discardableResult
+    public func endPreview(_ action: EditorAction, undoManager: UndoManager?) -> Bool {
+        guard let state = pending else { return true }
         pending = nil
-        _ = try? record(action, from: state.start, to: state.current, undoManager: undoManager)
+        return (try? record(action, from: state.start, to: state.current, undoManager: undoManager)) != nil
+    }
+
+    /// Drops the preview in progress: the draft goes back to the saved template, nothing is saved, no step.
+    public func discardPreview() {
+        pending = nil
     }
 
     /// ↶ and Edit → Undo (R11): an unfinished preview is saved first as its own step, so this undoes it — undoing
@@ -295,7 +303,7 @@ public final class TemplateEditorModel {
 
     // MARK: Template list (not undoable)
     // Each first ends an unfinished preview as one `.editText` step on `undoManager` (nil: saved, no step);
-    // deleting discards it instead, as it clears the undo stack anyway.
+    // deleting discards it instead once the template is gone, as it clears the undo stack anyway.
 
     /// A 200 x 70 pt template with one default text element, saved at once (images need its folder) and selected.
     public func newTemplate(named name: String, undoManager: UndoManager? = nil) throws {
@@ -316,9 +324,9 @@ public final class TemplateEditorModel {
     /// Clears the undo stack and selects the default template (the first one left when it was the default).
     public func deleteSelectedTemplate(undoManager: UndoManager?) throws {
         guard let id = selectedTemplateID else { return }
-        pending = nil
         defer { selectDefaultIfGone() }
         try library.delete(id)
+        pending = nil
         undoManager?.removeAllActions()
     }
 

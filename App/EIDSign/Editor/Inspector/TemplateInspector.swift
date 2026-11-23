@@ -21,7 +21,8 @@ struct TemplateInspector: View {
                                      model.preview { $0.name = text }
                                      return true
                                  },
-                                 end: endTyping, identifier: AXID.Editor.templateName, width: nil, alignment: .leading)
+                                 end: endTyping, discard: model.discardPreview, identifier: AXID.Editor.templateName,
+                                 width: nil, alignment: .leading)
                 }
                 labelled(String(localized: "Reason")) {
                     PreviewField(title: String(localized: "Reason"), prompt: Messages.optionalField,
@@ -30,7 +31,8 @@ struct TemplateInspector: View {
                                      model.preview { $0.reason = text.isEmpty ? nil : text }
                                      return true
                                  },
-                                 end: endTyping, identifier: AXID.Editor.templateReason, width: nil, alignment: .leading)
+                                 end: endTyping, discard: model.discardPreview, identifier: AXID.Editor.templateReason,
+                                 width: nil, alignment: .leading)
                 }
                 labelled(String(localized: "Location")) {
                     PreviewField(title: String(localized: "Location"), prompt: Messages.optionalField,
@@ -39,7 +41,8 @@ struct TemplateInspector: View {
                                      model.preview { $0.location = text.isEmpty ? nil : text }
                                      return true
                                  },
-                                 end: endTyping, identifier: AXID.Editor.templateLocation, width: nil, alignment: .leading)
+                                 end: endTyping, discard: model.discardPreview, identifier: AXID.Editor.templateLocation,
+                                 width: nil, alignment: .leading)
                 }
                 Text("The signature's reason and location unless the document window sets its own.")
                     .font(.caption)

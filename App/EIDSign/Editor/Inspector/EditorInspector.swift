@@ -73,6 +73,11 @@ struct EditorInspector: View {
         model.endPreview(.editText, undoManager: undoManager)
     }
 
+    /// A text field's text is not a value: the element goes back to where the typing began.
+    func discardTyping() {
+        model.discardPreview()
+    }
+
     /// The slider was released.
     func endSliding() {
         model.endPreview(.editProperty, undoManager: undoManager)
@@ -191,6 +196,10 @@ struct InspectorWarnings: View {
 /// A one-line field that previews every edit the person makes and ends it as one step on Return or when it loses
 /// focus (R15: only when the person edited it since the model last changed the value). A change from outside — undo,
 /// redo, the canvas — replaces the text at once, even while the field has focus.
+///
+/// Text that is not a value (an empty name, X cleared) drops the preview, so the draft shows the value from before the
+/// typing; if the field is left like that, it shows that value again and there is no step — never a half-typed value
+/// the person did not choose («M» of a name being retyped, X 42 → 4 %).
 struct PreviewField: View {
     let title: String
     var prompt: String? = nil
@@ -199,6 +208,8 @@ struct PreviewField: View {
     /// Previews the typed text; false when it is not a value (nothing previewed, the text stays as typed).
     let accept: (String) -> Bool
     let end: () -> Void
+    /// Drops the preview in progress (the model's `discardPreview`).
+    let discard: () -> Void
     let identifier: String
     var width: CGFloat? = 64
     var alignment: TextAlignment = .trailing
@@ -234,7 +245,8 @@ struct PreviewField: View {
         guard new != text else { return }
         text = new
         edited = true
-        if accept(new) { ours = value() }
+        if !accept(new) { discard() }
+        ours = value()
     }
 
     private func finish() {
@@ -282,6 +294,10 @@ struct OpacitySlider: View {
             HStack(spacing: 6) {
                 // No `step`: it draws a tick for every value, a dotted line under the track; `set` rounds instead.
                 Slider(value: Binding(get: { opacity * 100 }, set: set), in: 0...100) { editing in
+                    // Typing still pending in a field is saved as its own registration first, not merged into the
+                    // drag's preview. (NSSlider runs the whole drag inside its mouse-down event, so both land in that
+                    // event's undo group, as for any control used while typing is pending.)
+                    if editing { editor.endTyping() }
                     sliding = editing
                     if !editing { editor.endSliding() }
                 }

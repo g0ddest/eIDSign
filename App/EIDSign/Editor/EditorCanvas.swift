@@ -125,6 +125,7 @@ struct EditorCanvas: View {
     }
 
     /// "x X; y Y; w W; h H" in points of the base canvas, rounded, and "; overflow" for an element outside the canvas.
+    /// Test plumbing, not user copy: the UI tests read the geometry from it, so it stays English and unlocalized.
     static func accessibilityValue(_ frame: CGRect, overflowing: Bool) -> String {
         func n(_ value: CGFloat) -> Int { Int(value.rounded()) }
         let value = "x \(n(frame.minX)); y \(n(frame.minY)); w \(n(frame.width)); h \(n(frame.height))"

@@ -96,6 +96,34 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
     }
 
+    /// Final review T3: after the close button and reopening, Edit → Undo with typing pending still saves the typing
+    /// first and undoes only it (R11): the reopened window's undo bridge answers, not one left from the closed window.
+    func testUndoWithTypingAfterReopening() {
+        let app = openDocumentAndEditor(template: Self.ruTemplate)
+        editorWindow(app).buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertTrue(waitUntil { !self.editorWindow(app).exists }, "the close button did not close the editor")
+        openEditorFromMenu(app, template: Self.ruTemplate)
+
+        let index = canvasIndex(of: "{name}", in: app)
+        let item = element(app, AXID.Editor.element(index))
+        let before = item.value as? String ?? ""
+        drag(centre(of: item), by: CGVector(dx: 40, dy: 0))
+        XCTAssertTrue(waitUntil { (item.value as? String ?? "") != before }, "the drag did not move «{name}»")
+        let moved = item.value as? String ?? ""
+        let x = element(app, AXID.Editor.frameX)
+        XCTAssertTrue(x.waitForExistence(timeout: 5), "no X field")
+        x.click()
+        x.typeKey(.rightArrow, modifierFlags: .command)
+        x.typeKey(.leftArrow, modifierFlags: [.command, .shift])
+        x.typeText("40")   // previewed, not ended
+        XCTAssertTrue(waitUntil { (item.value as? String ?? "") != moved }, "the typing did not move «{name}»")
+
+        editMenuItem(app, "undo:").click()
+        XCTAssertTrue(waitUntil { (item.value as? String ?? "") == moved },
+                      "Undo with typing pending left «{name}» at '\(item.value ?? "")', the move left it at '\(moved)'")
+        XCTAssertTrue(waitUntil { self.element(app, AXID.Editor.redo).isEnabled }, "↷ is inactive: the typing was not a step")
+    }
+
     func testLiveUpdateInDocument() {
         let app = launch(open: document("multipage", as: "contract"))
         waitForDocument(app)

@@ -35,7 +35,8 @@ struct FramePercentFields: View {
 
     private func field(_ edge: Edge, _ identifier: String) -> some View {
         PreviewField(title: title(edge), value: { Self.format(editor.element?.frame, edge) },
-                     accept: { text in accept(text, edge) }, end: editor.endTyping, identifier: identifier, width: 70)
+                     accept: { text in accept(text, edge) }, end: editor.endTyping, discard: editor.discardTyping,
+                     identifier: identifier, width: 70)
     }
 
     private func title(_ edge: Edge) -> String {

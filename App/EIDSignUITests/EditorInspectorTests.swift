@@ -401,6 +401,30 @@ import XCTest
         XCTAssertFalse(element(app, AXID.Editor.template(0)).label.contains("по умолч."))
     }
 
+    // MARK: Text that is not a value
+
+    /// Final review T5: a field left with text that is not a value shows the value from before the typing — not the
+    /// last half-typed one — and adds no undo step.
+    func testInvalidTextRestoresTheValueBeforeTyping() {
+        let app = openEditor()
+        let index = select("{name}", in: app)
+        enter("42", into: AXID.Editor.frameX, in: app)
+        XCTAssertTrue(waitUntil { self.box(app, index, "x") == 84 }, "X 42 % gave x \(box(app, index, "x"))")
+        let x = element(app, AXID.Editor.frameX)
+        x.click()
+        x.typeKey(.rightArrow, modifierFlags: .command)
+        x.typeKey(.delete, modifierFlags: [])   // «4»: 4 % previewed
+        x.typeKey(.delete, modifierFlags: [])   // empty: not a value
+        element(app, AXID.Editor.frameY).click()   // X loses focus
+        XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.frameX) == "42" }, "X shows '\(value(app, AXID.Editor.frameX))'")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(box(app, index, "x"), 84, "the half-typed X was kept")
+        undo(app)
+        XCTAssertTrue(waitUntil { self.box(app, index, "x") == 12 }, "one ⌘Z did not undo X 42 %: x \(box(app, index, "x"))")
+        XCTAssertFalse(editMenuItem(app, "undo:").isEnabled, "the cleared field left an undo step")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     // MARK: R15
 
     /// A focused field that the person has not edited since the last change leaves an undo alone when it loses focus.

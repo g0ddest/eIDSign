@@ -274,6 +274,22 @@ import XCTest
         XCTAssertTrue(canvasElement(app, 0).isSelected, "the new image is not selected")
     }
 
+    /// Final review Minor: the image is stored but the template can't be saved (an unreadable list): one alert, the
+    /// save error, not a second one about the image as well.
+    func testStoredImageWithFailedSaveShowsOneAlert() throws {
+        let app = openEditor(importFile: testImage(name: "sig"))
+        try Data("{".utf8).write(to: runDir.appendingPathComponent("AppSupport/templates/library.json"))
+        toolbarMenuItem(app, AXID.Editor.addImage, "Из файла…")
+        let saveTitle = app.staticTexts["Не удалось сохранить шаблон."]
+        let imageTitle = app.staticTexts["Не удалось добавить картинку."]
+        XCTAssertTrue(saveTitle.waitForExistence(timeout: 10), "no save error alert (image alert: \(imageTitle.exists))")
+        XCTAssertFalse(imageTitle.exists, "an image alert next to the save error")
+        app.buttons["ОК"].firstMatch.click()
+        XCTAssertTrue(waitUntil { !saveTitle.exists }, "the alert stayed")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(imageTitle.exists, "a second alert for the same failure")
+    }
+
     func testAddEmblem() {
         let app = openEditor(template: nil)   // MoldSign
         let count = elementCount(app)

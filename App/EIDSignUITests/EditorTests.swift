@@ -67,6 +67,18 @@ import XCTest
         element(app, AXID.Editor.previewSource).radioButtons[title]
     }
 
+    /// Template folders that can't be written: the next save fails. Put back when the test ends.
+    private func makeTemplateFoldersReadOnly() throws {
+        let templates = runDir.appendingPathComponent("AppSupport/templates")
+        let folders = try FileManager.default.contentsOfDirectory(at: templates, includingPropertiesForKeys: [.isDirectoryKey])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        XCTAssertFalse(folders.isEmpty, "no template folders in \(templates.path)")
+        addTeardownBlock {
+            for folder in folders { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        }
+        for folder in folders { try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path) }
+    }
+
     func testOpensFromMenuWithDefaultSelected() {
         let app = openFromMenu()
         XCTAssertEqual(editorWindow(app).title, "Шаблоны штампа")
@@ -203,15 +215,7 @@ import XCTest
         let app = openFromMenu()
         waitForCardOnCanvas(app)
         let before = canvasText(app)
-        // Template folders that can't be written: the next save fails.
-        let templates = runDir.appendingPathComponent("AppSupport/templates")
-        let folders = try FileManager.default.contentsOfDirectory(at: templates, includingPropertiesForKeys: [.isDirectoryKey])
-            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-        XCTAssertFalse(folders.isEmpty, "no template folders in \(templates.path)")
-        addTeardownBlock {
-            for folder in folders { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-        }
-        for folder in folders { try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path) }
+        try makeTemplateFoldersReadOnly()
 
         element(app, AXID.Editor.addText).click()
         let title = app.staticTexts["Не удалось сохранить шаблон."]
@@ -221,6 +225,65 @@ import XCTest
         XCTAssertTrue(waitUntil { !title.exists }, "the alert stayed")
         XCTAssertEqual(canvasText(app), before, "the failed edit is shown")
         XCTAssertFalse(element(app, AXID.Editor.undo).isEnabled, "a failed edit can be undone")
+    }
+
+    /// Final review Important #1: «Готово» with typing that can't be saved keeps the window open and shows why (R12);
+    /// after the alert «Готово» closes it.
+    func testDoneWithUnsavedTypingKeepsWindowAndShowsError() throws {
+        let app = openFromMenu()
+        let reason = element(app, AXID.Editor.templateReason)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), "no reason field")
+        try makeTemplateFoldersReadOnly()
+        reason.click()
+        reason.typeText("Typed")   // previewed, not saved yet
+
+        element(app, AXID.Editor.done).click()
+        let title = app.staticTexts["Не удалось сохранить шаблон."]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "no save error alert")
+        XCTAssertTrue(editorWindow(app).exists, "the editor closed with its typing unsaved")
+        app.buttons["ОК"].firstMatch.click()
+        XCTAssertTrue(waitUntil { !title.exists }, "the alert stayed")
+        element(app, AXID.Editor.done).click()
+        XCTAssertTrue(waitUntil { !self.editorWindow(app).exists }, "«Готово» did not close the editor after the alert")
+    }
+
+    /// The same with the close button. The field ends its typing as the window closes; whether the window then stays
+    /// with the alert or closes and the alert comes after it, the save error is shown once, never dropped.
+    func testCloseButtonWithUnsavedTypingShowsError() throws {
+        let app = openFromMenu()
+        let reason = element(app, AXID.Editor.templateReason)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), "no reason field")
+        try makeTemplateFoldersReadOnly()
+        reason.click()
+        reason.typeText("Typed")
+
+        editorWindow(app).buttons[XCUIIdentifierCloseWindow].click()
+        let title = app.staticTexts["Не удалось сохранить шаблон."]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "no save error alert after the close button")
+        app.buttons["ОК"].firstMatch.click()
+        XCTAssertTrue(waitUntil { !title.exists }, "the alert stayed")
+        if editorWindow(app).exists { editorWindow(app).buttons[XCUIIdentifierCloseWindow].click() }
+        XCTAssertTrue(waitUntil { !self.editorWindow(app).exists }, "the close button did not close the editor")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(title.exists, "a second alert for the same failure")
+    }
+
+    /// Final review Important #1: typing that can't be saved when another template is clicked is reported (R12), not
+    /// cleared by the switch.
+    func testSwitchingTemplateWithUnsavedTypingShowsError() throws {
+        let app = openFromMenu()
+        let reason = element(app, AXID.Editor.templateReason)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), "no reason field")
+        try makeTemplateFoldersReadOnly()
+        reason.click()
+        reason.typeText("Typed")
+
+        let row = element(app, AXID.Editor.template(2))
+        row.click()
+        let title = app.staticTexts["Не удалось сохранить шаблон."]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "no save error alert after switching template")
+        app.buttons["ОК"].firstMatch.click()
+        XCTAssertTrue(waitUntil { !title.exists }, "the alert stayed")
     }
 
     func testDoneClosesWindow() {

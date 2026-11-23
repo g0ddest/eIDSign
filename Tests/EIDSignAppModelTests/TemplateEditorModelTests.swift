@@ -891,4 +891,69 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         model.dismissSaveError()
         #expect(model.saveError == nil)
     }
+
+    /// Final review Important #1: typing that can't be saved when the person switches template is reported (R12),
+    /// not cleared by the switch.
+    @Test func switchingTemplateWithFailedSaveKeepsError() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let a = try env.id(seed: "default-ro"), b = try env.id(seed: "default-en")
+        model.selectTemplate(a, undoManager: env.undo)
+        let original = try env.onDisk(a)
+        model.preview { $0.name = "Typed" }
+        try Data("{".utf8).write(to: env.dir.appendingPathComponent("library.json"))
+        env.library.reload()
+
+        model.selectTemplate(b, undoManager: env.undo)
+        #expect(model.saveError == .unreadableIndex)
+        #expect(model.selectedTemplateID == b)
+        #expect(try env.onDisk(a) == original)
+        #expect(!env.undo.canUndo)
+    }
+
+    /// «Готово» asks whether the typing was saved: false when it could not be (`saveError` says why).
+    @Test func endPreviewReportsWhetherItSaved() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        #expect(model.endPreview(.editText, undoManager: env.undo), "nothing pending is nothing lost")
+        model.preview { $0.name = "Saved" }
+        env.step { #expect(model.endPreview(.editText, undoManager: env.undo)) }
+        model.preview { $0.name = "Lost" }
+        try Data("{".utf8).write(to: env.dir.appendingPathComponent("library.json"))
+        env.library.reload()
+        #expect(!model.endPreview(.editText, undoManager: env.undo))
+        #expect(model.saveError == .unreadableIndex)
+        #expect(!model.hasPendingPreview)
+        #expect(model.draft?.name == "Saved")
+    }
+
+    /// An invalid final text in a field goes back to where the typing began: no step, nothing saved.
+    @Test func discardingPreviewRestoresTheStartWithoutAStep() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let saved = try #require(model.draft)
+        model.preview { $0.name = "M" }
+        model.discardPreview()
+        #expect(!model.hasPendingPreview)
+        #expect(model.draft == saved)
+        #expect(try env.onDisk(saved.id) == saved)
+        #expect(!env.undo.canUndo)
+        model.discardPreview()   // nothing pending: nothing happens
+        #expect(model.draft == saved)
+    }
+
+    /// A delete that fails keeps the typing (it is discarded only once the template is gone).
+    @Test func failedDeleteKeepsThePreview() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = env.model()
+        let a = try env.id(seed: "default-ro")
+        model.selectTemplate(a, undoManager: env.undo)
+        let index = try typePreview(model)
+        try Data("{".utf8).write(to: env.dir.appendingPathComponent("library.json"))
+        env.library.reload()
+        #expect(throws: TemplateStoreError.unreadableIndex) { try model.deleteSelectedTemplate(undoManager: env.undo) }
+        #expect(model.selectedTemplateID == a)
+        #expect(model.hasPendingPreview)
+        #expect(textOf(model.draft?.elements[index]) == "Sunt de acord")
+    }
 }

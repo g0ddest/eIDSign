@@ -30,7 +30,8 @@ struct TextInspector: View {
                         HStack(spacing: 2) {
                             PreviewField(title: String(localized: "Size, pt"),
                                          value: { Self.text(of: editor)?.fontSize.formattedSize ?? "" },
-                                         accept: acceptSize, end: editor.endTyping, identifier: AXID.Editor.fontSize)
+                                         accept: acceptSize, end: editor.endTyping, discard: editor.discardTyping,
+                                         identifier: AXID.Editor.fontSize)
                             Stepper("", onIncrement: { step(0.5) }, onDecrement: { step(-0.5) })
                                 .labelsHidden()
                                 .accessibilityLabel(Text("Size, pt"))
@@ -39,7 +40,7 @@ struct TextInspector: View {
                     InspectorRow(label: String(localized: "Line Spacing, pt")) {
                         PreviewField(title: String(localized: "Line Spacing, pt"), prompt: String(localized: "auto"),
                                      value: { Self.text(of: editor)?.lineHeight?.formattedSize ?? "" },
-                                     accept: acceptLineSpacing, end: editor.endTyping,
+                                     accept: acceptLineSpacing, end: editor.endTyping, discard: editor.discardTyping,
                                      identifier: AXID.Editor.lineSpacing)
                     }
                     Toggle(String(localized: "Fit to Frame"), isOn: Binding(get: { content.fitToFrame }, set: { on in
