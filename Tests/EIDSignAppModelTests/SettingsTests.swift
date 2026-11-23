@@ -56,6 +56,17 @@ private struct TestSuite {
         #expect(release.testImportFile == nil)
     }
 
+    /// The UI tests' dark mode: `-AppleInterfaceStyle Dark` as a launch argument no longer darkens the windows.
+    @Test func debugDarkAppearanceOverride() {
+        let debug = AppEnvironment.resolve(environment: ["EIDSIGN_TEST_DARK": "1"], debugBuild: true, home: home)
+        #expect(debug.testDarkAppearance)
+        #expect(!AppEnvironment.resolve(environment: [:], debugBuild: true, home: home).testDarkAppearance)
+        #expect(!AppEnvironment.resolve(environment: ["EIDSIGN_TEST_DARK": "0"], debugBuild: true, home: home)
+            .testDarkAppearance)
+        let release = AppEnvironment.resolve(environment: ["EIDSIGN_TEST_DARK": "1"], debugBuild: false, home: home)
+        #expect(!release.testDarkAppearance)
+    }
+
     @Test func resetNeedsIsolatedLocations() {
         var noDir = allOverrides; noDir["EIDSIGN_APP_SUPPORT_DIR"] = nil
         var noSuite = allOverrides; noSuite["EIDSIGN_DEFAULTS_SUITE"] = nil

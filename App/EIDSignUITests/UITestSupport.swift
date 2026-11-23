@@ -48,6 +48,8 @@ import XCTest
         if let open { env["EIDSIGN_OPEN"] = open.path }
         if let tokenFlags { env["EIDSIGN_TOKEN_FLAGS_OR"] = tokenFlags }
         if let importFile { env["EIDSIGN_TEST_IMPORT_FILE"] = importFile.path }
+        // `-AppleInterfaceStyle Dark` below no longer darkens the windows on its own: the app takes this one.
+        if dark { env["EIDSIGN_TEST_DARK"] = "1" }
         env.merge(environment) { _, extra in extra }
         app.launchEnvironment = env
         // Saved window state would be restored by every later launch and keep SwiftUI from presenting the start window.
@@ -173,6 +175,27 @@ import XCTest
             }
         }
         return result == 0
+    }
+}
+
+// MARK: - The template library on disk
+
+extension EIDSignUITestCase {
+    /// The library folder of this test's launches.
+    var templatesFolder: URL { runDir.appendingPathComponent("AppSupport/templates") }
+
+    /// Lets the app seed the default templates, then quits it; the next launch must pass `reset: false`.
+    func seedTemplates() {
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window")
+        app.terminate()
+    }
+
+    /// Writes templates/<new uuid>/template.json with `data`.
+    func writeTemplateFolder(_ data: Data) throws {
+        let folder = templatesFolder.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appendingPathComponent("template.json"))
     }
 }
 

@@ -62,7 +62,7 @@ struct TemplateEditorWindow: View {
         .onChange(of: app.editorRoute.templateID) { _, id in
             if id != nil { showRoute(appearing: false) }
         }
-        .onDisappear { model.endPreview(.editText, undoManager: undoManager) }
+        .onDisappear { finishSession() }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { undoChanged($0) }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidUndoChange)) { undoChanged($0) }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidRedoChange)) { undoChanged($0) }
@@ -82,7 +82,9 @@ struct TemplateEditorWindow: View {
                 .accessibilityIdentifier(AXID.Editor.addText)
             Menu {
                 Button("From File…") { importImage() }
+                    .accessibilityIdentifier(AXID.Editor.addImageFile)
                 Button("Coat of Arms (MoldSign)") { addEmblem() }
+                    .accessibilityIdentifier(AXID.Editor.addEmblem)
             } label: {
                 Label("Image", systemImage: "plus")
             }
@@ -212,8 +214,16 @@ struct TemplateEditorWindow: View {
     }
 
     private func done() {
-        model.endPreview(.editText, undoManager: undoManager)
+        finishSession()
         dismissWindow(id: SceneID.templateEditor)
+    }
+
+    /// The window closes («Готово» or its close button): an unfinished edit is saved, and the undo steps go with the
+    /// window; a reopened editor starts without them (the window's undo manager outlives the closed window).
+    private func finishSession() {
+        model.endPreview(.editText, undoManager: undoManager)
+        undoManager?.removeAllActions()
+        undoRevision &+= 1
     }
 
     private func undoChanged(_ note: Notification) {

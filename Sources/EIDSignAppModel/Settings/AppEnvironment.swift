@@ -18,9 +18,13 @@ public struct AppEnvironment: Sendable, Equatable {
     public var openAtLaunch: URL?
     /// `EIDSIGN_TEST_IMPORT_FILE`: «+ Картинка → Из файла…» takes this file instead of showing the open panel (UI tests).
     public var testImportFile: URL?
+    /// `EIDSIGN_TEST_DARK=1`: the app takes the dark appearance (UI tests; `-AppleInterfaceStyle Dark` as a launch
+    /// argument no longer darkens the windows).
+    public var testDarkAppearance: Bool
 
     public init(driverOverride: String?, tokenFlagsOverlay: UInt, appSupportDirectory: URL, defaultsSuite: String?,
-                resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?, testImportFile: URL? = nil) {
+                resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?, testImportFile: URL? = nil,
+                testDarkAppearance: Bool = false) {
         self.driverOverride = driverOverride
         self.tokenFlagsOverlay = tokenFlagsOverlay
         self.appSupportDirectory = appSupportDirectory
@@ -29,6 +33,7 @@ public struct AppEnvironment: Sendable, Equatable {
         self.initialTSAURL = initialTSAURL
         self.openAtLaunch = openAtLaunch
         self.testImportFile = testImportFile
+        self.testDarkAppearance = testDarkAppearance
     }
 
     public static func resolve(environment: [String: String], debugBuild: Bool, home: URL) -> AppEnvironment {
@@ -52,7 +57,8 @@ public struct AppEnvironment: Sendable, Equatable {
             resetState: value("EIDSIGN_RESET_STATE") == "1" && supportDir != nil && suite != nil,
             initialTSAURL: value("EIDSIGN_TSA_URL"),
             openAtLaunch: value("EIDSIGN_OPEN").map { URL(fileURLWithPath: $0) },
-            testImportFile: value("EIDSIGN_TEST_IMPORT_FILE").map { URL(fileURLWithPath: $0) })
+            testImportFile: value("EIDSIGN_TEST_IMPORT_FILE").map { URL(fileURLWithPath: $0) },
+            testDarkAppearance: value("EIDSIGN_TEST_DARK") == "1")
         #else
         // A build without DEBUG does not even carry the variable names.
         return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,

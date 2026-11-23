@@ -4,6 +4,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Without this, launching may show an Open panel instead of the start window.
         UserDefaults.standard.register(defaults: ["NSShowAppCentricOpenPanelInsteadOfUntitledFile": false])
+        MainActor.assumeIsolated {
+            if AppModel.shared.environment.testDarkAppearance { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

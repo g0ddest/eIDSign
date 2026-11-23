@@ -1,3 +1,4 @@
+import AppKit
 import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
@@ -21,7 +22,7 @@ struct PlaceholderTextEditor: View {
             PlainTextView(text: text, selection: $selection, caret: caret, label: label, identifier: identifier,
                           edit: { new in model.preview { setText(&$0, new) } },
                           end: { model.endPreview(.editText, undoManager: undoManager) })
-                .frame(height: 64)
+                .frame(height: textHeight)
             Text("Insert Field")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -35,6 +36,14 @@ struct PlaceholderTextEditor: View {
             }
         }
     }
+
+    /// Room for every line up to six (more scroll), at least the former 64 pt: MoldSign's four-line block shows whole.
+    private var textHeight: CGFloat {
+        let lines = min(text.components(separatedBy: "\n").count, 6)
+        return max(64, CGFloat(lines) * Self.lineHeight + 12)
+    }
+
+    private static let lineHeight = NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: NSFont.systemFontSize))
 
     private func insert(_ token: String) {
         let current = text

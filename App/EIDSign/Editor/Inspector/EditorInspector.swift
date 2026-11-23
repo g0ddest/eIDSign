@@ -270,7 +270,7 @@ enum InspectorNumber {
     }
 }
 
-/// «Прозрачность»: 0–100 %, previewed while the knob moves and saved as one step on release; a change by keyboard is
+/// «Непрозрачность»: 0–100 %, previewed while the knob moves and saved as one step on release; a change by keyboard is
 /// one step at once.
 struct OpacitySlider: View {
     let editor: ElementEditor
@@ -280,7 +280,8 @@ struct OpacitySlider: View {
         let opacity = editor.element?.opacity ?? 1
         InspectorRow(label: String(localized: "Opacity")) {
             HStack(spacing: 6) {
-                Slider(value: Binding(get: { opacity * 100 }, set: set), in: 0...100, step: 1) { editing in
+                // No `step`: it draws a tick for every value, a dotted line under the track; `set` rounds instead.
+                Slider(value: Binding(get: { opacity * 100 }, set: set), in: 0...100) { editing in
                     sliding = editing
                     if !editing { editor.endSliding() }
                 }

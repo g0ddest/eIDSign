@@ -111,27 +111,11 @@ import XCTest
         app.sheets.buttons[title].exists ? app.sheets.buttons[title] : app.dialogs.buttons[title].firstMatch
     }
 
-    /// Lets the app seed the default templates, then quits it; the next launch must pass `reset: false`.
-    private func seedTemplates() {
-        let app = launch()
-        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window")
-        app.terminate()
-    }
-
-    private var templatesFolder: URL { runDir.appendingPathComponent("AppSupport/templates") }
-
     /// The template.json of a seeded template.
     private func seededTemplateFile() throws -> URL {
         try XCTUnwrap(try FileManager.default.contentsOfDirectory(at: templatesFolder, includingPropertiesForKeys: nil)
             .map { $0.appendingPathComponent("template.json") }
             .first { FileManager.default.fileExists(atPath: $0.path) }, "no seeded template")
-    }
-
-    /// Writes templates/<new uuid>/template.json with `data`.
-    private func writeTemplateFolder(_ data: Data) throws {
-        let folder = templatesFolder.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: folder.appendingPathComponent("template.json"))
     }
 
     // MARK: Templates
