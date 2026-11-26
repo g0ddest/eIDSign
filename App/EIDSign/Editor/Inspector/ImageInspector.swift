@@ -2,7 +2,7 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// An image element: its file name (with a missing or damaged file said so), «Заменить…», «Вписать / Заполнить»,
+/// An image element: its file name (with a missing or damaged file said so), "Replace…", "Fit / Fill",
 /// opacity and the frame.
 struct ImageInspector: View {
     let model: TemplateEditorModel

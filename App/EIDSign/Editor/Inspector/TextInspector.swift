@@ -3,8 +3,8 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// A text element: the text with placeholder chips, font, size (0.1 pt; stepper by 0.5), «Вписать в рамку», line
-/// spacing (empty: automatic), kerning, B / I, alignment, colour, opacity, the frame, and the S5 / S8 warnings.
+/// A text element: the text with placeholder chips, font, size (0.1 pt; stepper by 0.5), "Fit to Frame", line
+/// spacing (empty: automatic), kerning, B / I, alignment, colour, opacity, the frame, and the warnings (text that does not fit, a font that is not installed).
 struct TextInspector: View {
     let model: TemplateEditorModel
     let id: UUID
@@ -130,8 +130,8 @@ private extension Double {
     var formattedSize: String { InspectorNumber.format(self, digits: 1) }
 }
 
-/// «Шрифт»: «Системный», then the installed families (`NSFontManager.availableFontFamilies`); a family the template
-/// names that is not installed is listed first so it stays visible (S8 says so below the text). The menu is built
+/// "Font": "System", then the installed families (`NSFontManager.availableFontFamilies`); a family the template
+/// names that is not installed is listed first so it stays visible (a warning says so below the text). The menu is built
 /// once; only the choice follows the element.
 struct FontFamilyPopUp: NSViewRepresentable {
     let family: String?

@@ -15,7 +15,7 @@ public struct ObjRef: Hashable, Sendable, Comparable {
 }
 
 public indirect enum PDFObject: Equatable, Sendable {
-    /// `name`: по одному Unicode-скаляру на байт (U+0000–U+00FF, Latin-1) после декодирования #xx.
+    /// `name`: one Unicode scalar per byte (U+0000–U+00FF, Latin-1) after decoding #xx.
     case null, bool(Bool), int(Int), real(Double), name(String), string(Data), hexString(Data),
          array([PDFObject]), dict(PDFDict), ref(ObjRef), stream(PDFStream)
 
@@ -38,7 +38,7 @@ public indirect enum PDFObject: Equatable, Sendable {
     }
 }
 
-/// Словарь PDF; порядок ключей сохраняется.
+/// A PDF dictionary; the order of the keys is kept.
 public struct PDFDict: Equatable, Sendable {
     private var entries: [(key: String, value: PDFObject)]
 
@@ -75,7 +75,7 @@ public struct PDFStream: Equatable, Sendable {
         self.rawData = rawData
     }
 
-    /// FlateDecode (+ /DecodeParms Predictor 10–15) или без фильтра; иначе `.unsupportedFilter`.
+    /// FlateDecode (+ /DecodeParms Predictor 10–15) or no filter; otherwise `.unsupportedFilter`.
     public func decodedData() throws -> Data {
         try decodedData(stageLimit: Flate.maxOutput)
     }

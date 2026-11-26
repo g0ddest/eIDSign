@@ -2,8 +2,8 @@ import CryptoKit
 import Darwin
 import XCTest
 
-/// The «Подписать» sheet, its progress and in-sheet errors, and the result mode of the document window (spec UI §3–4).
-/// Texts are the Russian ones (the tests launch in ru). Card safety: SoftHSM only, and «1234» is the SoftHSM test
+/// The "Sign" sheet, its progress and in-sheet errors, and the result mode of the document window.
+/// Texts are the Russian ones (the tests launch in ru). Card safety: SoftHSM only, and "1234" is the SoftHSM test
 /// token's PIN. A test that enters a wrong PIN works on a copy of the token, so the shared token's flags stay clean.
 @MainActor final class SigningTests: EIDSignUITestCase {
     private static let pin = "1234"
@@ -20,7 +20,7 @@ import XCTest
         waitForDocument(app)
         let frame = window.frame
 
-        // «Подпись → Подписать…» (⌘↩): typeKey can't send it on the Russian layout, so the menu item is clicked.
+        // "Signature → Sign…" (⌘↩): typeKey can't send it on the Russian layout, so the menu item is clicked.
         openSheetFromMenu(app)
         assertVisible(app, AXID.Sheet.summary, minHeight: 40)
         let summary = element(app, AXID.Sheet.summary).label
@@ -50,7 +50,7 @@ import XCTest
         XCTAssertLessThanOrEqual(abs(signed.frame.width - frame.width), 2)
         XCTAssertLessThanOrEqual(abs(signed.frame.height - frame.height), 2)
 
-        // Green banner (L1), only the signatures on the right, no stamp overlay, «Подписать…» unavailable.
+        // Green banner, only the signatures on the right, no stamp overlay, "Sign…" unavailable.
         assertVisible(app, AXID.Result.banner, minHeight: 30)
         let banner = element(app, AXID.Result.banner).label
         XCTAssertTrue(banner.contains("✓ Подписано · Сохранено как golden-signed.pdf"), "banner '\(banner)'")
@@ -75,7 +75,7 @@ import XCTest
         XCTAssertEqual(try sha256(original), originalHash, "the original changed")
     }
 
-    /// Ruling A47 (T18): «Добавить подпись» leaves result mode in the signed file's window; the new stamp avoids the first.
+    /// "Add Signature" leaves result mode in the signed file's window; the new stamp avoids the first.
     func testAddSecondSignature() throws {
         requireTestEnv()
         let app = launch(open: document("multipage", as: "twice"))
@@ -125,8 +125,8 @@ import XCTest
         XCTAssertTrue(fileExists("docs/twice-signed-signed.pdf"))
     }
 
-    /// After «Добавить подпись» the stamp overlay follows the session by itself (no scrolling, no resizing): a template
-    /// switch reshapes it, «Невидимая» hides it and «Видимая» brings it back in the same place.
+    /// After "Add Signature" the stamp overlay follows the session by itself (no scrolling, no resizing): a template
+    /// switch reshapes it, "Invisible" hides it and "Visible" brings it back in the same place.
     func testOverlayFollowsTheSessionAfterAddSignature() {
         requireTestEnv()
         let app = launch(open: document("multipage", as: "follow"))
@@ -141,7 +141,7 @@ import XCTest
                       "stamp is '\(element(app, AXID.Doc.stamp).label)'")
         let before = stampValue(app)
 
-        // MoldSign (196 × 56) → «Semnat electronic de» (200 × 70): same width and centre, taller.
+        // eIDSign (196 × 56) → "Semnat electronic de" (200 × 70): same width and centre, taller.
         let ro = element(app, AXID.Inspector.template(1))
         XCTAssertTrue(ro.waitForExistence(timeout: 10), "no gallery")
         ro.click()
@@ -163,7 +163,7 @@ import XCTest
                        [switched.page, switched.x, switched.y, switched.w, switched.h])
     }
 
-    /// «Добавить подпись» describes the file as it is on disk now: here it was replaced after the window read it.
+    /// "Add Signature" describes the file as it is on disk now: here it was replaced after the window read it.
     func testAddSignatureReadsTheFileAsItIsNow() throws {
         requireTestEnv()
         let app = launch(open: document("multipage", as: "replaced"))
@@ -210,7 +210,7 @@ import XCTest
         waitForLabel(app, AXID.Sheet.message, contains: "Неверный PIN", timeout: 30)
         assertVisible(app, AXID.Sheet.message, minHeight: 30)
         let message = element(app, AXID.Sheet.message).label
-        // G1: a wrong PIN never reassures; it always carries the caution sentence.
+        // A wrong PIN never reassures; it always carries the caution sentence.
         XCTAssertTrue(message.contains("«Отмена»") || message.contains("карта блокирует PIN"), "message '\(message)'")
         XCTAssertTrue(element(app, AXID.Sheet.summary).exists, "the sheet closed")
         XCTAssertTrue(pin.exists, "no PIN field after a wrong PIN")
@@ -233,8 +233,8 @@ import XCTest
         waitForLabel(app, AXID.Sheet.hint, contains: "Последняя попытка: неверный PIN заблокирует карту")
         assertVisible(app, AXID.Sheet.hint, minHeight: 30)
         let hint = element(app, AXID.Sheet.hint).label
-        XCTAssertTrue(hint.contains("«Отмена»"), "hint '\(hint)'")   // G1
-        // Q2: the field is not focused and «Подписать» is not the default button.
+        XCTAssertTrue(hint.contains("«Отмена»"), "hint '\(hint)'")
+        // The field is not focused and "Sign" is not the default button.
         let pin = element(app, AXID.Sheet.pin)
         assertVisible(app, AXID.Sheet.pin)
         XCTAssertFalse(hasFocus(pin), "the PIN field is focused on the last attempt")
@@ -258,17 +258,17 @@ import XCTest
         openSheet(app)
         waitForLabel(app, AXID.Sheet.hint, contains: "Осталось мало попыток")
         assertVisible(app, AXID.Sheet.hint, minHeight: 30)
-        XCTAssertTrue(element(app, AXID.Sheet.hint).label.contains("«Отмена»"))   // G1
+        XCTAssertTrue(element(app, AXID.Sheet.hint).label.contains("«Отмена»"))
         assertVisible(app, AXID.Sheet.pinNote)
         XCTAssertTrue(waitUntil { self.hasFocus(self.element(app, AXID.Sheet.pin)) }, "the PIN field is not focused")
         attachScreenshot(app, "sheet-count-low")
     }
 
-    /// Ruling A41: a PIN blocked before signing is a blocker (no sheet); one that blocks between the click and the sheet's
-    /// card check gives the locked sheet (P4).
+    /// A PIN blocked before signing is a blocker (no sheet); one that blocks between the click and the sheet's
+    /// card check gives the locked sheet.
     func testLockedCardHasNoPINField() {
         requireTestEnv()
-        // 1. A blocked PIN known before signing: «Подписать…» is unavailable, the inspector says why (§3.1), no sheet.
+        // 1. A blocked PIN known before signing: "Sign…" is unavailable, the inspector says why, no sheet.
         let app = launch(open: document("multipage", as: "locked"), tokenFlags: "0x40000")
         waitForDocument(app, signable: false)
         waitForLabel(app, AXID.Inspector.blocker, contains: "PIN заблокирован, разблокировка — в ASP")
@@ -280,7 +280,7 @@ import XCTest
         app.terminate()
 
         // 2. The PIN blocks between the click and the sheet's card check. SoftHSM can't block a PIN, so the DEBUG-only
-        // EIDSIGN_SHEET_TOKEN_FLAGS_OR shows the block to the sheet's check only: no PIN field, the spec's text, «Закрыть».
+        // EIDSIGN_SHEET_TOKEN_FLAGS_OR shows the block to the sheet's check only: no PIN field, the fixed text, "Close".
         let second = launch(open: document("multipage", as: "locked-later"),
                             environment: ["EIDSIGN_SHEET_TOKEN_FLAGS_OR": "0x40000"])
         waitForDocument(second)
@@ -341,7 +341,7 @@ import XCTest
         XCTAssertTrue(app.buttons[AXID.Sheet.continueWithout].exists)
         XCTAssertFalse(element(app, AXID.Sheet.pin).exists, "the PIN is asked again after a retry")
         waitForLabel(app, AXID.Sheet.message, contains: "Сервер меток времени недоступен")
-        // «Отмена» discards the signature: no file.
+        // "Cancel" discards the signature: no file.
         app.buttons[AXID.Sheet.cancel].click()
         XCTAssertTrue(element(app, AXID.Sheet.summary).waitForNonExistence(timeout: 5), "the sheet stayed open")
         XCTAssertFalse(fileExists("docs/retry-signed.pdf"))
@@ -403,7 +403,7 @@ import XCTest
         XCTAssertTrue(app.windows["another-signed.pdf"].exists)
     }
 
-    /// A10: PDFKit's offscreen drawing leaves signatures on rotated pages out, so the result says the stamp is in the file.
+    /// PDFKit's offscreen drawing leaves signatures on rotated pages out, so the result says the stamp is in the file.
     func testRotatedPageResultNote() {
         requireTestEnv()
         let app = launch(open: document("rotated"))
@@ -427,7 +427,7 @@ import XCTest
         attachScreenshot(app, "result-rotated-note")
     }
 
-    /// G14 (S3, S4): in «ask every time» mode the panel comes first; the original can't be chosen.
+    /// In "ask every time" mode the panel comes first; the original can't be chosen.
     func testAskModeRefusesTheOriginal() throws {
         requireTestEnv()
         let suite = try XCTUnwrap(UserDefaults(suiteName: "md.eidsign.uitest"))
@@ -447,7 +447,7 @@ import XCTest
                       "the panel has no S3 message")
         let name = panel.textFields["saveAsNameTextField"]
         XCTAssertTrue(waitUntil { (name.value as? String) == "2026-signed.pdf" }, "name field '\(name.value ?? "")'")
-        // The base name is selected: Delete removes it, leaving «.pdf»; typing names the original.
+        // The base name is selected: Delete removes it, leaving ".pdf"; typing names the original.
         app.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(waitUntil { (name.value as? String) == ".pdf" }, "name field '\(name.value ?? "")'")
         name.typeText("2026")
@@ -482,7 +482,7 @@ import XCTest
         XCTAssertEqual(try sha256(original), originalHash, "the original changed")
     }
 
-    /// G3 (S1) and G16: a failed save keeps the signature for «Сохранить как…»; a quit attempt meanwhile doesn't lose it.
+    /// A failed save keeps the signature for "Save As…"; a quit attempt meanwhile doesn't lose it.
     func testSaveFailureOffersSaveAs() throws {
         requireTestEnv()
         let docs = runDir.appendingPathComponent("docs")
@@ -522,7 +522,7 @@ import XCTest
         XCTAssertTrue(fileExists("docs/readonly-signed.pdf"))
     }
 
-    /// Item 9 and G16: while signing, the sheet can't be dismissed, the window can't close and quitting refuses.
+    /// While signing, the sheet can't be dismissed, the window can't close and quitting refuses.
     func testSigningCannotBeDismissedOrQuit() throws {
         requireTestEnv()
         let silent = try XCTUnwrap(SilentServer(), "no silent TCP listener")
@@ -581,7 +581,7 @@ import XCTest
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    /// The document window is open and, when `signable`, «Подписать…» is enabled (the card has been read).
+    /// The document window is open and, when `signable`, "Sign…" is enabled (the card has been read).
     private func waitForDocument(_ app: XCUIApplication, signable: Bool = true, line: UInt = #line) {
         XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "document window did not open", line: line)
         guard signable else { return }
@@ -596,14 +596,14 @@ import XCTest
         button.click()
     }
 
-    /// The toolbar's «Подписать…»; waits for the sheet.
+    /// The toolbar's "Sign…"; waits for the sheet.
     private func openSheet(_ app: XCUIApplication, line: UInt = #line) {
         clickSign(app, line: line)
         XCTAssertTrue(element(app, AXID.Sheet.summary).waitForExistence(timeout: 10), "the sheet did not open", line: line)
         XCTAssertTrue(element(app, AXID.Sheet.pin).waitForExistence(timeout: 10), "no PIN field", line: line)
     }
 
-    /// «Подпись → Подписать…»; waits for the sheet.
+    /// "Signature → Sign…"; waits for the sheet.
     private func openSheetFromMenu(_ app: XCUIApplication, line: UInt = #line) {
         let item = signMenuItem(app)
         XCTAssertTrue(item.exists, "no «Подписать…» in the «Подпись» menu", line: line)
@@ -613,7 +613,7 @@ import XCTest
         XCTAssertTrue(element(app, AXID.Sheet.pin).waitForExistence(timeout: 10), "no PIN field", line: line)
     }
 
-    /// Opens the «Подпись» menu and returns its «Подписать…» item (the menu stays open).
+    /// Opens the "Signature" menu and returns its "Sign…" item (the menu stays open).
     private func signMenuItem(_ app: XCUIApplication) -> XCUIElement {
         app.menuBars.menuBarItems["Подпись"].click()
         return app.menuBars.menuItems["Подписать…"]

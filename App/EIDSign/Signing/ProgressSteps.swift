@@ -1,7 +1,7 @@
 import EIDSignCore
 import SwiftUI
 
-/// The steps of a signing run (spec UI §3): finished ones with a check mark, the current one with a spinner, the rest
+/// The steps of a signing run: finished ones with a check mark, the current one with a spinner, the rest
 /// dimmed. `allDone` marks every step finished (the outcome is known).
 struct ProgressSteps: View {
     let stages: [SigningStage]

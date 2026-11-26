@@ -2,8 +2,8 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// Nothing selected: the template's name, its default «Причина» and «Место» (what a document window uses unless the
-/// person types their own or leaves them out there), and «Сделать шаблоном по умолчанию».
+/// Nothing selected: the template's name, its default "Reason" and "Location" (what a document window uses unless the
+/// person types their own or leaves them out there), and "Make Default Template".
 struct TemplateInspector: View {
     let model: TemplateEditorModel
     /// The library's default template.

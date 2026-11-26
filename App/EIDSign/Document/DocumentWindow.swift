@@ -74,7 +74,7 @@ private struct DocumentContent: View {
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result { open(url) }
         }
-        // A PDF dropped on a document window opens in a window of its own (G15).
+        // A PDF dropped on a document window opens in a window of its own.
         .dropDestination(for: URL.self) { urls, _ in openPDFs(urls) }
         .sheet(isPresented: sheetShown) {
             if let sheet = model.sheet, let session = model.session {
@@ -101,7 +101,7 @@ private struct DocumentContent: View {
     }
 }
 
-/// Result mode's right-hand column: only the signatures in the document (spec UI §4).
+/// Result mode's right-hand column: only the signatures in the document.
 private struct ResultInspector: View {
     let model: DocumentWindowModel
 

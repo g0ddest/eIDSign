@@ -134,7 +134,7 @@ extension StampTemplate {
         elements.insert(elements.remove(at: index), at: 0)
     }
 
-    /// S5 (ruling R5): text elements whose visible lines, with these values, are not all laid out inside their frame,
+    /// Text elements whose visible lines, with these values, are not all laid out inside their frame,
     /// whatever `fitToFrame`: fit off and too much text; `lineHeight` with fit, where the fixed pitch runs past the
     /// frame's bottom; or fit without `lineHeight` that does not fit even at 4 pt. Such a line is not drawn (CoreText
     /// does not draw a line taller than what is left of the frame). Collapsed lines do not count. Editor only.

@@ -3,7 +3,7 @@ import Foundation
 import EIDSignCore
 import XCTest
 
-/// A card that was just inserted and is still being read: a grey «Reading the card…», never «insert the card».
+/// A card that was just inserted and is still being read: a grey "Reading the card…", never "insert the card".
 final class CardReadingTests: XCTestCase {
     private let reading = CardState.reading(tokenLabel: "MDSignTest")
 

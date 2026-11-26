@@ -93,7 +93,7 @@ public final class DocumentSession {
         return info.identities.first { $0.id == selectedIdentityID } ?? SigningIdentity.preferred(info.identities)
     }
 
-    /// Empty: "Подписать…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).
+    /// Empty: "Sign…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).
     public var blockers: [SignBlocker] {
         var result: [SignBlocker] = []
         if let issue = analysis.issue { result.append(.document(issue)) }

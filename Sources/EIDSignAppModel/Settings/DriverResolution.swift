@@ -3,7 +3,7 @@ import Foundation
 public enum DriverChoice: Sendable, Equatable {
     case override(String), user(String), auto(String), notFound, userPathMissing(String)
 
-    /// Путь, который можно загружать; `nil` для `.notFound` и `.userPathMissing`.
+    /// A path that can be loaded; `nil` for `.notFound` and `.userPathMissing`.
     public var loadablePath: String? {
         switch self {
         case .override(let p), .user(let p), .auto(let p): p
@@ -13,8 +13,8 @@ public enum DriverChoice: Sendable, Equatable {
 }
 
 public enum DriverResolution {
-    /// override (исключительно, locator и путь пользователя не смотрятся; "none" → `.notFound`) →
-    /// путь из настроек → `DriverLocator`. Функция сама ничего не загружает.
+    /// override (exclusive: the locator and the user path are not consulted; "none" → `.notFound`) →
+    /// the path from the settings → `DriverLocator`. The function loads nothing itself.
     public static func resolve(environment: AppEnvironment, userPath: String?, fileExists: (String) -> Bool,
                                locator: () -> String?) -> DriverChoice {
         if let override = environment.driverOverride {

@@ -1,22 +1,22 @@
 import Foundation
 
-/// DEBUG-переопределения из переменных окружения; в Release (`debugBuild == false`) все `EIDSIGN_*` игнорируются.
+/// DEBUG overrides from environment variables; in Release (`debugBuild == false`) every `EIDSIGN_*` is ignored.
 public struct AppEnvironment: Sendable, Equatable {
-    /// `EIDSIGN_PKCS11_LIBRARY`: путь (исключительно он) или "none" (= драйвер не найден).
+    /// `EIDSIGN_PKCS11_LIBRARY`: a path (and nothing else is consulted) or "none" (= no driver found).
     public var driverOverride: String?
-    /// `EIDSIGN_TOKEN_FLAGS_OR`, hex ("0x20000"): OR к флагам токена — показать подсказки PIN на SoftHSM.
+    /// `EIDSIGN_TOKEN_FLAGS_OR`, hex ("0x20000"): ORed into the token flags, to show the PIN hints on SoftHSM.
     public var tokenFlagsOverlay: UInt
-    /// `EIDSIGN_APP_SUPPORT_DIR`, иначе `~/Library/Application Support/eIDSign`.
+    /// `EIDSIGN_APP_SUPPORT_DIR`, otherwise `~/Library/Application Support/eIDSign`.
     public var appSupportDirectory: URL
-    /// `EIDSIGN_DEFAULTS_SUITE`: `UserDefaults(suiteName:)` вместо `.standard`.
+    /// `EIDSIGN_DEFAULTS_SUITE`: `UserDefaults(suiteName:)` instead of `.standard`.
     public var defaultsSuite: String?
-    /// `EIDSIGN_RESET_STATE=1`, только если заданы и `EIDSIGN_APP_SUPPORT_DIR`, и `EIDSIGN_DEFAULTS_SUITE`.
+    /// `EIDSIGN_RESET_STATE=1`, only when both `EIDSIGN_APP_SUPPORT_DIR` and `EIDSIGN_DEFAULTS_SUITE` are set.
     public var resetState: Bool
     /// `EIDSIGN_TSA_URL`.
     public var initialTSAURL: String?
     /// `EIDSIGN_OPEN`.
     public var openAtLaunch: URL?
-    /// `EIDSIGN_TEST_IMPORT_FILE`: «+ Картинка → Из файла…» takes this file instead of showing the open panel (UI tests).
+    /// `EIDSIGN_TEST_IMPORT_FILE`: "+ Image → From File…" takes this file instead of showing the open panel (UI tests).
     public var testImportFile: URL?
     /// `EIDSIGN_TEST_DARK=1`: the app takes the dark appearance (UI tests; `-AppleInterfaceStyle Dark` as a launch
     /// argument no longer darkens the windows).

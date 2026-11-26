@@ -1,7 +1,7 @@
 import XCTest
 
 /// The template editor window: how it opens, the template list, the preview data, undo and redo, save errors and
-/// «Готово». Texts are the Russian ones (the tests launch in ru).
+/// "Done". Texts are the Russian ones (the tests launch in ru).
 @MainActor final class EditorTests: EIDSignUITestCase {
     private static let defaultNames = ["eIDSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
 
@@ -23,7 +23,7 @@ import XCTest
         app.windows[AXID.Editor.window]
     }
 
-    /// Launches with the start window and opens the editor through «Подпись → Редактор шаблонов…».
+    /// Launches with the start window and opens the editor through "Signature → Template Editor…".
     private func openFromMenu(softHSMConf: URL? = nil, line: UInt = #line) -> XCUIApplication {
         let app = launch(softHSMConf: softHSMConf)
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window", line: line)
@@ -42,12 +42,12 @@ import XCTest
         return canvas.exists ? canvas.label : ""
     }
 
-    /// The canvas label without the times: MoldSign shows seconds, so every redraw changes them.
+    /// The canvas label without the times: eIDSign shows seconds, so every redraw changes them.
     private func canvasText(_ app: XCUIApplication) -> String {
         canvasLabel(app).replacingOccurrences(of: "[0-9]{2}:[0-9]{2}(:[0-9]{2})?", with: "", options: .regularExpression)
     }
 
-    /// The SoftHSM card has been read and the canvas follows it (R13): its signer is on the stamp.
+    /// The SoftHSM card has been read and the canvas follows it: its signer is on the stamp.
     private func waitForCardOnCanvas(_ app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(waitUntil(timeout: 15) { self.canvasLabel(app).contains(Self.softHSMSigner) },
                       "canvas is '\(canvasLabel(app))'", line: line)
@@ -128,7 +128,7 @@ import XCTest
         XCTAssertFalse(element(app, AXID.Editor.template(0)).isSelected)
         XCTAssertTrue(canvasLabel(app).hasPrefix("Digitally signed by"), "canvas is '\(canvasLabel(app))'")
 
-        // «Изменить шаблон…» again while the editor is open selects the document's new choice.
+        // "Edit Template…" again while the editor is open selects the document's new choice.
         let document = app.windows.matching(NSPredicate(format: "identifier != %@", AXID.Editor.window))
             .containing(.any, identifier: AXID.Doc.stage).firstMatch
         document.click()
@@ -162,7 +162,7 @@ import XCTest
         let app = openFromMenu()
         let card = sourceButton(app, "С карты"), sample = sourceButton(app, "Пример")
         XCTAssertTrue(card.waitForExistence(timeout: 10) && sample.exists, "no «С карты» / «Пример»")
-        // The SoftHSM token is read within a few seconds; until then «С карты» is inactive.
+        // The SoftHSM token is read within a few seconds; until then "From Card" is inactive.
         XCTAssertTrue(waitUntil(timeout: 15) { card.isEnabled }, "«С карты» stayed inactive with the SoftHSM card")
         card.click()
         XCTAssertTrue(waitUntil { self.canvasLabel(app).contains(Self.softHSMSigner) }, "canvas is '\(canvasLabel(app))'")
@@ -187,7 +187,7 @@ import XCTest
         waitForCardOnCanvas(app)
         let before = canvasText(app)
         let names = occurrences(of: "Ion Popescu", in: before)
-        element(app, AXID.Editor.addText).click()   // a new «{name}» text on top
+        element(app, AXID.Editor.addText).click()   // a new "{name}" text on top
         XCTAssertTrue(waitUntil { self.occurrences(of: "Ion Popescu", in: self.canvasLabel(app)) == names + 1 },
                       "canvas is '\(canvasLabel(app))' after «+ Текст»")
         let undo = element(app, AXID.Editor.undo), redo = element(app, AXID.Editor.redo)
@@ -227,8 +227,8 @@ import XCTest
         XCTAssertFalse(element(app, AXID.Editor.undo).isEnabled, "a failed edit can be undone")
     }
 
-    /// Final review Important #1: «Готово» with typing that can't be saved keeps the window open and shows why (R12);
-    /// after the alert «Готово» closes it.
+    /// "Done" with typing that can't be saved keeps the window open and shows why;
+    /// after the alert "Done" closes it.
     func testDoneWithUnsavedTypingKeepsWindowAndShowsError() throws {
         let app = openFromMenu()
         let reason = element(app, AXID.Editor.templateReason)
@@ -268,7 +268,7 @@ import XCTest
         XCTAssertFalse(title.exists, "a second alert for the same failure")
     }
 
-    /// Final review Important #1: typing that can't be saved when another template is clicked is reported (R12), not
+    /// Typing that can't be saved when another template is clicked is reported, not
     /// cleared by the switch.
     func testSwitchingTemplateWithUnsavedTypingShowsError() throws {
         let app = openFromMenu()

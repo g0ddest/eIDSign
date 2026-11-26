@@ -3,7 +3,7 @@ import XCTest
 
 /// The Settings window: General, Signing and Card tabs. Texts are the Russian ones (the tests launch in ru). Settings
 /// open through the app menu: typeKey can't send ⌘, on the Russian layout. Card safety: the driver is always the
-/// launch override, so «Выбрать…» is disabled and no test can load a library from here.
+/// launch override, so "Choose…" is disabled and no test can load a library from here.
 @MainActor final class SettingsTests: EIDSignUITestCase {
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
@@ -48,7 +48,7 @@ import XCTest
     }
 
     /// Replaces the text of a field. `typeText` drops Latin letters on the Russian layout and ⌘A / ⌘V can't be sent, so
-    /// the Edit menu does it: «Выделить все», then «Вставить» (the pasteboard is put back afterwards) or Delete for an
+    /// the Edit menu does it: "Select All", then "Paste" (the pasteboard is put back afterwards) or Delete for an
     /// empty text. Then Return.
     private func replaceText(_ app: XCUIApplication, _ field: XCUIElement, with text: String, submit: Bool = true,
                              line: UInt = #line) {
@@ -155,7 +155,7 @@ import XCTest
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         XCTAssertTrue(output.label.contains("Сохранится рядом: multi-signed.pdf"), "output line '\(output.label)'")
 
-        // «/» is not allowed either.
+        // "/" is not allowed either.
         replaceText(app, suffix, with: "a/b")
         XCTAssertTrue(error.waitForExistence(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))

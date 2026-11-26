@@ -5,7 +5,7 @@ import SwiftUI
 /// previewed on every change and becomes one model step when the view loses focus, so ⌘Z always goes through the
 /// editor's steps. The selection is reported to `selection` (for a chip inserted at the caret), and `caret` places it.
 ///
-/// R15: the end of an edit is reported only when the person typed since the model last changed the text; a change
+/// The end of an edit is reported only when the person typed since the model last changed the text; a change
 /// from outside (undo, redo, a chip) replaces the text at once, even while the view has focus.
 struct PlainTextView: NSViewRepresentable {
     /// A selection to apply, once per `id` (after a chip was inserted); the view takes focus with it.

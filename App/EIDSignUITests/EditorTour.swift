@@ -5,9 +5,9 @@ import XCTest
 /// `editor-<language>-<NN>-<screen>` (`scripts/app.sh screens <xcresult> <dir>` exports them); its steps use
 /// identifiers only, so one script serves all three languages. Card safety: SoftHSM only, nothing is signed.
 @MainActor final class EditorTour: EIDSignUITestCase {
-    /// «Подписано ЭП (ru)»: frame, «Подписано электронной подписью», «{name}», «Дата: {date} {time}»; 200 × 70 pt.
+    /// "Подписано ЭП (ru)": frame, "Подписано электронной подписью", "{name}", "Дата: {date} {time}"; 200 × 70 pt.
     private static let ruTemplate = 2
-    /// «Semnat electronic (ro)»: frame, «Semnat electronic de», «{name}», «Data: {date} {time}».
+    /// "Semnat electronic (ro)": frame, "Semnat electronic de", "{name}", "Data: {date} {time}".
     private static let roTemplate = 1
     private static let documentTitle = "contract.pdf"
     private static let editorTitle = "Шаблоны штампа"
@@ -58,7 +58,7 @@ import XCTest
         XCTAssertEqual(item.value as? String, elementBefore, "Undo in the document window changed the editor")
     }
 
-    /// Closing the editor with «Готово» clears its undo steps: they belonged to that session of the window.
+    /// Closing the editor with "Done" clears its undo steps: they belonged to that session of the window.
     func testClosingEditorClearsItsUndo() {
         let app = openDocumentAndEditor(template: Self.ruTemplate)
         let index = canvasIndex(of: "{name}", in: app)
@@ -96,8 +96,8 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
     }
 
-    /// Final review T3: after the close button and reopening, Edit → Undo with typing pending still saves the typing
-    /// first and undoes only it (R11): the reopened window's undo bridge answers, not one left from the closed window.
+    /// After the close button and reopening, Edit → Undo with typing pending still saves the typing
+    /// first and undoes only it: the reopened window's undo bridge answers, not one left from the closed window.
     func testUndoWithTypingAfterReopening() {
         let app = openDocumentAndEditor(template: Self.ruTemplate)
         editorWindow(app).buttons[XCUIIdentifierCloseWindow].click()
@@ -159,7 +159,7 @@ import XCTest
     func testTour_en() { tour(language: "en", prefix: "en", template: 3, dark: false) }
     func testTour_ruDark() { tour(language: "ru", prefix: "ruDark", template: 2, dark: true) }
 
-    /// `template`: the default template in the tour's language (frame, heading, «{name}», the date line).
+    /// `template`: the default template in the tour's language (frame, heading, "{name}", the date line).
     private func tour(language: String, prefix: String, template: Int, dark: Bool) {
         func shot(_ window: XCUIElement, _ number: String, _ screen: String) {
             // Let the last animation and the card poll settle before the capture.
@@ -273,7 +273,7 @@ import XCTest
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15), "no stamp", line: line)
     }
 
-    /// «Изменить шаблон…» in the document's inspector (the same in every language).
+    /// "Edit Template…" in the document's inspector (the same in every language).
     private func openEditorFromInspector(_ app: XCUIApplication, line: UInt = #line) {
         waitForDocument(app, line: line)
         let button = element(app, AXID.Inspector.editTemplate)
@@ -283,7 +283,7 @@ import XCTest
         XCTAssertTrue(waitUntil { self.layerCount(app) > 0 }, "no layers", line: line)
     }
 
-    /// «Подпись → Редактор шаблонов…» (ru); `template`: the row to select.
+    /// "Signature → Template Editor…" (ru); `template`: the row to select.
     private func openEditorFromMenu(_ app: XCUIApplication, template: Int? = nil, line: UInt = #line) {
         app.menuBars.menuBarItems["Подпись"].click()
         app.menuBars.menuItems["Редактор шаблонов…"].click()
@@ -343,7 +343,7 @@ import XCTest
         element(app, AXID.Doc.stamp).value as? String ?? ""
     }
 
-    /// Makes the window titled `title` the key window through «Окно» (a click could land on the other window).
+    /// Makes the window titled `title` the key window through "Window" (a click could land on the other window).
     private func bringToFront(_ app: XCUIApplication, _ title: String, line: UInt = #line) {
         let windowMenu = app.menuBars.menuBarItems["Окно"]
         windowMenu.click()

@@ -2,10 +2,10 @@ import EIDSignAppModel
 import EIDSignCore
 import SwiftUI
 
-/// The «Подписать» sheet (spec UI §3; texts: guidance §3.4–3.8): the summary, the PIN field with its hints, the steps
+/// The "Sign" sheet: the summary, the PIN field with its hints, the steps
 /// while signing, and every error in the same sheet; nothing is retried by itself.
 ///
-/// Card safety: the PIN exists only in the SecureField's binding (`SigningSheetModel.pin`) until «Подписать», which
+/// Card safety: the PIN exists only in the SecureField's binding (`SigningSheetModel.pin`) until "Sign", which
 /// turns it into bytes once and clears the field (`SigningSheetModel.sign()`). This view never logs, keeps or re-sends it.
 struct SigningSheet: View {
     let window: DocumentWindowModel
@@ -80,7 +80,7 @@ private struct SheetSummary: View {
         return [
             Row(label: Messages.summarySigner, value: session.signingIdentity?.subjectCommonName ?? "—"),
             Row(label: Messages.summaryWhere, value: placement),
-            // Q5 (O2): a passive note only; signing stays possible.
+            // A passive note only; signing stays possible.
             Row(label: Messages.summaryTimestamp, value: app.isOnline ? host : Messages.noNetwork(host)),
             file,
         ]
@@ -106,7 +106,7 @@ private struct PhaseContent: View {
             VStack(alignment: .leading, spacing: 10) {
                 ProgressSteps(stages: sheet.expectedStages, current: sheet.stage)
                 if sheet.stage == nil { Caption(text: Messages.preparing, identifier: nil) }
-                // G13: while the card is (about to be) in use.
+                // While the card is (about to be) in use.
                 if sheet.stage == nil || sheet.stage == .signingWithCard {
                     Caption(text: Messages.keepCardIn, identifier: AXID.Sheet.keepCard)
                 }
@@ -142,7 +142,7 @@ private struct PINEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // A message replaces the attempts warning; it carries its own caution (G1).
+            // A message replaces the attempts warning; it carries its own caution.
             if let message {
                 NoticeView(notice: Messages.notice(for: message), identifier: AXID.Sheet.message)
             } else if let warning = Messages.attemptsWarning(hint) {
@@ -157,7 +157,7 @@ private struct PINEntry: View {
                     .focused($focused)
                     .accessibilityIdentifier(AXID.Sheet.pin)
             }
-            // G12: «Подписать» is off because of a blocker (the card was pulled, say): say which, instead of the calm line.
+            // "Sign" is off because of a blocker (the card was pulled, say): say which, instead of the calm line.
             if let blocker = session.blockers.first {
                 let text = String(localized: Messages.text(for: blocker))
                 // A card still being read is a wait, not a problem: grey, like the status lines.
@@ -176,14 +176,14 @@ private struct PINEntry: View {
         .background(LastAttemptFocusGuard(active: hint == .finalTry))
     }
 
-    /// The field takes the focus when the sheet opens and after an error, except on the last attempt (Q2): a reflexive
+    /// The field takes the focus when the sheet opens and after an error, except on the last attempt: a reflexive
     /// Return must not spend it.
     private func focusField() {
         focused = hint != .finalTry
     }
 }
 
-/// Q2 on the last attempt: while active, a text field (the PIN field's editor) that becomes first responder in this
+/// On the last attempt: while active, a text field (the PIN field's editor) that becomes first responder in this
 /// window before the person has clicked or typed in it is resigned, so the field never takes the focus by itself.
 /// A click into the field, or Tab, works as usual.
 private struct LastAttemptFocusGuard: NSViewRepresentable {
@@ -291,7 +291,7 @@ private struct SheetButtons: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(!entering)
                     .accessibilityIdentifier(AXID.Sheet.cancel)
-                // Q2: on the last attempt «Подписать» is not the default button.
+                // On the last attempt "Sign" is not the default button.
                 Button("Sign") { Task { await window.sign() } }
                     .keyboardShortcut(isFinalTry ? nil : KeyboardShortcut.defaultAction)
                     .disabled(!sheet.canSign)
@@ -310,7 +310,7 @@ private struct SheetButtons: View {
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(AXID.Sheet.retry)
             case .failed(_, canSaveAs: true):
-                // G3 (S1): the button throws the ready signature away, and says so; no key equivalent, so Escape does
+                // The button throws the ready signature away, and says so; no key equivalent, so Escape does
                 // nothing here.
                 Button("Don't Save") { window.dismissSheet() }
                     .accessibilityIdentifier(AXID.Sheet.dontSave)

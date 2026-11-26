@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The thumbnail strip of the sidebar, built from SwiftUI views only (ruling A38). PDFKit's own strip was made of image
+/// The thumbnail strip of the sidebar, built from SwiftUI views only. PDFKit's own strip was made of image
 /// views, created lazily, that register for file drags and refuse PDFs, so a PDF dropped on them was lost. Here no view
 /// registers drag types except the strip's own drop destination, which opens the PDF like the page and the window do.
 ///

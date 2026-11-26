@@ -2,14 +2,14 @@ import AppKit
 import EIDSignAppModel
 import SwiftUI
 
-/// Result mode's banner above the page (spec UI §4, guidance L1–L3, TS2): green when the signature has its timestamp
-/// and long-term validation, yellow with the reason otherwise; «Показать в Finder», «Добавить подпись» (only in the
-/// signed file's own window, ruling A47) and «Подписать другой…». Under it, A10's note when the stamp sits on a rotated
+/// Result mode's banner above the page: green when the signature has its timestamp
+/// and long-term validation, yellow with the reason otherwise; "Show in Finder", "Add Signature" (only in the
+/// signed file's own window) and "Sign Another…". Under it, a note when the stamp sits on a rotated
 /// page, where macOS doesn't show it everywhere.
 struct ResultBanner: View {
     let outcome: SigningOutcome
     let details: ResultDetails
-    /// nil: no «Добавить подпись» (the window shows the result of another file).
+    /// nil: no "Add Signature" (the window shows the result of another file).
     let addSignature: (() -> Void)?
     let signAnother: () -> Void
     @Environment(AppModel.self) private var app
@@ -71,7 +71,7 @@ struct ResultBanner: View {
     }
 }
 
-/// A10: the stamp is in the file, but PDFKit's offscreen drawing (thumbnails, Quick Look) leaves widgets on rotated
+/// The stamp is in the file, but PDFKit's offscreen drawing (thumbnails, Quick Look) leaves widgets on rotated
 /// pages out; the page view itself draws it.
 private struct RotatedPageNote: View {
     var body: some View {

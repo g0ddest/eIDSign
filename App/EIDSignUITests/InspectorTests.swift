@@ -87,7 +87,7 @@ import XCTest
         XCTAssertFalse(app.buttons[AXID.Doc.sign].isEnabled)
         assertVisible(app, AXID.Inspector.blocker, hittable: false)
         XCTAssertEqual(element(app, AXID.Inspector.blocker).label, "Чтобы подписать, вставьте карту в ридер.")
-        // One identity or none: no picker. A visible signature without a card shows a sample name (TM4).
+        // One identity or none: no picker. A visible signature without a card shows a sample name.
         XCTAssertFalse(element(app, AXID.Inspector.identityPicker).exists)
         assertVisible(app, AXID.Inspector.sampleNameHint)
         XCTAssertTrue(element(app, AXID.Inspector.sampleNameHint).label.hasPrefix("Пока карты нет"))
@@ -147,14 +147,14 @@ import XCTest
         let app = openDocument()
         XCTAssertTrue(element(app, AXID.Doc.stamp).waitForExistence(timeout: 15))
         waitForGallery(app)
-        // MoldSign is the first and the selected one.
+        // eIDSign is the first and the selected one.
         for index in 0..<4 { assertVisible(app, AXID.Inspector.template(index), minHeight: 30) }
         XCTAssertTrue(element(app, AXID.Inspector.template(0)).isSelected)
         XCTAssertTrue(element(app, AXID.Inspector.template(0)).label.hasPrefix("eIDSign"))
         XCTAssertTrue(element(app, AXID.Doc.stamp).label.hasPrefix("Digitally signed by"))
         let before = stampValue(app)
 
-        element(app, AXID.Inspector.template(1)).click()   // ro: «Semnat electronic de»
+        element(app, AXID.Inspector.template(1)).click()   // ro: "Semnat electronic de"
         XCTAssertTrue(waitUntil { self.element(app, AXID.Doc.stamp).label.hasPrefix("Semnat electronic de") },
                       "stamp is '\(element(app, AXID.Doc.stamp).label)'")
         XCTAssertTrue(element(app, AXID.Inspector.template(1)).isSelected)
@@ -173,7 +173,7 @@ import XCTest
         waitForGallery(app)
         assertVisible(app, AXID.Inspector.reason)
         assertVisible(app, AXID.Inspector.location)
-        // The placeholder is the template's value (MoldSign has one), or «необязательно» when it has none.
+        // The placeholder is the template's value (eIDSign has one), or "optional" when it has none.
         XCTAssertEqual(element(app, AXID.Inspector.reason).placeholderValue, "eIDSign Signature")
         XCTAssertEqual(element(app, AXID.Inspector.location).placeholderValue, "Moldova")
         element(app, AXID.Inspector.template(1)).click()

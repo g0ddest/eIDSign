@@ -3,15 +3,15 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// The editor's right column (spec UI §5): the selected element's properties, or the template's when nothing is
-/// selected. How each control saves (brief, Task 5): toggles, menus, segments, colours and steppers are one
+/// The editor's right column: the selected element's properties, or the template's when nothing is
+/// selected. How each control saves: toggles, menus, segments, colours and steppers are one
 /// `commit(.editProperty)` each; text fields and text views preview every edit and end it as one `.editText` step on
 /// Return or when they lose focus; the opacity slider previews while it moves and ends as `.editProperty` on release.
 struct EditorInspector: View {
     let model: TemplateEditorModel
-    /// The library's default template (for «Сделать шаблоном по умолчанию»).
+    /// The library's default template (for "Make Default Template").
     let defaultID: UUID?
-    /// «Заменить…» of an image element: the window asks for the file.
+    /// "Replace…" of an image element: the window asks for the file.
     let replaceImage: (UUID) -> Void
     /// A template-list operation from here failed (shown like a failed save).
     let failed: (TemplateStoreError) -> Void
@@ -83,7 +83,7 @@ struct EditorInspector: View {
         model.endPreview(.editProperty, undoManager: undoManager)
     }
 
-    /// The element's lines in the editor's warnings: S5, S8 (its font is not installed), a QR code too long.
+    /// The element's lines in the editor's warnings: text that does not fit its frame, a font that is not installed, a QR code too long.
     var warnings: [String] {
         var lines: [String] = []
         if case .text(let text) = element?.content, let family = text.fontFamily,
@@ -194,12 +194,12 @@ struct InspectorWarnings: View {
 // MARK: - Fields
 
 /// A one-line field that previews every edit the person makes and ends it as one step on Return or when it loses
-/// focus (R15: only when the person edited it since the model last changed the value). A change from outside — undo,
+/// focus (only when the person edited it since the model last changed the value). A change from outside — undo,
 /// redo, the canvas — replaces the text at once, even while the field has focus.
 ///
 /// Text that is not a value (an empty name, X cleared) drops the preview, so the draft shows the value from before the
 /// typing; if the field is left like that, it shows that value again and there is no step — never a half-typed value
-/// the person did not choose («M» of a name being retyped, X 42 → 4 %).
+/// the person did not choose ("M" of a name being retyped, X 42 → 4 %).
 struct PreviewField: View {
     let title: String
     var prompt: String? = nil
@@ -259,7 +259,7 @@ struct PreviewField: View {
     }
 }
 
-/// Numbers in the inspector: «.» as the decimal separator whatever the region (a «,» is taken too), at most `digits`
+/// Numbers in the inspector: "." as the decimal separator whatever the region (a "," is taken too), at most `digits`
 /// decimals, no trailing zeros.
 enum InspectorNumber {
     static func format(_ value: Double, digits: Int) -> String {
@@ -282,7 +282,7 @@ enum InspectorNumber {
     }
 }
 
-/// «Непрозрачность»: 0–100 %, previewed while the knob moves and saved as one step on release; a change by keyboard is
+/// "Opacity": 0–100 %, previewed while the knob moves and saved as one step on release; a change by keyboard is
 /// one step at once.
 struct OpacitySlider: View {
     let editor: ElementEditor
@@ -324,7 +324,7 @@ struct OpacitySlider: View {
 
 /// A colour well without transparency. The value is kept at the 8 bits per channel that the template file stores.
 ///
-/// R18 (one gesture, one step): the colour panel sends a stream of colours while the person drags in the wheel or on a
+/// One gesture, one step: the colour panel sends a stream of colours while the person drags in the wheel or on a
 /// slider, so each colour is only previewed; the preview is saved as one `.editProperty` step when the mouse goes up in
 /// the colour panel, after `settle` without a new colour (typed values), or when a click or a key outside the panel
 /// starts something else; ⌘Z and closing the window end previews too. The well ends only the preview it began

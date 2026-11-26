@@ -38,8 +38,8 @@ import SwiftUI
     }
 }
 
-/// «Template»: a grid of thumbnails with names (the selected one outlined, a broken one with a warning and its
-/// problem) and «Edit Template…».
+/// "Template": a grid of thumbnails with names (the selected one outlined, a broken one with a warning and its
+/// problem) and "Edit Template…".
 struct TemplateGallery: View {
     @Bindable var session: DocumentSession
     @Environment(AppModel.self) private var app

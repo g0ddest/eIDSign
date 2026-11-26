@@ -4,7 +4,7 @@ import EIDSignCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// «Card»: where the driver comes from (with a file chooser) and what is in the reader. Everything shown here is read
+/// "Card": where the driver comes from (with a file chooser) and what is in the reader. Everything shown here is read
 /// from the same observable `AppModel` values as the rest of the app; the tab starts no card calls of its own.
 /// Card safety: choosing a file only stores its path; `AppModel` loads it the way it loads any chosen driver.
 struct CardTab: View {

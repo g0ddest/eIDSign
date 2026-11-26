@@ -97,7 +97,7 @@ final class PDFStageController: NSObject {
     private var awaitingReveal = false
     /// Grows with every `track()`: a change reported to an older registration (a replaced session's) is ignored.
     private var trackingGeneration = 0
-    /// Result mode (spec UI §4): no stamp overlay and no stamp gestures; the reveal shows the signed stamp instead.
+    /// Result mode: no stamp overlay and no stamp gestures; the reveal shows the signed stamp instead.
     private var resultMode = false
     private var resultPage: Int?
     private var resultRect: CGRect?
@@ -208,7 +208,7 @@ final class PDFStageController: NSObject {
         if !wantsReveal, containerView.bounds.width > 1, pdfView.document != nil { revealStamp() }
     }
 
-    /// «Добавить подпись»: the overlay and its gestures come back, and the page scrolls to the new stamp (or, before
+    /// "Add Signature": the overlay and its gestures come back, and the page scrolls to the new stamp (or, before
     /// the session is attached, at the first reveal).
     func leaveResultMode() {
         guard resultMode else { return }

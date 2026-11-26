@@ -11,7 +11,7 @@ import Testing
         try await run(leavingOut: false)
     }
 
-    /// MoldSign with «Leave Out» on the reason: the signed file has /Location but no /Reason.
+    /// MoldSign with "Leave Out" on the reason: the signed file has /Location but no /Reason.
     @Test(.enabled(if: AppTestEnv.integration)) func omittedReasonIsNotInTheSignedFile() async throws {
         try await run(leavingOut: true)
     }

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Запомненное положение штампа: угол, отступы от него, ширина и правило выбора страницы.
+/// The remembered stamp position: a corner, the insets from it, the width and the page choice rule.
 public struct PlacementMemory: Codable, Sendable, Equatable {
     public enum PageRule: Codable, Sendable, Equatable { case last, index(Int) }
 
@@ -20,7 +20,7 @@ public struct PlacementMemory: Codable, Sendable, Equatable {
         self.pageRule = pageRule
     }
 
-    /// Ближайший угол — по центру рамки; последняя страница → `.last`.
+    /// The nearest corner is chosen by the frame's centre; the last page → `.last`.
     public init(remembering p: StampPlacement, pageCount: Int, visibleSize: CGSize) {
         let r = p.rect
         let isLeft = r.midX < visibleSize.width / 2, isBottom = r.midY < visibleSize.height / 2
@@ -36,7 +36,7 @@ public struct PlacementMemory: Codable, Sendable, Equatable {
         pageRule = p.pageIndex >= pageCount - 1 ? .last : .index(p.pageIndex)
     }
 
-    /// Страница: `.last` → последняя, `.index(i)` → min(i, последняя); размер: width × width/aspect, затем clamp.
+    /// Page: `.last` → the last page, `.index(i)` → min(i, last); size: width × width/aspect, then clamp.
     public func placement(pageCount: Int, geometry: (Int) -> PageGeometry, aspect: CGFloat) -> StampPlacement {
         let lastPage = max(pageCount - 1, 0)
         let page: Int

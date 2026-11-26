@@ -1,7 +1,7 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// «General»: interface language, where the signed copy goes and how it is named.
+/// "General": interface language, where the signed copy goes and how it is named.
 struct GeneralTab: View {
     @Bindable var settings: AppSettings
     /// The choice this run started with: the note about the restart shows once the choice differs from it.

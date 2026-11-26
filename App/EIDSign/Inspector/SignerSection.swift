@@ -2,8 +2,8 @@ import EIDSignAppModel
 import EIDSignCore
 import SwiftUI
 
-/// «Signer»: a coloured dot, the name and the issuer with the validity, or what is missing (card, driver). With more
-/// than one identity on the card there is a picker. A driver problem offers «Settings…», like the start window.
+/// "Signer": a coloured dot, the name and the issuer with the validity, or what is missing (card, driver). With more
+/// than one identity on the card there is a picker. A driver problem offers "Settings…", like the start window.
 struct SignerSection: View {
     @Bindable var session: DocumentSession
     @Environment(AppModel.self) private var app

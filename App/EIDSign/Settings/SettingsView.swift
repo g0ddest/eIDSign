@@ -3,8 +3,8 @@ import SwiftUI
 
 enum SettingsTab: Hashable { case general, signing, card }
 
-/// The Settings window (spec UI §6): General, Signing and Card tabs. The selected tab lives in `AppModel.settingsTab`,
-/// so «Settings…» links elsewhere in the app can open the window on the right one.
+/// The Settings window: General, Signing and Card tabs. The selected tab lives in `AppModel.settingsTab`,
+/// so "Settings…" links elsewhere in the app can open the window on the right one.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
@@ -32,7 +32,7 @@ struct SettingsView: View {
 
 /// A text field that edits a draft held by the caller: the value is saved on Return or when the field loses focus, and
 /// only if it is valid (`AppSettings` itself reverts an invalid value, so a field bound to it directly couldn't be
-/// edited). While the draft is invalid the red error (guidance O7) shows under the field and the saved value stays as
+/// edited). While the draft is invalid the red error shows under the field and the saved value stays as
 /// it was. The error belongs to this view, and once shown it leaves the layout only when a value is saved: a row that
 /// disappears while the person is typing makes the form take the focus from the field.
 struct DraftField: View {

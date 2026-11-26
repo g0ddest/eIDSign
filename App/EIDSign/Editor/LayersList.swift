@@ -1,8 +1,8 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// The selected template's layers, top to bottom (spec UI §5), selected together with the canvas. A row can be dragged
-/// to another place; «Выше» / «Ниже» move the selected layer by one and «…» (also the row's context menu) brings it to
+/// The selected template's layers, top to bottom, selected together with the canvas. A row can be dragged
+/// to another place; "Move Up" / "Move Down" move the selected layer by one and "…" (also the row's context menu) brings it to
 /// the front or sends it to the back. Each is one undo step. A layer with a problem (a missing image, a QR code too
 /// long) shows a warning sign.
 struct LayersList: View {
@@ -123,8 +123,8 @@ private struct LayerRow: View {
 }
 
 extension LayerInfo {
-    /// The layer's caption in the list and on the canvas: a text's first line, an image's file name, «Рамка»,
-    /// «Линия», «QR-код».
+    /// The layer's caption in the list and on the canvas: a text's first line, an image's file name, "Frame",
+    /// "Line", "QR Code".
     var displayTitle: String {
         switch kind {
         case .text, .image: title

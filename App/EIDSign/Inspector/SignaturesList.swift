@@ -1,7 +1,7 @@
 import EIDSignCore
 import SwiftUI
 
-/// «Signatures in the document»: who signed and when, as the file says; nothing is validated here.
+/// "Signatures in the document": who signed and when, as the file says; nothing is validated here.
 struct SignaturesList: View {
     let signatures: [ExistingSignature]
 

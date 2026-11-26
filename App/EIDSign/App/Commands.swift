@@ -12,7 +12,7 @@ struct EIDSignCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
-            // R14: a menu key equivalent works in any keyboard layout, unlike a key press handler.
+            // A menu key equivalent works in any keyboard layout, unlike a key press handler.
             Button("Duplicate") { templateEditor?.duplicate() }
                 .keyboardShortcut("d", modifiers: .command)
                 .disabled(templateEditor?.canDuplicate != true)

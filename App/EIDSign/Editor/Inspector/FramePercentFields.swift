@@ -2,7 +2,7 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// «Положение и размер, % холста»: X, Y, W, H of the element in % of the canvas with two decimals (1 pt is 0.51 % of
+/// "Position and Size, % of Canvas": X, Y, W, H of the element in % of the canvas with two decimals (1 pt is 0.51 % of
 /// a 196 pt width). The frame goes through canvas points, so width and height keep `minimumElementSize`.
 struct FramePercentFields: View {
     let editor: ElementEditor

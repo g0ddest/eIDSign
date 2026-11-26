@@ -3,7 +3,7 @@ import SwiftASN1
 import Testing
 @testable import EIDSignCore
 
-/// R27: SHA-256 CertID first (STISC answers `unknown` to SHA-1 CertIDs), SHA-1 fallback.
+/// SHA-256 CertID first (STISC answers `unknown` to SHA-1 CertIDs), SHA-1 fallback.
 struct OCSPCertIDTests {
     static let url = URL(string: "http://mdtrustca.ocsp.pki.md")!
     static let sha1OID: ASN1ObjectIdentifier = [1, 3, 14, 3, 2, 26]

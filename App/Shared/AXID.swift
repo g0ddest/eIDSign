@@ -28,7 +28,7 @@ enum AXID {
         static let openAnother = "doc.openAnother"
         /// The thumbnail strip (the sidebar's scroll view).
         static let thumbnails = "doc.thumbnails"
-        /// The thumbnail of page `page` (1-based, as in «стр. N из M»). Label «стр. N из M»; the current page is selected.
+        /// The thumbnail of page `page` (1-based, as in "page N of M"). Label "page N of M"; the current page is selected.
         static func thumbnail(page: Int) -> String { "doc.thumbnail.\(page)" }
     }
 
@@ -47,11 +47,11 @@ enum AXID {
         static let signatures = "inspector.signatures"
         /// The inspector's scroll view; the bottom block (blocker and output line) sits outside it.
         static let scroll = "inspector.scroll"
-        /// The «Settings…» link in the signer section (driver problems).
+        /// The "Settings…" link in the signer section (driver problems).
         static let openSettings = "inspector.openSettings"
-        /// Grey line under «Visible / Invisible»: how to move and resize the stamp (G10).
+        /// Grey line under "Visible / Invisible": how to move and resize the stamp.
         static let moveHint = "inspector.moveHint"
-        /// Grey line shown while there is no card: the stamp carries a sample name (TM4, G9).
+        /// Grey line shown while there is no card: the stamp carries a sample name.
         static let sampleNameHint = "inspector.sampleNameHint"
         static func template(_ index: Int) -> String { "inspector.template.\(index)" }
     }
@@ -63,17 +63,17 @@ enum AXID {
         static let pin = "sheet.pin"
         /// The attempts warning above the PIN field (few attempts left, last attempt); absent for the normal hint.
         static let hint = "sheet.hint"
-        /// The calm line under the PIN field: «PIN никуда не сохраняется.».
+        /// The calm line under the PIN field: "The PIN is never stored.".
         static let pinNote = "sheet.pinNote"
-        /// In place of the calm line: why «Подписать» is unavailable while the sheet is open (G12).
+        /// In place of the calm line: why "Sign" is unavailable while the sheet is open.
         static let blocker = "sheet.blocker"
         /// A message: a wrong or rejected PIN, the locked PIN, a timestamp failure, a failure.
         static let message = "sheet.message"
-        /// Technical details in small type (English diagnostics, A5).
+        /// Technical details in small type (English diagnostics).
         static let details = "sheet.details"
-        /// The steps; label: one line per step, «<title> — готово / идёт / ожидает».
+        /// The steps; label: one line per step, "<title> — done / in progress / waiting".
         static let progress = "sheet.progress"
-        /// Under the steps while the card is in use: «Не вынимайте карту…» (G13).
+        /// Under the steps while the card is in use: "Don't remove the card…".
         static let keepCard = "sheet.keepCard"
         static let sign = "sheet.sign"
         static let cancel = "sheet.cancel"
@@ -88,11 +88,11 @@ enum AXID {
         static let banner = "result.banner"
         static let reveal = "result.reveal"
         static let signAnother = "result.signAnother"
-        /// «Добавить подпись»: only in the window of the signed file itself.
+        /// "Add Signature": only in the window of the signed file itself.
         static let addSignature = "result.addSignature"
-        /// The «Settings…» link of the banner when long-term validation is off (L3).
+        /// The "Settings…" link of the banner when long-term validation is off.
         static let openSettings = "result.openSettings"
-        /// Under the banner: the stamp sits on a rotated page (A10).
+        /// Under the banner: the stamp sits on a rotated page.
         static let rotatedNote = "result.rotatedNote"
     }
 
@@ -117,7 +117,7 @@ enum AXID {
         static let cardState = "settings.cardState"
         static let reader = "settings.reader"
         static let signer = "settings.signer"
-        /// «не заблокирован / мало попыток / последняя попытка / заблокирован».
+        /// "not blocked / few attempts left / last attempt / blocked".
         static let pinState = "settings.pinState"
         /// The `CardStatusLine` of the card tab.
         static let cardLine = "settings.cardLine"
@@ -132,8 +132,8 @@ enum AXID {
         static let newTemplate = "editor.newTemplate"
         static let deleteTemplate = "editor.deleteTemplate"
         static let duplicateTemplate = "editor.duplicateTemplate"
-        /// «…» under the template list: «Сделать шаблоном по умолчанию» (`makeDefault`), «Восстановить стандартные
-        /// шаблоны» (`restoreDefaults`).
+        /// "…" under the template list: "Make Default Template" (`makeDefault`), "Restore Default Templates"
+        /// (`restoreDefaults`).
         static let templateMenu = "editor.templateMenu"
         static let makeDefault = "editor.makeDefault"
         static let restoreDefaults = "editor.restoreDefaults"
@@ -148,7 +148,7 @@ enum AXID {
         static let layers = "editor.layers"
         static let layerUp = "editor.layerUp"
         static let layerDown = "editor.layerDown"
-        /// «…» under the layer list: «На передний план» (`bringToFront`), «На задний план» (`sendToBack`).
+        /// "…" under the layer list: "Bring to Front" (`bringToFront`), "Send to Back" (`sendToBack`).
         static let layerMenu = "editor.layerMenu"
         static let bringToFront = "editor.bringToFront"
         static let sendToBack = "editor.sendToBack"
@@ -156,7 +156,7 @@ enum AXID {
         static let canvas = "editor.canvas"
         static let addText = "editor.addText"
         static let addImage = "editor.addImage"
-        /// The items of «+ Картинка»: «Из файла…» and «Герб».
+        /// The items of "+ Image": "From File…" and "Coat of Arms".
         static let addImageFile = "editor.addImageFile"
         static let addEmblem = "editor.addEmblem"
         static let addShape = "editor.addShape"
@@ -169,18 +169,18 @@ enum AXID {
         static let canvasWidth = "editor.canvasWidth"
         static let canvasHeight = "editor.canvasHeight"
         static let done = "editor.done"
-        /// «Данные для превью»: the segments «С карты» / «Пример»; «С карты» is inactive without a card.
+        /// "Preview data": the segments "From Card" / "Sample"; "From Card" is inactive without a card.
         static let previewSource = "editor.previewSource"
-        /// The inspector's warning lines for the selected element (S5, S8, a QR code too long, a missing or damaged
+        /// The inspector's warning lines for the selected element (text that does not fit, a missing font, a QR code too long, a missing or damaged
         /// image, naming the file); absent when there are none. Label: the lines.
         static let warnings = "editor.warnings"
         /// The selected text element's text (a multi-line text view).
         static let text = "editor.text"
         static let fontFamily = "editor.fontFamily"
-        /// Value: the size in pt, «.» as the decimal separator (as every number field of the inspector).
+        /// Value: the size in pt, "." as the decimal separator (as every number field of the inspector).
         static let fontSize = "editor.fontSize"
         static let fit = "editor.fit"
-        /// «Межстрочный интервал, pt»; empty means automatic.
+        /// "Line Spacing, pt"; empty means automatic.
         static let lineSpacing = "editor.lineSpacing"
         static let kerning = "editor.kerning"
         static let bold = "editor.bold"
@@ -204,12 +204,12 @@ enum AXID {
         static let templateName = "editor.templateName"
         static let templateReason = "editor.templateReason"
         static let templateLocation = "editor.templateLocation"
-        /// «Сделать шаблоном по умолчанию» in the inspector (nothing selected); inactive for the default template.
+        /// "Make Default Template" in the inspector (nothing selected); inactive for the default template.
         static let templateMakeDefault = "editor.templateMakeDefault"
-        /// A row of the template list; index in `TemplateLibrary.templates`. Label: the name, plus «по умолч.» for the default.
+        /// A row of the template list; index in `TemplateLibrary.templates`. Label: the name, plus "default" for the default.
         static func template(_ index: Int) -> String { "editor.template.\(index)" }
-        /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`). Label: its caption; value: «Есть
-        /// предупреждение» when the layer has a problem (a missing image, a QR code too long).
+        /// A row of the layer list, top to bottom (`TemplateEditorModel.layers`). Label: its caption; value: "Has a
+        /// warning" when the layer has a problem (a missing image, a QR code too long).
         static func layer(_ index: Int) -> String { "editor.layer.\(index)" }
         /// An element on the canvas; index as in `layer(_:)`.
         static func element(_ index: Int) -> String { "editor.element.\(index)" }

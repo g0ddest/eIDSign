@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «‹ стр. N из M ›», «− 100% +» and the main button. Each element is a View of its own: the observation of the
+/// "‹ page N of M ›", "− 100% +" and the main button. Each element is a View of its own: the observation of the
 /// model is only reliable inside a View body (a ToolbarContent body did not refresh when the page or zoom changed),
 /// and one View per item keeps each accessibility identifier on its own element.
 struct DocumentToolbar: ToolbarContent {
@@ -19,7 +19,7 @@ struct DocumentToolbar: ToolbarContent {
     }
 }
 
-/// «‹ стр. N из M ›»; nothing at all for a document without pages, so no empty pill is drawn.
+/// "‹ page N of M ›"; nothing at all for a document without pages, so no empty pill is drawn.
 private struct PageNavigator: View {
     let model: DocumentWindowModel
 

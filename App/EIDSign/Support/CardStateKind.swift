@@ -3,27 +3,27 @@ import EIDSignAppModel
 import EIDSignCore
 
 /// The one classification of "what is the state of the driver and the card", computed once from the model's values.
-/// The start window's line, the inspector's signer section and the Settings card tab each map it to their own texts
-/// (guidance C0-C7, D1-D3); none of them repeats the gate, the order of the checks or the tones.
+/// The start window's line, the inspector's signer section and the Settings card tab each map it to their own texts;
+/// none of them repeats the gate, the order of the checks or the tones.
 enum CardStateKind: Equatable {
-    /// C0: the first poll after (re)choosing the driver hasn't finished.
+    /// The first poll after (re)choosing the driver hasn't finished.
     case checking
-    /// D1.
+    /// No driver was found.
     case driverNotFound
-    /// D3: the file chosen in Settings is gone.
+    /// The file chosen in Settings is gone.
     case driverFileMissing
-    /// D2.
+    /// The driver was found but did not load.
     case driverFailed
     case noCard
-    /// A card was just inserted; its certificates are being read (never «insert the card» meanwhile).
+    /// A card was just inserted; its certificates are being read (never "insert the card" meanwhile).
     case reading
     case noCertificate
     case readError(SigningProviderError)
-    /// C4: the expiry is reported before a locked PIN.
+    /// The expiry is reported before a locked PIN.
     case certificateExpired(CardInfo, SigningIdentity)
-    /// C7.
+    /// The PIN is locked.
     case pinLocked(CardInfo, SigningIdentity?)
-    /// C6.
+    /// A card with a signing identity: ready to sign.
     case ready(CardInfo, SigningIdentity)
     /// A card whose token yielded no identity to judge (the caller has none).
     case cardWithoutIdentity(CardInfo)
@@ -71,7 +71,7 @@ enum CardStateKind: Equatable {
         }
     }
 
-    /// The state is a driver problem, so the screen offers «Settings…».
+    /// The state is a driver problem, so the screen offers "Settings…".
     var offersSettings: Bool {
         switch self {
         case .driverNotFound, .driverFileMissing, .driverFailed: true

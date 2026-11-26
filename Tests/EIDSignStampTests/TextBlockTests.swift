@@ -85,7 +85,7 @@ import Testing
         let noReason = data(reason: "", location: "Moldova")
         #expect(t.plainText(data: noReason) == "Signed by Ion Popescu\nLocation: Moldova\nMOLDOVA")
 
-        // Drawn as if the Reason line was never there: «Location» takes the second row.
+        // Drawn as if the Reason line was never there: "Location" takes the second row.
         let collapsed = render(t, data: noReason)
         let without = render(
             textTemplate(block.with(text: "Signed by {name}\nLocation: {location}\nMOLDOVA"), frame: frame), data: noReason)
@@ -94,7 +94,7 @@ import Testing
         let bands = StampTestEnv.inkBands(collapsed)
         #expect(full.count == 4 && bands.count == 3)
         if full.count == 4, bands.count == 3 {
-            // «Reason: Test» and «Location: Moldova» sit on the baseline (no descenders): their bottoms give the pitch.
+            // "Reason: Test" and "Location: Moldova" sit on the baseline (no descenders): their bottoms give the pitch.
             let pitch = full[2].bottom - full[1].bottom
             #expect(bands[1].top == full[2].top - pitch && bands[1].bottom == full[1].bottom)
             #expect(bands[1].left == full[2].left && bands[1].right == full[2].right)
@@ -183,7 +183,7 @@ import Testing
         let closed = StampTestEnv.inkBands(render(linesOnly(t), data: noReason))
         #expect(full.count == 4 && closed.count == 3)
         guard full.count == 4, closed.count == 3 else { return }
-        // «Location: Moldova» sits one 9.5 pt row (57 px) higher: where «Reason: …» was.
+        // "Location: Moldova" sits one 9.5 pt row (57 px) higher: where "Reason: …" was.
         #expect(abs(closed[2].top - (full[3].top - 57)) <= 1 && abs(closed[2].bottom - (full[3].bottom - 57)) <= 1)
         #expect(closed[2].left == full[3].left && closed[2].right == full[3].right)
         #expect(closed[0] == full[0] && closed[1] == full[1])
@@ -226,7 +226,7 @@ import Testing
         t.elements[0].content = .text(content)
         #expect(t.textOverflowIDs(data: values) == [id])
         // The built-in MoldSign fits with ordinary data. Its block is fit on with a fixed pitch: shortened to 30 pt,
-        // «Location» falls below the frame and is not drawn, so the block is flagged.
+        // "Location" falls below the frame and is not drawn, so the block is flagged.
         var moldSign = DefaultTemplates.makeMoldSign()
         let full = data(reason: "eIDSign Signature", location: "Moldova")
         #expect(moldSign.textOverflowIDs(data: full).isEmpty)

@@ -6,7 +6,7 @@ import XCTest
 @MainActor final class EditorListsTests: EIDSignUITestCase {
     private static let defaultNames = ["eIDSign", "Semnat electronic (ro)", "Подписано ЭП (ru)", "Digitally signed (en)"]
     private static let defaultSuffix = ", по умолч."
-    /// «Подписано ЭП (ru)»: four layers (dates, name, the heading, the frame).
+    /// "Подписано ЭП (ru)": four layers (dates, name, the heading, the frame).
     private static let ruTemplate = 2
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -22,8 +22,7 @@ import XCTest
         return condition()
     }
 
-    /// Launches (with `open` as a document window when given) and opens the editor through «Подпись → Редактор
-    /// шаблонов…»; `template`: the row to select (nil: the default, MoldSign).
+    /// Launches (with `open` as a document window when given) and opens the editor through "Signature → Template Editor…"; `template`: the row to select (nil: the default, eIDSign).
     private func openEditor(template: Int? = nil, open: URL? = nil, reset: Bool = true, rows: Int = 4,
                             line: UInt = #line) -> XCUIApplication {
         let app = launch(open: open, reset: reset)
@@ -56,7 +55,7 @@ import XCTest
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "editor.skipped."))
     }
 
-    /// The labels of the template rows, top to bottom (the default's ends with «, по умолч.»).
+    /// The labels of the template rows, top to bottom (the default's ends with ", default").
     private func templateLabels(_ app: XCUIApplication) -> [String] {
         (0..<templateRows(app).count).map { element(app, AXID.Editor.template($0)).label }
     }
@@ -83,7 +82,7 @@ import XCTest
         return canvas.exists ? canvas.label : ""
     }
 
-    /// Opens the menu `menu` («…» under a list) and clicks its item `title`.
+    /// Opens the menu `menu` ("…" under a list) and clicks its item `title`.
     private func menuItem(_ app: XCUIApplication, _ menu: String, _ title: String, line: UInt = #line) {
         element(app, menu).click()
         let item = app.menuItems[title].firstMatch
@@ -91,7 +90,7 @@ import XCTest
         item.click()
     }
 
-    /// Edit → Undo (R14: the menu item, not ⌘Z).
+    /// Edit → Undo (the menu item, not ⌘Z).
     private func undo(_ app: XCUIApplication, line: UInt = #line) {
         let item = editMenuItem(app, "undo:")
         XCTAssertTrue(item.isEnabled, "«Правка → Отменить» is inactive", line: line)
@@ -106,7 +105,7 @@ import XCTest
         XCTAssertTrue(waitUntil { row.isSelected }, "layer \(index) is not selected", line: line)
     }
 
-    /// The delete confirmation's button `title` («Удалить» / «Отмена»).
+    /// The delete confirmation's button `title` ("Delete" / "Cancel").
     private func dialogButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
         app.sheets.buttons[title].exists ? app.sheets.buttons[title] : app.dialogs.buttons[title].firstMatch
     }
@@ -166,14 +165,14 @@ import XCTest
         XCTAssertTrue(waitUntil { self.templateNames(app)[1] == "X" }, "names are \(templateNames(app))")
         XCTAssertFalse(element(app, AXID.Editor.templateRename).exists, "the rename field stayed")
 
-        // «⧉» while typing: the copy is named after the new name.
+        // "⧉" while typing: the copy is named after the new name.
         typeRename(app, row: 2, "Z")
         element(app, AXID.Editor.duplicateTemplate).click()
         XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
         XCTAssertEqual(Array(templateNames(app)[2...3]), ["Z", "Z (копия)"])
         XCTAssertTrue(element(app, AXID.Editor.template(3)).isSelected, "the copy is not selected")
 
-        // «+» while typing.
+        // "+" while typing.
         typeRename(app, row: 0, "W")
         element(app, AXID.Editor.newTemplate).click()
         XCTAssertTrue(waitUntil { self.templateRows(app).count == 6 }, "\(templateRows(app).count) templates listed")
@@ -283,7 +282,7 @@ import XCTest
         XCTAssertEqual(templateNames(app), Self.defaultNames)
         attachScreenshot(app, "editor-skipped-template")
 
-        // It can't be selected: MoldSign stays.
+        // It can't be selected: eIDSign stays.
         unreadable.click()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         XCTAssertFalse(unreadable.isSelected, "the skipped row is selected")

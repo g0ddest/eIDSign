@@ -1,7 +1,7 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// Above the page: a red banner for a document that cannot be signed (no stamp, «Подписать…» disabled), grey lines for
+/// Above the page: a red banner for a document that cannot be signed (no stamp, "Sign…" disabled), grey lines for
 /// existing signatures and PDF/A-1, and "Checking the document…" until the analysis is ready.
 struct DocumentBanners: View {
     let model: DocumentWindowModel

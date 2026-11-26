@@ -47,7 +47,7 @@ public actor CardMonitor {
     private var driverPath: String?             // the path `backend` was made from
     private var generation = 0                  // bumped by setDriver: a poll started earlier is discarded
     private var knownTokens: [TokenKey]?        // token set the cached identities belong to
-    private var failedTokens: [TokenKey]?       // token set whose identities failed to read: no «reading» again for it
+    private var failedTokens: [TokenKey]?       // token set whose identities failed to read: no "reading" again for it
     private var revision = 0                    // bumped by every published change
     private var cachedIdentities: [SigningIdentity] = []
     private var pauseCount = 0
@@ -218,7 +218,7 @@ public actor CardMonitor {
         if key != knownTokens {
             guard started == generation else { return state }
             // Until the identities arrive; not again for a token set whose read failed (each poll retries it, and the
-            // line would flip between «reading» and the error every second).
+            // line would flip between "reading" and the error every second).
             if key != failedTokens { update(.reading(tokenLabel: slots[0].token.label)) }
             let identities: [SigningIdentity]
             do {

@@ -1,7 +1,7 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// One line about the card: a coloured dot, the state text and, for a driver problem, the «Settings…» button.
+/// One line about the card: a coloured dot, the state text and, for a driver problem, the "Settings…" button.
 /// The texts come from `Messages.cardLine`; the start window and the Settings card tab both show this view.
 struct CardStatusLine: View {
     @Environment(AppModel.self) private var model

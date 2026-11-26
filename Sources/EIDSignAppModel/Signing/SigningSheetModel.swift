@@ -5,7 +5,7 @@ import Observation
 /// The state machine behind the signing sheet.
 ///
 /// Card safety, in force everywhere in this file:
-/// - the PIN lives in `pin` (the SecureField binding) only until «Подписать»; then it becomes bytes in a `PinBox`
+/// - the PIN lives in `pin` (the SecureField binding) only until "Sign"; then it becomes bytes in a `PinBox`
 ///   and the field is cleared;
 /// - the bytes reach the core at most once and are wiped on every exit path;
 /// - nothing is ever retried automatically: a wrong PIN returns to the sheet with an empty field;

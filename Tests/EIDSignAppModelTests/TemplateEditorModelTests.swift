@@ -505,13 +505,13 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
         model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
-        let names = try #require(model.draft?.elements[2].id)   // «{name}» line over the frame
+        let names = try #require(model.draft?.elements[2].id)   // "{name}" line over the frame
         #expect(model.element(at: CGPoint(x: 100, y: 35)) == names)
         #expect(model.element(at: CGPoint(x: 2, y: 2)) == model.draft?.elements[0].id)
         #expect(model.element(at: CGPoint(x: 500, y: 500)) == nil)
     }
 
-    /// Types «Sunt de acord» into the first text element of the selected template as a preview (not ended).
+    /// Types "Sunt de acord" into the first text element of the selected template as a preview (not ended).
     private func typePreview(_ model: TemplateEditorModel) throws -> Int {
         let index = try #require(model.draft?.elements.firstIndex { textOf($0) != nil })
         model.preview { template in
@@ -665,11 +665,11 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
                                       identities: [.fake(cn: "Ion Popescu B")], pinHint: .normal, pinLocked: false)))
         #expect(model.previewData.name == "Ion Popescu B")   // the cached identity values follow the card
         env.card.apply(.noCard)
-        #expect(model.previewSource == .sample && model.previewData.name == "Ion Popescu")   // R13: falls back
+        #expect(model.previewSource == .sample && model.previewData.name == "Ion Popescu")   // Falls back
     }
 
-    /// R13: until the person chooses, the source follows the card; without a card it is the sample, and a choice of
-    /// «С карты» comes back with the card.
+    /// Until the person chooses, the source follows the card; without a card it is the sample, and a choice of
+    /// "From Card" comes back with the card.
     @Test func previewSourceFollowsTheCardUntilChosen() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let card = CardState.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
@@ -695,7 +695,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.previewSource == .card)     // the choice comes back with the card
     }
 
-    /// R11: ↶ with typing in progress undoes the typing (saved first as one step), not the step before it; ↷ brings
+    /// ↶ with typing in progress undoes the typing (saved first as one step), not the step before it; ↷ brings
     /// the typing back.
     @Test func undoEndsAPendingPreviewFirst() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
@@ -727,7 +727,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(try env.onDisk(id).name != "Renamed" && !env.undo.canUndo)
     }
 
-    /// R11: ↷ with typing in progress keeps the typing (a new step, which ends the redo history).
+    /// ↷ with typing in progress keeps the typing (a new step, which ends the redo history).
     @Test func redoEndsAPendingPreviewFirst() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
@@ -829,7 +829,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.draft?.elements.first { $0.id == id } == before)
     }
 
-    /// R18: a colour dragged in the colour panel is previewed change by change and saved as one step.
+    /// A colour dragged in the colour panel is previewed change by change and saved as one step.
     @Test func colourPreviewsEndAsOneStep() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
@@ -880,7 +880,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.saveError == nil && model.draft?.name == "Kept")
     }
 
-    /// R12: the editor's alert clears the error when it is dismissed.
+    /// The editor's alert clears the error when it is dismissed.
     @Test func saveErrorIsClearedWhenDismissed() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()
@@ -892,7 +892,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.saveError == nil)
     }
 
-    /// Final review Important #1: typing that can't be saved when the person switches template is reported (R12),
+    /// Typing that can't be saved when the person switches template is reported,
     /// not cleared by the switch.
     @Test func switchingTemplateWithFailedSaveKeepsError() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
@@ -911,7 +911,7 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(!env.undo.canUndo)
     }
 
-    /// «Готово» asks whether the typing was saved: false when it could not be (`saveError` says why).
+    /// "Done" asks whether the typing was saved: false when it could not be (`saveError` says why).
     @Test func endPreviewReportsWhetherItSaved() throws {
         let env = try EditorEnv(); defer { env.cleanup() }
         let model = env.model()

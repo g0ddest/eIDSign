@@ -13,9 +13,9 @@ public struct StampAppearance: @unchecked Sendable {
 
 public struct SignatureFieldSpec: Sendable {
     public var pageIndex: Int
-    /// В пользовательском пространстве страницы (без учёта /Rotate); nil = невидимая подпись.
+    /// In the user space of the page (ignoring /Rotate); nil = an invisible signature.
     public var rect: CGRect?
-    /// Обязателен при rect != nil; изображение в той ориентации, в какой страница видна на экране.
+    /// Required when rect != nil; the image in the orientation in which the page is visible on screen.
     public var appearance: StampAppearance?
     public var signerName: String
     public var reason: String?

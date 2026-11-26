@@ -2,7 +2,7 @@ import EIDSignAppModel
 import SwiftUI
 
 /// The right-hand column of the document window, top to bottom: signer, visibility, template, reason and location,
-/// the signatures already in the file. The reason «Sign…» is unavailable and the output name sit below, outside the
+/// the signatures already in the file. The reason "Sign…" is unavailable and the output name sit below, outside the
 /// scroll view, so they never scroll away.
 struct SigningInspector: View {
     let model: DocumentWindowModel
@@ -72,7 +72,7 @@ struct HintLine: View {
     }
 }
 
-/// «Visible / Invisible» and the grey lines under it: how to move the stamp (G10) and why the name is a sample (G9).
+/// "Visible / Invisible" and the grey lines under it: how to move the stamp and why the name is a sample.
 private struct VisibilitySection: View {
     @Bindable var session: DocumentSession
     @Environment(AppModel.self) private var app
@@ -88,7 +88,7 @@ private struct VisibilitySection: View {
             .labelsHidden()
             .accessibilityIdentifier(AXID.Inspector.visibility)
             // An unsignable document has no stamp to move; and until the first card poll has finished nothing is said
-            // about the card (G7), so "no card" does not flash at launch.
+            // about the card, so "no card" does not flash at launch.
             if session.isVisible {
                 HintLine(text: String(localized: "Drag the stamp to move it, drag a corner to resize; double-click the page to move it there."),
                          identifier: AXID.Inspector.moveHint)
@@ -101,8 +101,8 @@ private struct VisibilitySection: View {
     }
 }
 
-/// An empty field means the template's value, which is also the placeholder; «optional» when the template has none.
-/// «Leave Out» takes the value out of the signature altogether.
+/// An empty field means the template's value, which is also the placeholder; "optional" when the template has none.
+/// "Leave Out" takes the value out of the signature altogether.
 private struct ReasonLocationSection: View {
     @Bindable var session: DocumentSession
 
@@ -149,7 +149,7 @@ private struct BottomBlock: View {
     @Environment(AppModel.self) private var app
 
     /// Until the first card poll has finished only a document problem is named: the card blockers would say "insert the
-    /// card" for a card that is merely not read yet (G7).
+    /// card" for a card that is merely not read yet.
     private var shownBlocker: SignBlocker? {
         guard let first = session.blockers.first else { return nil }
         if case .document = first { return first }

@@ -1,5 +1,5 @@
 import Foundation
-import EIDSignCore   // deliberately not @testable: these calls must compile against the public API, as plan 2's app will
+import EIDSignCore   // deliberately not @testable: these calls must compile against the public API, as the app will
 import Testing
 
 /// Core API the app consumes; compiled without `@testable`, so a lost `public` fails the build.

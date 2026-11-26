@@ -70,7 +70,7 @@ public enum StampRenderer {
 
     /// Whether `text` fits a QR code: CIQRCodeGenerator (error correction M) returns an image for it.
     /// Empty text gives true (the generator encodes it), yet the renderer draws nothing for an empty QR; the editor
-    /// treats «empty» on its own.
+    /// treats "empty" on its own.
     public static func canEncodeQR(_ text: String) -> Bool {
         QRDrawing.symbol(text: text) != nil
     }

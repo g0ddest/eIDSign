@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 import EIDSignCore
 
-/// Видимое пространство страницы: начало — левый нижний угол видимой страницы (CropBox после /Rotate),
-/// x вправо, y вверх, pt.
+/// The visible space of a page: the origin is the bottom-left corner of the visible page (CropBox after /Rotate),
+/// x to the right, y up, in pt.
 public struct PageGeometry: Sendable, Equatable {
     public let cropBox: CGRect
     public let rotation: Int   // 0/90/180/270
@@ -21,7 +21,7 @@ public struct PageGeometry: Sendable, Equatable {
         rotation % 180 == 0 ? cropBox.size : CGSize(width: cropBox.height, height: cropBox.width)
     }
 
-    /// Прямоугольник в видимом пространстве → в пространстве страницы без поворота (`SignatureFieldSpec.rect`).
+    /// A rectangle in the visible space → in the unrotated page space (`SignatureFieldSpec.rect`).
     public func pageRect(fromVisible r: CGRect) -> CGRect {
         Self.rect(through: pagePoint, r.origin, CGPoint(x: r.maxX, y: r.maxY))
     }

@@ -6,9 +6,9 @@ import XCTest
 /// the canvas are "x X; y Y; w W; h H" in points (see EditorCanvasTests). Texts are the Russian ones (the tests launch
 /// in ru).
 @MainActor final class EditorInspectorTests: EIDSignUITestCase {
-    /// «Semnat electronic (ro)»: frame, «Semnat electronic de», «{name}», «Data: {date} {time}»; 200 × 70 pt.
+    /// "Semnat electronic (ro)": frame, "Semnat electronic de", "{name}", "Data: {date} {time}"; 200 × 70 pt.
     private static let roTemplate = 1
-    /// «Подписано ЭП (ru)»: frame, «Подписано электронной подписью», «{name}», «Дата: {date} {time}»; 200 × 70 pt.
+    /// "Подписано ЭП (ru)": frame, "Подписано электронной подписью", "{name}", "Дата: {date} {time}"; 200 × 70 pt.
     private static let ruTemplate = 2
     private static let ruDateLine = "Дата: {date} {time}"
     private static let textDoesNotFit = "Текст не помещается в рамку — увеличьте рамку или включите «Вписать в рамку»"
@@ -26,8 +26,7 @@ import XCTest
         return condition()
     }
 
-    /// Launches (with `open` as a document window when given) and opens the editor through «Подпись → Редактор
-    /// шаблонов…»; `template`: the row to select (nil: the default, MoldSign).
+    /// Launches (with `open` as a document window when given) and opens the editor through "Signature → Template Editor…"; `template`: the row to select (nil: the default, eIDSign).
     private func openEditor(template: Int? = ruTemplate, open: URL? = nil, reset: Bool = true,
                             line: UInt = #line) -> XCUIApplication {
         let app = launch(open: open, reset: reset)
@@ -105,7 +104,7 @@ import XCTest
     }
 
     /// Replaces the whole content of a one-line field and presses Return. ⌘A is a ⌘-letter shortcut, which typeKey
-    /// can't deliver under a non-Latin input source (R14): the arrows select instead.
+    /// can't deliver under a non-Latin input source: the arrows select instead.
     private func enter(_ text: String, into id: String, in app: XCUIApplication, line: UInt = #line) {
         let field = element(app, id)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no field \(id)", line: line)
@@ -266,8 +265,8 @@ import XCTest
         XCTAssertEqual(box(app, index, "w"), 176, "X changed the width")
         enter("10.25", into: AXID.Editor.frameX, in: app)
         XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.frameX) == "10.25" }, "X shows '\(value(app, AXID.Editor.frameX))'")
-        // Height with a decimal. (A typed «,» can't be tested: under the non-Latin input source XCUITest delivers it
-        // as ⌘, and opens Settings — the same limit as R14.)
+        // Height with a decimal. (A typed "," can't be tested: under the non-Latin input source XCUITest delivers it
+        // as ⌘, and opens Settings — the same limit as for ⌘-letter shortcuts.)
         enter("30.5", into: AXID.Editor.frameH, in: app)
         XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.frameH) == "30.5" }, "H shows '\(value(app, AXID.Editor.frameH))'")
     }
@@ -341,7 +340,7 @@ import XCTest
                       "no QR warning: '\(warnings.exists ? warnings.label : "")'")
     }
 
-    /// R18: a drag in the colour panel (many colours) is one undo step.
+    /// A drag in the colour panel (many colours) is one undo step.
     func testColourDragIsOneUndoStep() {
         let app = openEditor()
         select("{name}", in: app)
@@ -403,7 +402,7 @@ import XCTest
 
     // MARK: Text that is not a value
 
-    /// Final review T5: a field left with text that is not a value shows the value from before the typing — not the
+    /// A field left with text that is not a value shows the value from before the typing — not the
     /// last half-typed one — and adds no undo step.
     func testInvalidTextRestoresTheValueBeforeTyping() {
         let app = openEditor()
@@ -413,7 +412,7 @@ import XCTest
         let x = element(app, AXID.Editor.frameX)
         x.click()
         x.typeKey(.rightArrow, modifierFlags: .command)
-        x.typeKey(.delete, modifierFlags: [])   // «4»: 4 % previewed
+        x.typeKey(.delete, modifierFlags: [])   // "4": 4 % previewed
         x.typeKey(.delete, modifierFlags: [])   // empty: not a value
         element(app, AXID.Editor.frameY).click()   // X loses focus
         XCTAssertTrue(waitUntil { self.value(app, AXID.Editor.frameX) == "42" }, "X shows '\(value(app, AXID.Editor.frameX))'")
@@ -425,7 +424,7 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
     }
 
-    // MARK: R15
+    // MARK: Edits are reported only after typing
 
     /// A focused field that the person has not edited since the last change leaves an undo alone when it loses focus.
     func testFocusedFieldKeepsAnUndo() {

@@ -4,7 +4,7 @@ import XCTest
 /// An element's value is "x X; y Y; w W; h H" in points of the base canvas, rounded, plus "; overflow" when it reaches
 /// outside the canvas. Texts are the Russian ones (the tests launch in ru).
 @MainActor final class EditorCanvasTests: EIDSignUITestCase {
-    /// «Подписано ЭП (ru)», 200 × 70 pt: frame, «Подписано электронной подписью», «{name}», «Дата: {date} {time}».
+    /// "Подписано ЭП (ru)", 200 × 70 pt: frame, "Подписано электронной подписью", "{name}", "Дата: {date} {time}".
     private static let ruTemplate = 2
 
     private struct Box: Equatable {
@@ -25,7 +25,7 @@ import XCTest
         return condition()
     }
 
-    /// Launches and opens the editor through «Подпись → Редактор шаблонов…»; `template`: the row to select.
+    /// Launches and opens the editor through "Signature → Template Editor…"; `template`: the row to select.
     private func openEditor(template: Int? = ruTemplate, importFile: URL? = nil, line: UInt = #line) -> XCUIApplication {
         let app = launch(importFile: importFile)
         XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window", line: line)
@@ -92,7 +92,7 @@ import XCTest
         start.click(forDuration: 0.2, thenDragTo: start.withOffset(offset))
     }
 
-    /// Clicks the «{name}» text of the ru template and returns its index.
+    /// Clicks the "{name}" text of the ru template and returns its index.
     private func selectName(_ app: XCUIApplication, line: UInt = #line) -> Int {
         guard let index = index(of: "{name}", in: app) else {
             XCTFail("no «{name}» on the canvas", line: line)
@@ -229,7 +229,7 @@ import XCTest
         XCTAssertEqual(copy.x, before.x + 4)
         XCTAssertEqual(copy.y, before.y + 4)
         XCTAssertEqual(box(app, original + 1), before, "the original moved")
-        // Nothing selected: «Дублировать» is inactive.
+        // Nothing selected: "Duplicate" is inactive.
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitUntil { !self.canvasElement(app, original).isSelected })
         XCTAssertFalse(editMenuItem(app, "Дублировать").isEnabled, "«Правка → Дублировать» is active without a selection")
@@ -274,7 +274,7 @@ import XCTest
         XCTAssertTrue(canvasElement(app, 0).isSelected, "the new image is not selected")
     }
 
-    /// Final review Minor: the image is stored but the template can't be saved (an unreadable list): one alert, the
+    /// The image is stored but the template can't be saved (an unreadable list): one alert, the
     /// save error, not a second one about the image as well.
     func testStoredImageWithFailedSaveShowsOneAlert() throws {
         let app = openEditor(importFile: testImage(name: "sig"))
@@ -291,7 +291,7 @@ import XCTest
     }
 
     func testAddEmblem() {
-        let app = openEditor(template: nil)   // MoldSign
+        let app = openEditor(template: nil)   // eIDSign
         let count = elementCount(app)
         toolbarMenuItem(app, AXID.Editor.addImage, "Герб")
         XCTAssertTrue(waitUntil { self.elementCount(app) == count + 1 }, "«Герб» added nothing")

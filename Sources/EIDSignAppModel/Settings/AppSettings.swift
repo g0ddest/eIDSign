@@ -6,7 +6,7 @@ public enum SaveLocation: String, Codable, Sendable, CaseIterable { case nextToO
 public enum TimestampFailurePolicy: String, Codable, Sendable, CaseIterable { case ask, continueWithout }
 public enum InterfaceLanguage: String, Codable, Sendable, CaseIterable { case system, ru, ro, en }
 
-/// Настройки пользователя в `UserDefaults`; ключи — имена свойств. Недопустимые значения не сохраняются.
+/// User settings in `UserDefaults`; the keys are the property names. Invalid values are not saved.
 @MainActor @Observable
 public final class AppSettings {
     public static let defaultTSA = "http://tsp.pki.gov.md/moldsign2/"
@@ -15,7 +15,7 @@ public final class AppSettings {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let languageDefaults: UserDefaults
 
-    /// `set` пишет `AppleLanguages = [код]` в `languageDefaults`; `.system` удаляет ключ.
+    /// `set` writes `AppleLanguages = [code]` to `languageDefaults`; `.system` removes the key.
     public var language: InterfaceLanguage {
         didSet {
             defaults.set(language.rawValue, forKey: "language")
@@ -44,11 +44,11 @@ public final class AppSettings {
     public var timestampFailurePolicy: TimestampFailurePolicy {
         didSet { defaults.set(timestampFailurePolicy.rawValue, forKey: "timestampFailurePolicy") }
     }
-    /// `nil` = автоматически.
+    /// `nil` = automatic.
     public var driverPath: String? {
         didSet { defaults.set(driverPath, forKey: "driverPath") }
     }
-    /// Хранится как JSON.
+    /// Stored as JSON.
     public var placementMemory: PlacementMemory? {
         didSet {
             defaults.set(placementMemory.flatMap { try? JSONEncoder().encode($0) }, forKey: "placementMemory")
@@ -74,12 +74,12 @@ public final class AppSettings {
             .flatMap { try? JSONDecoder().decode(PlacementMemory.self, from: $0) }
     }
 
-    /// Не пусто после trim, без "/" и ":".
+    /// Not empty after trimming, without "/" and ":".
     public static func isValidSuffix(_ s: String) -> Bool {
         !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !s.contains("/") && !s.contains(":")
     }
 
-    /// Только http/https с хостом.
+    /// Only http/https with a host.
     public static func isValidTSA(_ s: String) -> Bool {
         guard let url = URL(string: s), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host, !host.isEmpty else { return false }
@@ -95,10 +95,10 @@ public final class AppSettings {
         return options
     }
 
-    /// Удаляет все свои ключи (для `EIDSIGN_RESET_STATE`) и возвращает значения по умолчанию.
+    /// Removes all of its own keys (for `EIDSIGN_RESET_STATE`) and returns the default values.
     public func reset() {
         for key in Self.storedKeys { defaults.removeObject(forKey: key) }
-        language = .system   // didSet убирает и AppleLanguages
+        language = .system   // didSet also removes AppleLanguages
         saveLocation = .nextToOriginal
         fileSuffix = "-signed"
         tsaURL = Self.defaultTSA

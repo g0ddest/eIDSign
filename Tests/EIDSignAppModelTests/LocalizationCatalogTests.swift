@@ -56,7 +56,7 @@ import Testing
         }
     }
 
-    /// G4: the blocker line (`Messages.text(for:)`) says what guidance §3.1 says, in ru and ro; the key is the en text.
+    /// The blocker line (`Messages.text(for:)`) says what the design says, in ru and ro; the key is the en text.
     @Test func blockerTextsMatchTheGuidance() throws {
         let strings = try #require(try Self.load()["strings"] as? JSON)
         let expected: [(key: String, ru: String, ro: String)] = [

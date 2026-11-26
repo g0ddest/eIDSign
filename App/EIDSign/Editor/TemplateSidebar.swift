@@ -2,7 +2,7 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// The editor's left column (spec UI §5): the templates on top, the selected template's layers below.
+/// The editor's left column: the templates on top, the selected template's layers below.
 struct TemplateSidebar: View {
     let model: TemplateEditorModel
     let library: TemplateLibrary
@@ -19,12 +19,11 @@ struct TemplateSidebar: View {
     }
 }
 
-/// The templates with the «по умолч.» mark, then the library's files that could not be loaded (inactive rows with
-/// why); under the list «+», «−», «⧉» and «…» («Сделать шаблоном по умолчанию», «Восстановить стандартные
-/// шаблоны»). These operations are not undoable and deleting asks first (it clears the editor's undo stack); a double
+/// The templates with the "default" mark, then the library's files that could not be loaded (inactive rows with
+/// why); under the list "+", "−", "⧉" and "…" ("Make Default Template", "Restore Default Templates"). These operations are not undoable and deleting asks first (it clears the editor's undo stack); a double
 /// click on a row renames the template, one undo step.
 private struct TemplateList: View {
-    /// What «−» asks about.
+    /// What "−" asks about.
     private struct Deletion {
         let id: UUID
         let name: String
@@ -71,7 +70,7 @@ private struct TemplateList: View {
             toolbar
         }
         .onChange(of: model.selectedTemplateID) { _, id in
-            // A switch from outside the list (undo, «Изменить шаблон…»): the rename no longer applies.
+            // A switch from outside the list (undo, "Edit Template…"): the rename no longer applies.
             if renaming != id { renaming = nil }
         }
         .confirmationDialog(Text(verbatim: Messages.deleteTemplateQuestion(deletion?.name ?? "")),
@@ -244,7 +243,7 @@ private struct RenameField: View {
     }
 }
 
-/// A folder that could not be loaded, or the unreadable template list with «Восстановить стандартные шаблоны»:
+/// A folder that could not be loaded, or the unreadable template list with "Restore Default Templates":
 /// greyed, with a warning sign; it cannot be selected.
 private struct LibraryWarningRow: View {
     let warning: EditorWarning

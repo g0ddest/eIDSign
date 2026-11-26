@@ -297,7 +297,7 @@ import Testing
         #expect(try JSONDecoder.stamp.decode(TextContent.self, from: json).kerning == nil)
     }
 
-    /// `onlyLine1`: just the text block, cut down to its first line («Digitally signed by {name}»), with the block's
+    /// `onlyLine1`: just the text block, cut down to its first line ("Digitally signed by {name}"), with the block's
     /// frame, font, fit and line height.
     private func moldSignTemplate(onlyLine1: Bool = false) -> StampTemplate {
         var template = DefaultTemplates.makeMoldSign()

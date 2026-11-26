@@ -3,7 +3,7 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// The element's text with «Вставить поле» below it: a chip puts its placeholder at the caret (over the selection;
+/// The element's text with "Insert Field" below it: a chip puts its placeholder at the caret (over the selection;
 /// at the end before the text was clicked) as one `.editText` step, and the caret goes right after it.
 struct PlaceholderTextEditor: View {
     let model: TemplateEditorModel

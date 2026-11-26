@@ -1,7 +1,7 @@
 import Foundation
 import EIDSignStamp
 
-/// A reason why "Подписать…" is unavailable.
+/// A reason why "Sign…" is unavailable.
 public enum SignBlocker: Sendable, Equatable {
     case document(DocumentIssue)
     case noDriver, driverFailed, noCard, noCertificate, cardError

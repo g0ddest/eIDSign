@@ -6,7 +6,7 @@ import EIDSignStamp
 import Observation
 
 /// The state of the template editor window. Every committed change is saved to the library at once (there is no
-/// «Save»), so document windows see it immediately; each one is a step on the editor's own `UndoManager`.
+/// "Save"), so document windows see it immediately; each one is a step on the editor's own `UndoManager`.
 /// Operations on the template list (new, duplicate, delete, default, restore) are not undoable.
 @MainActor @Observable
 public final class TemplateEditorModel {
@@ -18,7 +18,7 @@ public final class TemplateEditorModel {
 
     /// At start the library's default; changed by `selectTemplate` and the template-list operations, which end an
     /// unfinished preview first. A change clears the element selection; a `saveError` from ending the preview stays,
-    /// so the alert still shows it (R12).
+    /// so the alert still shows it.
     public private(set) var selectedTemplateID: UUID? {
         didSet {
             guard selectedTemplateID != oldValue else { return }
@@ -28,8 +28,8 @@ public final class TemplateEditorModel {
     }
     /// The selected element of `draft`.
     public var selection: UUID?
-    /// «Данные для превью» (R13): what the person chose, or `.card` until they choose; always `.sample` while the
-    /// card offers no identity («С карты» is inactive then), and a choice of `.card` comes back with the card.
+    /// "Preview data": what the person chose, or `.card` until they choose; always `.sample` while the
+    /// card offers no identity ("From Card" is inactive then), and a choice of `.card` comes back with the card.
     public var previewSource: PreviewSource {
         get { canPreviewCard ? (chosenSource ?? .card) : .sample }
         set { chosenSource = newValue }
@@ -45,7 +45,7 @@ public final class TemplateEditorModel {
     private var pending: Preview?
     /// How many previews have started (`pendingPreviewID`).
     private var previewCount = 0
-    /// The person's choice in «Данные для превью»; nil until they make one.
+    /// The person's choice in "Preview data"; nil until they make one.
     private var chosenSource: PreviewSource?
     /// `canEncodeQR` by substituted text; CIQRCodeGenerator is too slow to run for every read of `layers`/`warnings`.
     @ObservationIgnored private var qrEncodable: [String: Bool] = [:]
@@ -72,7 +72,7 @@ public final class TemplateEditorModel {
     /// that ends its preview later (the colour well, after a pause) ends it only while it is still the one it began.
     public var pendingPreviewID: Int? { pending == nil ? nil : previewCount }
 
-    /// The card offers an identity, so «С карты» can be chosen.
+    /// The card offers an identity, so "From Card" can be chosen.
     public var canPreviewCard: Bool { Self.identity(of: card) != nil }
 
     /// The selected template as loaded from disk, with its images and problems; nil when it is not in the library.
@@ -198,7 +198,7 @@ public final class TemplateEditorModel {
         pending = nil
     }
 
-    /// ↶ and Edit → Undo (R11): an unfinished preview is saved first as its own step, so this undoes it — undoing
+    /// ↶ and Edit → Undo: an unfinished preview is saved first as its own step, so this undoes it — undoing
     /// with the preview still pending would discard it and undo the step before.
     public func undo(undoManager: UndoManager?) {
         guard let undoManager else { return }
@@ -206,7 +206,7 @@ public final class TemplateEditorModel {
         if undoManager.canUndo { undoManager.undo() }
     }
 
-    /// ↷ and Edit → Redo (R11): an unfinished preview is saved first; as a new step it ends the redo history, so the
+    /// ↷ and Edit → Redo: an unfinished preview is saved first; as a new step it ends the redo history, so the
     /// typing stays and nothing is redone.
     public func redo(undoManager: UndoManager?) {
         guard let undoManager else { return }
@@ -247,7 +247,7 @@ public final class TemplateEditorModel {
                            at: nil, action: .addEmblem, undoManager: undoManager)
     }
 
-    /// «Заменить…»: stores the PNG or JPEG next to the template and points the image element `id` at it; the frame,
+    /// "Replace…": stores the PNG or JPEG next to the template and points the image element `id` at it; the frame,
     /// fit mode and opacity stay. One step. Throws `TemplateStoreError`; an image that is refused changes nothing.
     public func replaceImage(_ id: UUID, data: Data, fileName: String, undoManager: UndoManager?) throws {
         guard let templateID = selectedTemplateID,

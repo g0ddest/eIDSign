@@ -28,7 +28,7 @@ import XCTest
     }
 
     /// `environment`: more variables for this launch; they can't replace the library or the SoftHSM configuration.
-    /// `importFile`: what the editor's «+ Картинка → Из файла…» takes instead of showing the open panel.
+    /// `importFile`: what the editor's "+ Image → From File…" takes instead of showing the open panel.
     func launch(open: URL? = nil, language: String = "ru", library: String = softHSM, softHSMConf: URL? = nil,
                 tsa: String? = "http://127.0.0.1:18083", tokenFlags: String? = nil, reset: Bool = true,
                 dark: Bool = false, importFile: URL? = nil, environment: [String: String] = [:]) -> XCUIApplication {
@@ -83,8 +83,8 @@ import XCTest
         return url
     }
 
-    /// Opens «Правка» and returns its item `key`: an action ("undo:") or a title («Дублировать»). ⌘-letter shortcuts
-    /// are reached through the menu: typeKey does not match key equivalents on a non-Latin input source (R14).
+    /// Opens "Edit" and returns its item `key`: an action ("undo:") or a title ("Duplicate"). ⌘-letter shortcuts
+    /// are reached through the menu: typeKey does not match key equivalents on a non-Latin input source.
     func editMenuItem(_ app: XCUIApplication, _ key: String) -> XCUIElement {
         let menuItem = app.menuBars.menuBarItems["Правка"]
         if !menuItem.menus.firstMatch.isHittable { menuItem.click() }

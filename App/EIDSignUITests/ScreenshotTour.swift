@@ -2,7 +2,7 @@ import XCTest
 
 /// The screenshot tour: every screen of the app in ru, ro, en and ru dark, as window-only attachments named
 /// `<language>-<NN>-<screen>` (`scripts/app.sh screens <xcresult> <dir>` exports them). The steps use identifiers,
-/// the toolbar and buttons only, so one script serves all three languages. Card safety: SoftHSM only, and «1234» is
+/// the toolbar and buttons only, so one script serves all three languages. Card safety: SoftHSM only, and "1234" is
 /// the SoftHSM test token's PIN. The tour signs only copies of the fixtures, in its own run directory.
 @MainActor final class ScreenshotTour: EIDSignUITestCase {
     func testTour_ru() { tour(language: "ru", prefix: "ru", dark: false) }
@@ -50,7 +50,7 @@ import XCTest
         shot(settings, "09", "settings-card")
         app.terminate()
 
-        // 02 document, 03 inspector with another template, 04 sheet with a PIN typed then «Cancel», 06 result.
+        // 02 document, 03 inspector with another template, 04 sheet with a PIN typed then "Cancel", 06 result.
         let contract = document("multipage", as: "contract")
         app = launch(open: contract, language: language, dark: dark)
         var window = app.windows["contract.pdf"]
@@ -118,7 +118,7 @@ import XCTest
         button.click()
     }
 
-    /// The document window is open and «Sign…» is enabled (the card has been read).
+    /// The document window is open and "Sign…" is enabled (the card has been read).
     private func waitForDocument(_ app: XCUIApplication, _ window: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(window.waitForExistence(timeout: 15), "document window did not open", line: line)
         XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "no document stage", line: line)

@@ -157,7 +157,7 @@ private func recovery(_ body: () async throws -> SigningResult) async throws -> 
         #expect(sig.stdout.contains("Signature is Valid.")); #expect(sig.stdout.contains("Total document signed"))
     }
 
-    /// Replaces plan 1's `ocspDownGivesBT` (old rule: any fetch failure gives B-T): the CRLs cover every certificate.
+    /// Replaces the earlier `ocspDownGivesBT` (old rule: any fetch failure gives B-T): the CRLs cover every certificate.
     @Test(.enabled(if: TestEnv.integration)) func ocspDownStillBLT() async throws {
         let signer = try TestEnv.signer(http: liveHTTP(failures: ["127.0.0.1:18082": 99]))
         let r = try await signer.sign(pdf: TestEnv.pdf("classic"), field: field, identity: TestEnv.identity("signer-rsa"),

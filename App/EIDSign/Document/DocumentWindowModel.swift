@@ -22,16 +22,16 @@ final class DocumentWindowModel {
     var zoomPercent = 100
     /// The date shown in the stamp; moves to the next value at every minute boundary.
     var previewDate = Date()
-    /// Result mode (spec UI §4): the outcome of the signing that made this file.
+    /// Result mode: the outcome of the signing that made this file.
     private(set) var result: SigningOutcome?
     private(set) var resultDetails = ResultDetails()
-    /// The signing sheet while it is shown (spec UI §3).
+    /// The signing sheet while it is shown.
     private(set) var sheet: SigningSheetModel? {
         didSet { holdCard() }
     }
     /// Where the shown sheet saves; its summary names it.
     private(set) var sheetDestination: SaveDestination = .nextToOriginal
-    /// Between «Подписать…» and the sheet (the save panel, the provider): a second request does nothing.
+    /// Between "Sign…" and the sheet (the save panel, the provider): a second request does nothing.
     private(set) var startingSheet = false {
         didSet { holdCard() }
     }
@@ -54,7 +54,7 @@ final class DocumentWindowModel {
     @ObservationIgnored private var pendingFrame: NSRect?
     /// Taken when the PIN is sent; result mode shows it.
     @ObservationIgnored private var pendingDetails = ResultDetails()
-    /// What this window has added to `AppModel.signingActivity` (G16).
+    /// What this window has added to `AppModel.signingActivity`.
     @ObservationIgnored private var countsActiveSigning = false
     @ObservationIgnored private var countsUnsavedResult = false
 
@@ -187,9 +187,9 @@ final class DocumentWindowModel {
         stage.goToPage(index)
     }
 
-    // MARK: Result mode (spec UI §4)
+    // MARK: Result mode
 
-    /// «Добавить подпись» (ruling A47): only when this window's file is the one the signing saved. A window showing the
+    /// "Add Signature": only when this window's file is the one the signing saved. A window showing the
     /// result of another file (the fallback in `settle`) has no such button.
     var canAddSignature: Bool {
         guard let result else { return false }
@@ -215,15 +215,15 @@ final class DocumentWindowModel {
         a.resolvingSymlinksInPath().standardizedFileURL.path == b.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    // MARK: Signing (spec UI §3)
+    // MARK: Signing
 
-    /// «Подписать…» (toolbar and menu): not in result mode, not twice, and only without blockers.
+    /// "Sign…" (toolbar and menu): not in result mode, not twice, and only without blockers.
     var canBeginSigning: Bool {
         result == nil && sheet == nil && !startingSheet && !switching && session?.blockers.isEmpty == true
     }
 
-    /// In «ask every time» mode the save panel comes first (S3, S4; cancelling it does nothing), then the sheet with a
-    /// fresh look at the card. Every service gets the app's one HTTP client (A6).
+    /// In "ask every time" mode the save panel comes first (cancelling it does nothing), then the sheet with a
+    /// fresh look at the card. Every service gets the app's one HTTP client.
     func beginSigning() async {
         guard canBeginSigning, let session else { return }
         startingSheet = true
@@ -254,8 +254,8 @@ final class DocumentWindowModel {
     }
 
     #if DEBUG
-    /// TEST-ONLY seam (ruling A41), compiled into DEBUG builds only: SoftHSM never blocks a PIN, so UI tests show a PIN
-    /// that blocked between «Подписать…» and the sheet's card check (P4) this way. Active only when
+    /// TEST-ONLY seam, compiled into DEBUG builds only: SoftHSM never blocks a PIN, so UI tests show a PIN
+    /// that blocked between "Sign…" and the sheet's card check this way. Active only when
     /// EIDSIGN_SHEET_TOKEN_FLAGS_OR (hex) includes CKF_USER_PIN_LOCKED, so the sheet ends in `.locked` and nothing is
     /// ever sent to the token; it only reads slots and identities. It loads only the library EIDSIGN_PKCS11_LIBRARY
     /// names (the app's own `.override` choice, never a path it resolves itself, never the real card driver), it never
@@ -274,7 +274,7 @@ final class DocumentWindowModel {
     }
     #endif
 
-    /// The sheet's «Подписать»: an active signing from the PIN leaving the field until the outcome is known (G16).
+    /// The sheet's "Sign": an active signing from the PIN leaving the field until the outcome is known.
     func sign() async {
         guard let sheet, sheet.canSign, let session else { return }
         pendingDetails = details(of: session)
@@ -283,7 +283,7 @@ final class DocumentWindowModel {
         await settle(sheet)
     }
 
-    /// TS1 «Повторить»: the same signature, no PIN.
+    /// "Try Again": the same signature, no PIN.
     func retryTimestamp() async {
         guard let sheet, case .timestampFailed = sheet.phase else { return }
         track(.signing)
@@ -291,7 +291,7 @@ final class DocumentWindowModel {
         await settle(sheet)
     }
 
-    /// TS1 «Сохранить без метки времени».
+    /// "Save Without Timestamp".
     func continueWithoutTimestamp() async {
         guard let sheet, case .timestampFailed = sheet.phase else { return }
         track(.signing)
@@ -299,7 +299,7 @@ final class DocumentWindowModel {
         await settle(sheet)
     }
 
-    /// S1 «Сохранить как…»: the signed bytes kept in memory go to another place; no PIN (S5).
+    /// "Save As…": the signed bytes kept in memory go to another place; no PIN.
     func saveAs() async {
         guard let sheet, case .failed(_, canSaveAs: true) = sheet.phase else { return }
         guard let target = await SignedCopyPanel.choose(original: url, suffix: app.settings.fileSuffix,
@@ -311,7 +311,7 @@ final class DocumentWindowModel {
         await settle(sheet)
     }
 
-    /// «Отмена», «Закрыть», «Не сохранять». Refused while signing: a signing waiting for the card can't be cancelled.
+    /// "Cancel", "Close", "Don't Save". Refused while signing: a signing waiting for the card can't be cancelled.
     func dismissSheet() {
         guard let sheet, sheet.phase != .signing else { return }
         sheet.pin = ""
@@ -350,7 +350,7 @@ final class DocumentWindowModel {
                              timestampSkippedBySettings: app.settings.timestampFailurePolicy == .continueWithout)
     }
 
-    /// Keeps `AppModel.signingActivity` in step with the sheet (G16): one active signing while `.signing`, one unsaved
+    /// Keeps `AppModel.signingActivity` in step with the sheet: one active signing while `.signing`, one unsaved
     /// result while a signed PDF exists only in memory. nil (no sheet) clears both.
     private func track(_ phase: SheetPhase?) {
         let active = phase == .signing
@@ -370,8 +370,8 @@ final class DocumentWindowModel {
     }
 }
 
-/// The save panel of «ask every time» and of «Сохранить как…» (S3), as a sheet on the window (or on the signing sheet).
-/// The original is refused inside the panel, which stays open (S4).
+/// The save panel of "ask every time" and of "Save As…", as a sheet on the window (or on the signing sheet).
+/// The original is refused inside the panel, which stays open.
 @MainActor private enum SignedCopyPanel {
     static func choose(original: URL, suffix: String, message: String, on host: NSWindow?) async -> URL? {
         let panel = NSSavePanel()
@@ -391,7 +391,7 @@ final class DocumentWindowModel {
     }
 }
 
-/// S4: a URL naming the original (also through a symlink or a hard link) is refused with the catalog's text.
+/// A URL naming the original (also through a symlink or a hard link) is refused with the catalog's text.
 @MainActor private final class OriginalRefusingValidator: NSObject, NSOpenSavePanelDelegate {
     private let original: URL
 
@@ -419,6 +419,6 @@ final class DocumentWindowModel {
 
 extension FocusedValues {
     @Entry var documentWindow: DocumentWindowModel?
-    /// The focused document window can start signing; the «Подписать…» menu item follows it.
+    /// The focused document window can start signing; the "Sign…" menu item follows it.
     @Entry var signingAvailable: Bool?
 }

@@ -26,7 +26,7 @@ import XCTest
         XCTAssertTrue(window.contains(item.frame), "\(id) \(item.frame) is outside the window \(window)", line: line)
     }
 
-    /// A red banner: visible, with a visible «Открыть другой…» button.
+    /// A red banner: visible, with a visible "Open Another…" button.
     private func assertIssueBanner(_ app: XCUIApplication, contains text: String, line: UInt = #line) {
         assertVisible(app, AXID.Doc.issueBanner, minHeight: 30, line: line)
         XCTAssertTrue(element(app, AXID.Doc.issueBanner).label.contains(text), line: line)
@@ -149,7 +149,7 @@ import XCTest
     }
 
     func testUnsignableDocuments() throws {
-        // Password to open: red banner, no stamp, "Подписать…" disabled.
+        // Password to open: red banner, no stamp, "Sign…" disabled.
         let locked = openDocument("encrypted-user")
         assertIssueBanner(locked, contains: "защищён паролем")
         XCTAssertFalse(locked.buttons[AXID.Doc.sign].isEnabled)
@@ -273,7 +273,7 @@ import XCTest
         attachScreenshot(app, "thumbnails-p4")
     }
 
-    /// Clicks the toolbar's sidebar toggle, «Скрыть / Показать боковое меню». While the sidebar is hidden the toolbar
+    /// Clicks the toolbar's sidebar toggle, "Hide / Show Sidebar". While the sidebar is hidden the toolbar
     /// keeps the toggle in its overflow menu (»), so it is clicked there.
     private func toggleSidebar(_ app: XCUIApplication) {
         let button = app.toolbars.buttons.matching(NSPredicate(format: "label CONTAINS %@", "боковое меню")).firstMatch

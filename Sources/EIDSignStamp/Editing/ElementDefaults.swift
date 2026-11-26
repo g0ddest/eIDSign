@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// The elements the editor's «+ Текст», «+ Фигура», «+ QR» and «+ Картинка» add.
+/// The elements the editor's "+ Text", "+ Shape", "+ QR" and "+ Image" add.
 public enum ElementDefaults {
     /// `{name}`, the system font at 12 pt, navy, left aligned, frame (0.1, 0.35, 0.8, 0.3).
     public static func text(in canvas: StampSize) -> StampElement {

@@ -1,11 +1,11 @@
 import CZlib
 import Foundation
 
-/// zlib-формат (RFC 1950) через системную zlib + PNG-предикторы.
+/// The zlib format (RFC 1950) through the system zlib + PNG predictors.
 enum Flate {
     private static let chunkSize = 64 * 1024
 
-    /// Предел размера результата одной стадии распаковки (защита от «бомб»).
+    /// Upper bound on the size of the result of one decompression stage (protection against "bombs").
     static let maxOutput = 128 * 1024 * 1024
 
     static func decode(_ data: Data, limit: Int = maxOutput) throws -> Data {
@@ -38,12 +38,12 @@ enum Flate {
                 if produced > limit - out.count { throw PDFError.malformed("Flate output too large") }
                 out.append(contentsOf: chunk[0..<produced])
                 if status == Z_STREAM_END { finished = true; return }
-                // Z_OK: продолжаем; всё остальное (Z_BUF_ERROR на исчерпанном входе, Z_DATA_ERROR…) — конец.
+                // Z_OK: keep going; anything else (Z_BUF_ERROR on exhausted input, Z_DATA_ERROR…) ends it.
                 if status != Z_OK { return }
                 if strm.avail_in == 0 && inPos >= total && strm.avail_out != 0 { return }
             }
         }
-        // Усечённые/битые хвосты (Adler-32) в реальных PDF обычны: отдаём то, что удалось распаковать.
+        // Truncated or damaged tails (Adler-32) are common in real PDFs: return what could be decompressed.
         if finished || !out.isEmpty { return out }
         throw PDFError.malformed("Flate")
     }
@@ -54,12 +54,12 @@ enum Flate {
         let status: Int32 = data.withUnsafeBytes { raw in
             compress2(&out, &destLen, raw.bindMemory(to: Bytef.self).baseAddress, uLong(raw.count), Z_DEFAULT_COMPRESSION)
         }
-        // Единственная причина отказа compress2 при достаточном буфере — нехватка памяти.
+        // With a sufficient buffer the only reason compress2 fails is running out of memory.
         precondition(status == Z_OK, "compress2 failed: \(status)")
         return Data(out[0..<Int(destLen)])
     }
 
-    /// Обратное преобразование предиктора из /DecodeParms.
+    /// The inverse of the predictor from /DecodeParms.
     static func applyPredictor(_ data: Data, parms: PDFDict) throws -> Data {
         let predictor = parms["Predictor"]?.intValue ?? 1
         switch predictor {

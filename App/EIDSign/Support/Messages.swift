@@ -13,12 +13,12 @@ enum Messages {
     struct CardLine: Equatable {
         let text: String
         let tone: Tone
-        /// The state is a driver problem: the line offers «Settings…».
+        /// The state is a driver problem: the line offers "Settings…".
         let offersSettings: Bool
     }
 
-    /// Driver problems first, then the card itself (guidance C0-C7, D1-D3). Until the first poll has finished the
-    /// line only says that the card is being checked (C0). The classification is `CardStateKind`'s.
+    /// Driver problems first, then the card itself. Until the first poll has finished the
+    /// line only says that the card is being checked. The classification is `CardStateKind`'s.
     static func cardLine(_ state: CardState, driver: DriverChoice, checked: Bool, now: Date = Date(),
                          locale: Locale = displayLocale) -> CardLine {
         let kind = CardStateKind.classify(state, driver: driver, checked: checked, now: now)
@@ -53,8 +53,8 @@ enum Messages {
         }
     }
 
-    /// The inspector's «Signer» section: a bold line, an explanation and, for a card read error, the technical detail in
-    /// small type. Wording differs from the start window's line for the driver and the card (guidance C0-C7, D1-D3).
+    /// The inspector's "Signer" section: a bold line, an explanation and, for a card read error, the technical detail in
+    /// small type. Wording differs from the start window's line for the driver and the card.
     struct SignerStatus: Equatable {
         let title: String
         let detail: String?
@@ -78,7 +78,7 @@ enum Messages {
     }
 
     /// `identity` is the signing identity the document window resolved (`DocumentSession.signingIdentity`). The
-    /// classification is `CardStateKind`'s; a card the window has no identity for reads as «no signing certificate».
+    /// classification is `CardStateKind`'s; a card the window has no identity for reads as "no signing certificate".
     static func signerStatus(_ state: CardState, driver: DriverChoice, checked: Bool, identity: SigningIdentity?,
                              now: Date = Date(), locale: Locale = displayLocale) -> SignerStatus {
         let kind = CardStateKind.classify(state, driver: driver, checked: checked, identity: identity, now: now)
@@ -126,7 +126,7 @@ enum Messages {
         }
     }
 
-    /// Why «Sign…» is unavailable, as one line (guidance §3.1); the signing sheet reuses it.
+    /// Why "Sign…" is unavailable, as one line; the signing sheet reuses it.
     static func text(for blocker: SignBlocker, locale: Locale = displayLocale) -> LocalizedStringResource {
         switch blocker {
         case .document:
@@ -184,7 +184,7 @@ enum Messages {
 
     static func openFailed(_ name: String) -> String { String(localized: "Couldn't open “\(name)”.") }
 
-    // Quitting during signing (guidance O4).
+    // Quitting during signing.
     static var signingInProgressTitle: String { String(localized: "Signing is in progress.") }
     static var signingInProgressBody: String {
         String(localized: "You can quit eIDSign when it finishes (usually a few seconds).")
@@ -214,7 +214,7 @@ enum Messages {
         }
     }
 
-    /// A template's thumbnail caption for its first problem (TM1).
+    /// A template's thumbnail caption for its first problem.
     static func caption(for problem: TemplateProblem) -> String {
         switch problem {
         case .missingImage: String(localized: "Image missing")
@@ -223,7 +223,7 @@ enum Messages {
         }
     }
 
-    /// S8: a template's font is not installed; a warning only.
+    /// A template's font is not installed; a warning only.
     static func missingFont(_ font: String, locale: Locale = displayLocale) -> LocalizedStringResource {
         LocalizedStringResource("Font “\(font)” not found — the system font is used", locale: locale)
     }
@@ -232,7 +232,7 @@ enum Messages {
         String(localized: "The document already has \(count) signatures — the new one will be added; the existing ones stay intact.")
     }
 
-    /// A bold first sentence and the explanation (guidance F1-F6).
+    /// A bold first sentence and the explanation.
     static func issueText(_ issue: DocumentIssue) -> (title: String, detail: String) {
         switch issue {
         case .notPDF:
@@ -255,11 +255,11 @@ enum Messages {
         }
     }
 
-    // MARK: Signing sheet (spec UI §3; guidance §3.4–3.8, O2)
+    // MARK: Signing sheet
 
     /// A message in the signing sheet: the bold first sentence, the explanation and its colour.
     struct Notice: Equatable {
-        /// caution = yellow, warning = orange, error = red (guidance §1).
+        /// caution = yellow, warning = orange, error = red.
         enum Tone { case caution, warning, error }
 
         let title: String
@@ -275,12 +275,12 @@ enum Messages {
     static var summarySaveAs: String { String(localized: "Save as") }
     static func visibleOnPage(_ page: Int) -> String { String(localized: "Page \(page), visible") }
     static var invisible: String { String(localized: "invisible") }
-    /// Q5 (O2): a passive note on the timestamp line; signing stays possible.
+    /// A passive note on the timestamp line; signing stays possible.
     static func noNetwork(_ host: String) -> String { String(localized: "\(host) — no network connection") }
-    /// G24: the folder of a file chosen in the save panel.
+    /// The folder of a file chosen in the save panel.
     static func inFolder(_ folder: String) -> String { String(localized: "in “\(folder)”") }
 
-    /// P1, the calm line under the PIN field.
+    /// The calm line under the PIN field.
     static var pinNeverStored: String { String(localized: "The PIN is never stored.") }
 
     private static var fewAttemptsLeft: String { String(localized: "Few attempts left.") }
@@ -291,7 +291,7 @@ enum Messages {
         String(localized: "One more mistake will block the card; if you're unsure, click Cancel.")
     }
 
-    /// The warning above the PIN field before an attempt (P2, P3); nil for the normal hint.
+    /// The warning above the PIN field before an attempt; nil for the normal hint.
     static func attemptsWarning(_ hint: PinAttemptsHint) -> Notice? {
         switch hint {
         case .normal:
@@ -304,7 +304,7 @@ enum Messages {
         }
     }
 
-    /// What a wrong or rejected PIN adds, by the hint read after it (G1): a caution at every hint, never a promise
+    /// What a wrong or rejected PIN adds, by the hint read after it: a caution at every hint, never a promise
     /// that attempts are sufficient. The message replaces the attempts warning, so it names the low count itself.
     private static func caution(after hint: PinAttemptsHint) -> String {
         switch hint {
@@ -317,12 +317,12 @@ enum Messages {
         }
     }
 
-    /// P4: the sheet without a PIN field. The ru text is the spec's own words.
+    /// The sheet without a PIN field.
     static var pinBlockedInSheet: Notice {
         Notice(title: String(localized: "The PIN is blocked. ASP can unblock it."), detail: nil, tone: .error)
     }
 
-    /// A11: every `SheetMessage` in the user's language (P5-P8, P11, P12, R1, S1, S4).
+    /// Every `SheetMessage` in the user's language.
     static func notice(for message: SheetMessage) -> Notice {
         switch message {
         case .pinIncorrect(.finalTry):
@@ -360,8 +360,8 @@ enum Messages {
         }
     }
 
-    /// The small-type line under a message: the core's English diagnostics (A5); for a folder macOS denied, where to
-    /// allow it (S1).
+    /// The small-type line under a message: the core's English diagnostics; for a folder macOS denied, where to
+    /// allow it.
     static func technicalDetail(for message: SheetMessage) -> String? {
         switch message {
         case .cardError(let detail), .other(let detail):
@@ -375,7 +375,7 @@ enum Messages {
         }
     }
 
-    /// TS1.
+    /// The timestamp server did not answer.
     static var timestampUnavailable: Notice {
         Notice(title: String(localized: "The timestamp server is unavailable."),
                detail: String(localized: "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed."),
@@ -384,10 +384,10 @@ enum Messages {
 
     static var timestampCancelNote: String { String(localized: "Cancel creates no file; signing again will need the PIN.") }
 
-    /// TS1's small type: «{host}: {reason}» (the reason is the core's English diagnostics, A5).
+    /// The timestamp-failure small type: "{host}: {reason}" (the reason is the core's English diagnostics).
     static func timestampDetail(host: String, reason: String) -> String { "\(host): \(reason)" }
 
-    /// P10: the steps; the ru words are the spec's.
+    /// The steps.
     static func stageTitle(_ stage: SigningStage) -> String {
         switch stage {
         case .signingWithCard: String(localized: "Signing with the card…")
@@ -402,32 +402,32 @@ enum Messages {
     static func stepWaiting(_ title: String) -> String { String(localized: "\(title) — waiting") }
 
     static var preparing: String { String(localized: "Preparing…") }
-    /// G13.
+    /// Shown while the card is (about to be) in use.
     static var keepCardIn: String { String(localized: "Don't remove the card while signing.") }
 
-    // MARK: Save panel (S3, S4)
+    // MARK: Save panel
 
     static var savePanelTitle: String { String(localized: "Save the Signed Copy") }
     static var savePanelMessage: String {
         String(localized: "The original won't change. You'll enter the PIN after choosing the place.")
     }
-    /// «Сохранить как…» after a failed save needs no PIN, so only S3's first sentence.
+    /// "Save As…" after a failed save needs no PIN, so only the first sentence of the save-panel message.
     static var saveAsPanelMessage: String { String(localized: "The original won't change.") }
     static var cannotOverwriteOriginal: String { String(localized: "You can't save over the original.") }
     static var cannotOverwriteOriginalDetail: String {
         String(localized: "The signed copy is always a separate file — choose another name or folder.")
     }
 
-    // MARK: Result (spec UI §4; guidance L1-L4, TS2, A10)
+    // MARK: Result
 
-    /// The result banner: green (L1) or yellow with one note, the timestamp first (TS2), then L2, then L3.
+    /// The result banner: green or yellow with one note, the timestamp note first, then the details note, then the long-term validation note.
     struct ResultText: Equatable {
         let title: String
         let detail: String
         let isClean: Bool
-        /// L3: the banner links to Settings.
+        /// The banner links to Settings.
         let offersSettings: Bool
-        /// L2: the core's English diagnostics behind «Details» (A5).
+        /// The core's English diagnostics behind "Details".
         let diagnostics: [String]
 
         var accessibilityText: String { isClean ? "\(title) · \(detail)" : "\(title) \(detail)" }
@@ -459,13 +459,13 @@ enum Messages {
                           isClean: true, offersSettings: false, diagnostics: [])
     }
 
-    /// A10.
+    /// Shown when the stamp sits on a rotated page.
     static var rotatedPageNote: String {
         String(localized: "The stamp is in the file, but on rotated pages macOS doesn't show it everywhere: thumbnails and Quick Look may leave it out. Adobe Acrobat Reader shows it.")
     }
 }
 
-// MARK: Settings window (spec UI §6; guidance D1-D3, C7, O1, O7)
+// MARK: Settings window
 
 extension Messages {
     static func languageName(_ language: InterfaceLanguage) -> String {
@@ -491,7 +491,7 @@ extension Messages {
         }
     }
 
-    /// The living example under the suffix field: «Договор.pdf → Договор-signed.pdf».
+    /// The living example under the suffix field: "Contract.pdf → Contract-signed.pdf".
     static func suffixExample(_ suffix: String) -> String {
         let name = String(localized: "Contract")
         return "\(name).pdf → \(name)\(suffix).pdf"
@@ -515,7 +515,7 @@ extension Messages {
         func make(_ path: String?, _ state: String?, _ explanation: String?, _ tone: Tone = .pending) -> DriverDescription {
             DriverDescription(path: path, state: state, explanation: explanation, overrideNote: note, tone: tone)
         }
-        // A driver that is there but doesn't load says so before anything else (D2).
+        // A driver that is there but doesn't load says so before anything else.
         if case .driverFailed = kind, let path = choice.loadablePath {
             return make(path, String(localized: "won't load"),
                         String(localized: "The file exists, but macOS can't load it. Reinstall MoldSign or choose another file."),
@@ -534,7 +534,7 @@ extension Messages {
         }
     }
 
-    /// C7: the PIN row. Never «fine»: the driver may not report the counter.
+    /// The PIN row. Never "fine": the driver may not report the counter.
     static func pinState(_ info: CardInfo) -> String {
         if info.pinLocked { return String(localized: "blocked") }
         switch info.pinHint {
@@ -558,7 +558,7 @@ extension Messages {
         model.trimmingCharacters(in: .whitespaces).isEmpty ? label : "\(label) · \(model)"
     }
 
-    /// The signer row: the name and «issuer · until date».
+    /// The signer row: the name and "issuer · until date".
     static func signerLine(_ identity: SigningIdentity, locale: Locale = displayLocale) -> (name: String, detail: String) {
         let date = shortDate(identity.notAfter, locale: locale)
         let issuer = CertificateSummary(der: identity.certificateDER)?.issuerCommonName
@@ -592,7 +592,7 @@ extension Messages {
         }
     }
 
-    /// S5: the text's visible lines don't all fit its frame with the preview data (a warning; signing is not blocked).
+    /// The text's visible lines don't all fit its frame with the preview data (a warning; signing is not blocked).
     static var textDoesNotFit: String {
         String(localized: "The text doesn't fit the frame — enlarge the frame or turn on Fit to Frame")
     }
@@ -603,10 +603,10 @@ extension Messages {
     /// The mark of the default template in the editor's list.
     static var defaultMark: String { String(localized: "default") }
 
-    /// The name of a template made with «+».
+    /// The name of a template made with "+".
     static var newTemplateName: String { String(localized: "New Template") }
 
-    /// The name of a template made with «⧉».
+    /// The name of a template made with "⧉".
     static func copyName(_ name: String) -> String { String(localized: "\(name) (copy)") }
 
     /// The question before a template is deleted (deleting is not undoable).
@@ -635,7 +635,7 @@ extension Messages {
         }
     }
 
-    /// The title of the alert for a template change that could not be saved (R12); `storeErrorDetail` says why.
+    /// The title of the alert for a template change that could not be saved; `storeErrorDetail` says why.
     static var templateNotSaved: String { String(localized: "Couldn't save the template.") }
 
     /// Why the template store refused; `io` carries the system's own (English) description.
@@ -650,7 +650,7 @@ extension Messages {
         }
     }
 
-    /// The title of the alert for a file from «Из файла…» or dropped on the canvas that could not be added.
+    /// The title of the alert for a file from "From File…" or dropped on the canvas that could not be added.
     static var imageNotAdded: String { String(localized: "Couldn't add the image.") }
 
     /// Why: the store's own reason for a file it refuses, otherwise one plain sentence.

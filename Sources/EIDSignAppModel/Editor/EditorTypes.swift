@@ -37,13 +37,13 @@ public struct LayerInfo: Sendable, Equatable, Identifiable {
 public enum EditorWarning: Sendable, Equatable {
     /// A folder in the library whose template could not be loaded.
     case skippedTemplate(directoryName: String, SkippedTemplate.Reason)
-    /// `library.json` cannot be read; «Восстановить стандартные шаблоны» (`restoreDefaults`) repairs it.
+    /// `library.json` cannot be read; "Restore Default Templates" (`restoreDefaults`) repairs it.
     case indexUnreadable
-    /// A problem of the selected template as loaded from disk; a missing font (S8) arrives here too.
+    /// A problem of the selected template as loaded from disk; a missing font arrives here too.
     case templateProblem(TemplateProblem)
     /// How many elements reach outside the canvas.
     case overflowingElements(Int)
     case qrTooLong(elementID: UUID)
-    /// S5: not all of the text's visible lines fit its frame with the preview data.
+    /// Not all of the text's visible lines fit its frame with the preview data.
     case textDoesNotFit(elementID: UUID)
 }

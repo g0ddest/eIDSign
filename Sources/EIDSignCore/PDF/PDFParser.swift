@@ -1,6 +1,6 @@
 import Foundation
 
-/// Лексер/парсер объектов PDF поверх `Data` с целочисленными смещениями (смещения отсчитываются от `startIndex`).
+/// A lexer/parser of PDF objects over `Data` with integer offsets (offsets are counted from `startIndex`).
 struct PDFParser {
     private let data: Data
     private let base: Int
@@ -17,7 +17,7 @@ struct PDFParser {
         self.offset = offset
     }
 
-    // MARK: - Классы символов
+    // MARK: - Character classes
 
     private static func isWhite(_ b: UInt8) -> Bool {
         b == 0 || b == 9 || b == 10 || b == 12 || b == 13 || b == 32
@@ -55,7 +55,7 @@ struct PDFParser {
         }
     }
 
-    /// Совпадает ли ключевое слово в позиции и заканчивается ли оно границей токена.
+    /// Whether the keyword matches at the position and ends at a token boundary.
     private func matches(_ word: String, at i: Int) -> Bool {
         let w = Array(word.utf8)
         for (k, ch) in w.enumerated() where peek(i + k) != ch { return false }
@@ -63,7 +63,7 @@ struct PDFParser {
         return true
     }
 
-    // MARK: - Объекты
+    // MARK: - Objects
 
     mutating func parseObject() throws -> PDFObject {
         try parseObject(depth: 0)
@@ -170,7 +170,7 @@ struct PDFParser {
                 depth -= 1
                 if depth == 0 { return .string(out) }
                 out.append(c)
-            case 13:  // CR и CRLF внутри строки → LF
+            case 13:  // CR and CRLF inside a string → LF
                 if peek(offset) == 10 { offset += 1 }
                 out.append(10)
             case UInt8(ascii: "\\"):
@@ -193,7 +193,7 @@ struct PDFParser {
                         n += 1
                     }
                     out.append(UInt8(truncatingIfNeeded: v))
-                default: out.append(e)  // \( \) \\ и неизвестные: обратная косая отбрасывается
+                default: out.append(e)  // \( \) \\ and unknown ones: the backslash is dropped
                 }
             default:
                 out.append(c)
@@ -229,7 +229,7 @@ struct PDFParser {
         return .real(d)
     }
 
-    /// После неотрицательного целого: `G R` → ссылка; иначе позиция не меняется.
+    /// After a non-negative integer: `G R` → a reference; otherwise the position does not change.
     private mutating func tryReference(num: Int) -> PDFObject? {
         let saved = offset
         skipWhitespaceAndComments()
@@ -247,7 +247,7 @@ struct PDFParser {
         return nil
     }
 
-    // MARK: - Косвенные объекты
+    // MARK: - Indirect objects
 
     mutating func parseIndirectObject(length: (ObjRef) throws -> Int?) throws -> (ObjRef, PDFObject) {
         skipWhitespaceAndComments()
@@ -292,7 +292,7 @@ struct PDFParser {
                 return PDFStream(dict: dict, rawData: Data(data[(base + start)..<(base + start + n)]))
             }
         }
-        // Запасной путь: ищем endstream и отбрасываем один завершающий EOL.
+        // Fallback: look for endstream and drop one trailing EOL.
         guard let r = data.range(of: Self.endstream, options: [], in: (base + start)..<(base + count)) else {
             throw PDFError.malformed("missing endstream")
         }

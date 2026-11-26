@@ -5,7 +5,7 @@ import XCTest
         app.descendants(matching: .any)[AXID.Start.cardStatus].firstMatch
     }
 
-    /// The «Настройки…» link-style button is exposed as an AX link, not a button.
+    /// The "Settings…" link-style button is exposed as an AX link, not a button.
     private func settingsLink(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[AXID.Start.openSettings].firstMatch
     }
@@ -29,7 +29,7 @@ import XCTest
         attachScreenshot(app, "start")
     }
 
-    /// «As in the system»: the system language when it is ru, ro or en; Romanian for any other.
+    /// "As in the system": the system language when it is ru, ro or en; Romanian for any other.
     func testInterfaceLanguageFollowsTheSystemElseRomanian() {
         let cases = [("de", "Trageți aici un PDF", "Alege fișierul…"), ("fr-FR", "Trageți aici un PDF", "Alege fișierul…"),
                      ("uk", "Trageți aici un PDF", "Alege fișierul…"), ("en-US", "Drop a PDF here", "Choose File…"),
@@ -59,7 +59,7 @@ import XCTest
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         XCTAssertEqual(settings.label, "Настройки…")
         settings.click()
-        // The Settings window opens on the "Карта" tab (the tab content arrives with the settings task; the window is what we can see).
+        // The Settings window opens on the "Card" tab (the tab content arrives with the settings task; the window is what we can see).
         XCTAssertTrue(app.windows.matching(NSPredicate(format: "title != ''")).count >= 1)
         XCTAssertTrue(app.windows.count >= 2)
     }

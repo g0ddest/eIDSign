@@ -27,7 +27,7 @@ public struct TemplateLibraryIndex: Codable, Sendable, Equatable {
 public enum TemplateProblem: Sendable, Hashable {
     case missingImage(String)
     case unreadableImage(String)
-    /// S8: a text element's `fontFamily` that is neither an installed family nor a full font name; the system font
+    /// A text element's `fontFamily` that is neither an installed family nor a full font name; the system font
     /// is drawn instead. A warning, not a reason to refuse signing.
     case missingFont(String)
 }

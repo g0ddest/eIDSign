@@ -1,7 +1,7 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// «Signing»: the timestamp server, what long-term validation adds, and what to do when the server doesn't answer.
+/// "Signing": the timestamp server, what long-term validation adds, and what to do when the server doesn't answer.
 struct SigningTab: View {
     @Bindable var settings: AppSettings
     @State private var tsaDraft: String

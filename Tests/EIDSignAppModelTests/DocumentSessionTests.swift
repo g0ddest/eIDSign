@@ -365,7 +365,7 @@ import Testing
         #expect(s.blockers.isEmpty)
     }
 
-    /// Ruling R1: a missing font is a warning on the template (the system font is drawn), never a blocker.
+    /// A missing font is a warning on the template (the system font is drawn), never a blocker.
     @Test func missingFontDoesNotBlockSigning() throws {
         let env = try Env(); defer { env.cleanup() }
         env.card()

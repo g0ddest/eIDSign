@@ -19,7 +19,7 @@ enum TextDrawing {
         return CTFontCreateCopyWithSymbolicTraits(base, size, nil, traits, traits) ?? base
     }
 
-    /// Whether `family` names an installed font by family name or full name (S8).
+    /// Whether `family` names an installed font by family name or full name.
     static func isInstalled(_ family: String) -> Bool { installedFont(family, size: 12) != nil }
 
     /// CTFontCreateWithName silently substitutes Helvetica for unknown names; only real matches count.
@@ -154,7 +154,7 @@ enum TextDrawing {
         return .frame(frame, complete: visible.location + visible.length >= (text as NSString).length)
     }
 
-    /// S4: baselines `lineHeight` apart. The first one sits where CoreText puts it for the base font, and every line
+    /// Baselines `lineHeight` apart. The first one sits where CoreText puts it for the base font, and every line
     /// stays on that grid whatever its own size; with `fitToFrame` each paragraph is fitted to the frame width alone.
     private static func fixedPitchLayout(_ content: TextContent, text: String, frameSize: CGSize, lineHeight: CGFloat)
         -> Layout?

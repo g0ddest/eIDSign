@@ -3,14 +3,14 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// The editor's canvas (spec «Редактор шаблона», UI §5): the selected template drawn by the stamp renderer, as large as
+/// The editor's canvas (the template editor): the selected template drawn by the stamp renderer, as large as
 /// fits with 24 pt margins, on a checkerboard that shows the transparent background, with `CanvasChrome` on top.
 ///
 /// A click selects the topmost element under it (nothing there: no selection); dragging moves it, a corner marker of
 /// the selected element resizes it. While dragging, the moving edges stick to the canvas edges and centre lines within
 /// 4 screen points (⌘ held: no snapping); the whole drag is one undo step, saved on release. With the canvas focused:
 /// arrows move the selection by 1 pt (⇧: 10 pt), ⌫ / ⌦ (and Edit → Delete) delete it, Esc clears it; ⌘D is
-/// Edit → Duplicate (R14).
+/// Edit → Duplicate.
 /// PNG and JPEG files dropped on it are added centred on the drop point.
 struct EditorCanvas: View {
     let model: TemplateEditorModel
@@ -324,7 +324,7 @@ private struct DragSession {
     }
 }
 
-/// «+ Картинка → Из файла…» and files dropped on the canvas.
+/// "+ Image → From File…" and files dropped on the canvas.
 enum ImageImport {
     /// Adds the PNG or JPEG at `url` on top, centred on `point` (canvas points) or on the canvas. Files over the size
     /// limit are refused before they are read.
@@ -342,7 +342,7 @@ enum ImageImport {
         }
     }
 
-    /// «Заменить…»: the image element `id` shows the PNG or JPEG at `url`; frame, mode and opacity stay.
+    /// "Replace…": the image element `id` shows the PNG or JPEG at `url`; frame, mode and opacity stay.
     @MainActor
     static func replace(_ id: UUID, with url: URL, in model: TemplateEditorModel, undoManager: UndoManager?)
         throws(TemplateStoreError)

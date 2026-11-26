@@ -4,7 +4,7 @@ import Testing
 @testable import EIDSignCore
 
 @Suite struct PDFDocumentModelTests {
-    // MARK: - Corpus (from the brief)
+    // MARK: - Corpus
 
     @Test func flattensNestedPageTreeInOrder() throws {
         #expect(try PDFDocumentModel(data: TestEnv.pdf("multipage")).pages.map { Int($0.mediaBox.width) } == [600, 601, 602, 603, 604])

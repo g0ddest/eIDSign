@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Положение штампа в видимом пространстве страницы (см. `PageGeometry`).
+/// The stamp's position in the page's visible space (see `PageGeometry`).
 public struct StampPlacement: Sendable, Equatable, Codable {
     public var pageIndex: Int
     public var rect: CGRect
@@ -19,7 +19,7 @@ public enum Corner: String, Codable, Sendable, CaseIterable {
 public enum PlacementMath {
     public static let minimumWidth: CGFloat = 40
 
-    /// Не влезает — уменьшить с сохранением пропорций и левого нижнего угла; затем сдвинуть внутрь.
+    /// Does not fit: shrink it keeping the aspect ratio and the bottom-left corner; then shift it inside.
     public static func clamp(_ r: CGRect, into size: CGSize) -> CGRect {
         var out = r
         if out.width > size.width || out.height > size.height {
@@ -31,8 +31,8 @@ public enum PlacementMath {
         return out
     }
 
-    /// Противоположный угол неподвижен; ширина = max(sdx, sdy × aspect), не меньше minimumWidth; затем clamp.
-    /// sdx/sdy — знаковые расстояния от неподвижного угла в сторону тянущегося: за неподвижный угол штамп не растёт.
+    /// The opposite corner stays fixed; width = max(sdx, sdy × aspect), at least minimumWidth; then clamp.
+    /// sdx/sdy are signed distances from the fixed corner towards the dragged one: the stamp does not grow past the fixed corner.
     public static func resized(_ r: CGRect, dragging corner: Corner, to p: CGPoint, aspect: CGFloat, in size: CGSize) -> CGRect {
         let anchor: CGPoint
         switch corner {
@@ -56,7 +56,7 @@ public enum PlacementMath {
         clamp(CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height), into: bounds)
     }
 
-    /// Центр и ширина сохраняются, высота — по новой пропорции; затем clamp.
+    /// The centre and the width are kept, the height follows the new aspect ratio; then clamp.
     public static func switchingTemplate(_ r: CGRect, newAspect: CGFloat, in size: CGSize) -> CGRect {
         let height = r.width / newAspect
         return clamp(CGRect(x: r.minX, y: r.midY - height / 2, width: r.width, height: height), into: size)

@@ -54,7 +54,7 @@ public enum DefaultTemplates {
 
 extension DefaultTemplates {
     /// The visible stamp MoldSign 2.4.12 puts on state documents: 196 x 56 pt, the emblem as background, four
-    /// Times New Roman 7.8 pt lines in one text block and the grey «MOLDOVA EUROPEANĂ» box. Needs `moldSignEmblemPNG`
+    /// Times New Roman 7.8 pt lines in one text block and the grey "MOLDOVA EUROPEANĂ" box. Needs `moldSignEmblemPNG`
     /// saved next to it under `moldSignImageName`.
     ///
     /// The block's frame starts 2.38 pt from the top, where CoreText puts the first baseline 7 pt lower, at iText's

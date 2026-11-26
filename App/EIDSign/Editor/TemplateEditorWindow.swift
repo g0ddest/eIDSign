@@ -3,8 +3,8 @@ import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
 
-/// «Шаблоны штампа» (spec UI §5): templates and layers on the left, the canvas in the middle with the add buttons and
-/// ↶ / ↷ in the toolbar, «Данные для превью» above it and the default size and «Готово» below; the element's
+/// "Stamp Templates": templates and layers on the left, the canvas in the middle with the add buttons and
+/// ↶ / ↷ in the toolbar, "Preview data" above it and the default size and "Done" below; the element's
 /// properties on the right. Every change is saved at once; the steps are on the window's undo manager.
 struct TemplateEditorWindow: View {
     @Environment(\.undoManager) private var undoManager
@@ -13,7 +13,7 @@ struct TemplateEditorWindow: View {
     /// An image that could not be stored (the coat of arms) or a template-list operation that failed: shown like a
     /// failed save.
     @State private var actionError: TemplateStoreError?
-    /// A file from «Из файла…» or dropped on the canvas that could not be added.
+    /// A file from "From File…" or dropped on the canvas that could not be added.
     @State private var imageError: TemplateStoreError?
     /// Bumped after an element is added, so the canvas takes the keys (arrows, ⌫) without a click first.
     @State private var canvasFocusRequest = 0
@@ -122,7 +122,7 @@ struct TemplateEditorWindow: View {
         }
     }
 
-    /// «Размер штампа по умолчанию: [ширина] × [высота] pt»: taken on Return or when the field loses focus; a value
+    /// "Default stamp size: [width] × [height] pt": taken on Return or when the field loses focus; a value
     /// outside 20…2000 pt goes back to the current one.
     private var footer: some View {
         HStack(spacing: 6) {
@@ -141,7 +141,7 @@ struct TemplateEditorWindow: View {
 
     // MARK: Actions
 
-    /// The template «Изменить шаблон…» asked for, or on opening the default; the route is used once.
+    /// The template "Edit Template…" asked for, or on opening the default; the route is used once.
     private func showRoute(appearing: Bool) {
         let route = app.editorRoute
         guard appearing || route.templateID != nil else { return }
@@ -166,12 +166,12 @@ struct TemplateEditorWindow: View {
         canvasFocusRequest &+= 1
     }
 
-    /// «+ Картинка → Из файла…»: a PNG or JPEG from the open panel (in UI tests, `AppEnvironment.testImportFile`).
+    /// "+ Image → From File…": a PNG or JPEG from the open panel (in UI tests, `AppEnvironment.testImportFile`).
     private func importImage() {
         chooseImage(then: addImage(from:))
     }
 
-    /// «Заменить…» in the inspector: the image element `id` shows the chosen file instead.
+    /// "Replace…" in the inspector: the image element `id` shows the chosen file instead.
     private func replaceImage(_ id: UUID) {
         chooseImage { url in
             do throws(TemplateStoreError) {
@@ -210,7 +210,7 @@ struct TemplateEditorWindow: View {
     }
 
     /// An image that could not be added. When the file was stored but the template then could not be saved, the
-    /// save-error alert already says so (R12): one alert, not a second one about the image.
+    /// save-error alert already says so: one alert, not a second one about the image.
     private func imageFailed(_ error: TemplateStoreError) {
         guard model.saveError == nil else { return }
         imageError = error
@@ -220,15 +220,15 @@ struct TemplateEditorWindow: View {
         Binding(get: { imageError != nil }, set: { shown in if !shown { imageError = nil } })
     }
 
-    /// «Готово»: an unfinished edit is saved first. If that save fails (or one before it is still unreported), the
-    /// window stays open and the alert says why (R12); «Готово» after it closes the window.
+    /// "Done": an unfinished edit is saved first. If that save fails (or one before it is still unreported), the
+    /// window stays open and the alert says why; "Done" after it closes the window.
     private func done() {
         guard model.endPreview(.editText, undoManager: undoManager), model.saveError == nil else { return }
         finishSession()
         dismissWindow(id: SceneID.templateEditor)
     }
 
-    /// The window closes («Готово» or its close button): an unfinished edit is saved, and the undo steps go with the
+    /// The window closes ("Done" or its close button): an unfinished edit is saved, and the undo steps go with the
     /// window; a reopened editor starts without them (the window's undo manager outlives the closed window). The close
     /// button can't be refused, so a save that fails then is shown in an alert of its own once the window is gone.
     private func finishSession() {
@@ -241,7 +241,7 @@ struct TemplateEditorWindow: View {
         }
     }
 
-    /// The R12 alert, app-modal: the editor window that would carry it has closed.
+    /// The save-error alert, app-modal: the editor window that would carry it has closed.
     private static func showAfterClosing(_ error: TemplateStoreError) {
         Task { @MainActor in
             let alert = NSAlert()
@@ -269,7 +269,7 @@ struct TemplateEditorWindow: View {
 }
 
 /// One side of the canvas in the footer. Return or leaving the field takes a value in `StampTemplate.canvasSizeRange`
-/// (one undo step), anything else goes back. R15: leaving it takes the text only when the person typed since the value
+/// (one undo step), anything else goes back. Leaving it takes the text only when the person typed since the value
 /// last changed; a change from outside (↶, ↷) replaces the text at once, even while the field has focus.
 private struct CanvasSizeField: View {
     enum Axis { case width, height }
@@ -332,7 +332,7 @@ private struct CanvasSizeField: View {
     }
 }
 
-/// Edit-menu actions of the editor window when it is key (R14: ⌘-letter shortcuts are menu items, so they work in
+/// Edit-menu actions of the editor window when it is key (⌘-letter shortcuts are menu items, so they work in
 /// any keyboard layout).
 struct EditorMenuActions {
     let canDuplicate: Bool
@@ -345,7 +345,7 @@ extension FocusedValues {
 
 // MARK: - Preview data
 
-/// «Данные для превью: С карты / Пример». «С карты» is inactive while the card offers no identity (R13).
+/// "Preview data: From Card / Sample". "From Card" is inactive while the card offers no identity.
 private struct PreviewSourceBar: View {
     @Bindable var model: TemplateEditorModel
 
@@ -399,7 +399,7 @@ private struct PreviewSourcePicker: NSViewRepresentable {
 // MARK: - Edit → Undo / Redo
 
 /// Edit → Undo / Redo (⌘Z, ⇧⌘Z) in the editor window go through the model, which first saves an unfinished preview
-/// as its own step (R11). A responder spliced in just before the window catches `undo:` / `redo:` from whatever has
+/// as its own step. A responder spliced in just before the window catches `undo:` / `redo:` from whatever has
 /// focus in the window's content; NSWindow would otherwise undo with typing still pending and discard it. With
 /// nothing focused NSWindow undoes directly; then only a gesture could be pending, and it ends on mouse-up.
 private struct EditorUndoBridge: NSViewRepresentable {
