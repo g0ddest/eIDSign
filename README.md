@@ -70,6 +70,13 @@ swift build
 swift run eidsign --help
 ```
 
+### Release
+
+`scripts/release.sh` builds the universal app, signs it with Developer ID, and notarizes and staples it. It then
+packs the app into a signed, notarized DMG with a drag-to-Applications window (`dist/eIDSign-<version>.dmg`). It
+needs [create-dmg](https://github.com/create-dmg/create-dmg) and a notarytool keychain profile. `scripts/make-dmg-background.swift`
+draws the window background.
+
 ### Command line
 
 ```sh

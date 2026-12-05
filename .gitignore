@@ -5,3 +5,4 @@
 *.xcodeproj
 xcuserdata/
 App/Generated/
+dist/
