@@ -43,7 +43,8 @@ no Java, no browser plugin and no background service.
 - The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. **The release download includes it**, so there is nothing to
   install. The driver is not in this repository. Without a bundled driver, eIDSign looks for an installed one:
   - the MoldSign Desktop installation (`/Applications/STISC/MoldSign/native_lib/`);
-  - the Bit4id Universal Middleware install paths;
+  - [Bit4id Universal Middleware](https://cdn.bit4id.com/es/middleware/MacOs/MacOS.html), the free official installer
+    (`/Applications/PKIManager-bit4id.app/Contents/Resources/etc/`);
   - `~/Library/Application Support/eIDSign/drivers/`.
 
   You can also choose the file in Settings.

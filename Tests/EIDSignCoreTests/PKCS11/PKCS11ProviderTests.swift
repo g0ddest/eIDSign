@@ -230,7 +230,8 @@ private func identity(
 
     @Test func driverLocatorKnowsTheVendorPaths() {
         #expect(DriverLocator.knownPaths.first == "/Applications/STISC/MoldSign/native_lib/libbit4xpki.dylib")
-        #expect(DriverLocator.knownPaths.count == 4)
+        #expect(DriverLocator.knownPaths.count == 6)
+        #expect(DriverLocator.knownPaths.contains("/Applications/PKIManager-bit4id.app/Contents/Resources/etc/libbit4xpki.dylib"))
         #expect(DriverLocator.knownPaths[1].hasSuffix("/Library/Application Support/eIDSign/drivers/libbit4xpki.dylib"))
         #expect(!DriverLocator.knownPaths[1].hasPrefix("~"))
     }

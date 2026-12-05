@@ -8,6 +8,9 @@ public enum DriverLocator {
     public static let knownPaths: [String] = [
         "/Applications/STISC/MoldSign/native_lib/libbit4xpki.dylib",
         NSHomeDirectory() + "/Library/Application Support/eIDSign/drivers/libbit4xpki.dylib",
+        // Bit4id Universal Middleware (cdn.bit4id.com): the current installer, then the location older ones used.
+        "/Applications/PKIManager-bit4id.app/Contents/Resources/etc/libbit4xpki.dylib",
+        "/Library/bit4id/pkcs11/libbit4xpki.dylib",
         "/usr/local/lib/libbit4xpki.dylib",
         "/opt/homebrew/lib/libbit4xpki.dylib",
     ]
