@@ -235,6 +235,16 @@ private func identity(
         #expect(!DriverLocator.knownPaths[1].hasPrefix("~"))
     }
 
+    @Test func driverLocatorPrefersTheBundledDriver() {
+        let bundled = "/Applications/eIDSign.app/Contents/Frameworks/libbit4xpki.dylib"
+        let moldSign = DriverLocator.knownPaths[0]
+        #expect(DriverLocator.firstAvailable(bundled: bundled, fileExists: { _ in true }) == bundled)
+        #expect(DriverLocator.firstAvailable(bundled: bundled, fileExists: { $0 == moldSign }) == moldSign)
+        #expect(DriverLocator.firstAvailable(bundled: nil, fileExists: { $0 == moldSign }) == moldSign)
+        #expect(DriverLocator.firstAvailable(bundled: bundled, fileExists: { _ in false }) == nil)
+        #expect(DriverLocator.bundledPath() == nil)   // the test runner is not an app bundle
+    }
+
     @Test func loadingMissingDriverFails() {
         #expect(throws: SigningProviderError.driverLoadFailed("/nonexistent/libx.dylib")) {
             _ = try PKCS11Provider.load(libraryPath: "/nonexistent/libx.dylib")

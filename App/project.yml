@@ -33,6 +33,23 @@ targets:
               ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
       # Debug has its own id: UI tests terminate and reset whatever runs as md.eidsign.app — the user's Release copy.
       configs: { Debug: { PRODUCT_BUNDLE_IDENTIFIER: md.eidsign.app.debug } }
+    postBuildScripts:
+      # Release only: ship the Bit4id driver (not in the repository) in Contents/Frameworks, keeping Bit4id's own
+      # signature. BIT4ID_DRIVER (environment or build setting) overrides the source; without the file the app is
+      # built without it and looks for an installed driver instead. Debug builds and UI tests never get it.
+      - name: Bundle the Bit4id driver
+        basedOnDependencyAnalysis: false
+        script: |
+          [ "$CONFIGURATION" = "Release" ] || exit 0
+          src="${BIT4ID_DRIVER:-$HOME/Library/Application Support/eIDSign/drivers/libbit4xpki.dylib}"
+          if [ ! -f "$src" ]; then
+            echo "warning: Bit4id driver not found at $src; building without it"
+            exit 0
+          fi
+          codesign --verify --strict "$src" || { echo "error: $src has no valid signature"; exit 1; }
+          dest="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$dest"
+          ditto "$src" "$dest/libbit4xpki.dylib"
   EIDSignUITests:
     type: bundle.ui-testing
     platform: macOS

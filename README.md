@@ -40,8 +40,8 @@ no Java, no browser plugin and no background service.
 
 - macOS 15 or later.
 - A smart card reader and a Moldovan eID card with a qualified signing certificate.
-- **The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. It is not included in this repository.** eIDSign looks for it
-  in these places:
+- The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. **The release download includes it**, so there is nothing to
+  install. The driver is not in this repository. Without a bundled driver, eIDSign looks for an installed one:
   - the MoldSign Desktop installation (`/Applications/STISC/MoldSign/native_lib/`);
   - the Bit4id Universal Middleware install paths;
   - `~/Library/Application Support/eIDSign/drivers/`.
@@ -56,6 +56,10 @@ You need Xcode 16 or later and [Homebrew](https://brew.sh).
 scripts/bootstrap.sh          # installs xcodegen and the test tools (SoftHSM, OpenSC, qpdf, poppler), creates .venv
 scripts/app.sh build release  # builds .build/xcode/Build/Products/Release/eIDSign.app
 ```
+
+A Release build bundles the driver in `eIDSign.app/Contents/Frameworks` when it finds the file, keeping Bit4id's
+own signature. It reads the driver from `BIT4ID_DRIVER` or `~/Library/Application Support/eIDSign/drivers/libbit4xpki.dylib`.
+Without the file it builds without the driver. Debug builds and tests never include it.
 
 The Xcode project is generated from `App/project.yml` with XcodeGen (`scripts/app.sh generate`). The signing core,
 the stamp renderer and the app model are Swift packages (`Package.swift`) that can be built and tested without
@@ -106,6 +110,8 @@ scripts/test-env.sh down
 
 - This is a personal project. It is not affiliated with or endorsed by STISC, ASP or Bit4id.
 - The coat-of-arms image used by the built-in `eIDSign` template comes from MoldSign Desktop.
+- The Bit4id driver in the release download is proprietary software, © Bit4id srl. It is not covered by this
+  project's license.
 - Use it at your own risk. Check the signed files with your usual validator before relying on them.
 
 ## License
