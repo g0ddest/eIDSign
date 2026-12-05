@@ -4,8 +4,8 @@ Copyright (c) 2026 Vitaliy Velikodniy. Released under the MIT License.
 
 https://github.com/g0ddest/eIDSign
 
-A release build may include the Bit4id PKCS#11 driver (libbit4xpki.dylib), proprietary software
-(c) Bit4id srl, which is not covered by the MIT License.
+eIDSign uses the Bit4id PKCS#11 driver (libbit4xpki.dylib) installed on this Mac. The driver is
+proprietary software (c) Bit4id srl. It is not part of eIDSign and is not covered by the MIT License.
 
 The PKCS#11 headers are (c) OASIS Open 2016, distributed under the terms of the OASIS IPR Policy.
 

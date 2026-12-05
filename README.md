@@ -40,14 +40,13 @@ no Java, no browser plugin and no background service.
 
 - macOS 15 or later.
 - A smart card reader and a Moldovan eID card with a qualified signing certificate.
-- The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. **The release download includes it**, so there is nothing to
-  install. The driver is not in this repository. Without a bundled driver, eIDSign looks for an installed one:
-  - the MoldSign Desktop installation (`/Applications/STISC/MoldSign/native_lib/`);
-  - [Bit4id Universal Middleware](https://cdn.bit4id.com/es/middleware/MacOs/MacOS.html), the free official installer
-    (`/Applications/PKIManager-bit4id.app/Contents/Resources/etc/`);
-  - `~/Library/Application Support/eIDSign/drivers/`.
+- The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. It is proprietary and not included. Install either of these, and
+  eIDSign finds the driver on its own:
+  - [Bit4id Universal Middleware](https://cdn.bit4id.com/es/middleware/MacOs/MacOS.html), Bit4id's free official
+    installer (`/Applications/PKIManager-bit4id.app/Contents/Resources/etc/`);
+  - MoldSign Desktop from STISC (`/Applications/STISC/MoldSign/native_lib/`).
 
-  You can also choose the file in Settings.
+  eIDSign also looks in `~/Library/Application Support/eIDSign/drivers/`, and you can choose the file in Settings.
 
 ## Building
 
@@ -58,9 +57,10 @@ scripts/bootstrap.sh          # installs xcodegen and the test tools (SoftHSM, O
 scripts/app.sh build release  # builds .build/xcode/Build/Products/Release/eIDSign.app
 ```
 
-A Release build bundles the driver in `eIDSign.app/Contents/Frameworks` when it finds the file, keeping Bit4id's
-own signature. It reads the driver from `BIT4ID_DRIVER` or `~/Library/Application Support/eIDSign/drivers/libbit4xpki.dylib`.
-Without the file it builds without the driver. Debug builds and tests never include it.
+A Release build can include the driver in `eIDSign.app/Contents/Frameworks` with Bit4id's own signature. Set
+`BIT4ID_DRIVER=/path/to/libbit4xpki.dylib` to do that. Without it, the build has no driver. Bit4id's licence allows
+personal use only: a build that includes the driver may be distributed to others only with Bit4id's written
+consent. Debug builds and tests never include it.
 
 The Xcode project is generated from `App/project.yml` with XcodeGen (`scripts/app.sh generate`). The signing core,
 the stamp renderer and the app model are Swift packages (`Package.swift`) that can be built and tested without
@@ -119,8 +119,8 @@ scripts/test-env.sh down
 
 - This is a personal project. It is not affiliated with or endorsed by STISC, ASP or Bit4id.
 - The coat-of-arms image used by the built-in `eIDSign` template comes from MoldSign Desktop.
-- The Bit4id driver in the release download is proprietary software, © Bit4id srl. It is not covered by this
-  project's license.
+- The Bit4id driver is proprietary software, © Bit4id srl. It is not part of this project and is not covered by its
+  license.
 - Use it at your own risk. Check the signed files with your usual validator before relying on them.
 
 ## License

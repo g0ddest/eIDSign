@@ -2,8 +2,9 @@
 # Release build: a universal app signed with Developer ID, notarized and stapled, in a signed and notarized DMG with
 # a drag-to-Applications window. Needs create-dmg (brew) and a notarytool profile, created once:
 #   xcrun notarytool store-credentials eidsign-notary --team-id <TEAM>
-# The Bit4id driver is bundled when found (see the "Bundle the Bit4id driver" phase in App/project.yml).
-#   scripts/release.sh            → dist/eIDSign-<version>.dmg
+# The Bit4id driver is not bundled unless BIT4ID_DRIVER names it (and Bit4id has agreed to the distribution):
+#   scripts/release.sh                                  → dist/eIDSign-<version>.dmg, no driver
+#   BIT4ID_DRIVER=/path/to/libbit4xpki.dylib scripts/release.sh   → with the driver in Contents/Frameworks
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,9 +29,9 @@ scripts/app.sh generate
 xcodebuild archive -project App/EIDSign.xcodeproj -scheme EIDSign -configuration Release \
     -derivedDataPath "$BUILD/derived" -archivePath "$ARCHIVE" -destination 'generic/platform=macOS' \
     ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-    MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+    MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" BIT4ID_DRIVER="${BIT4ID_DRIVER:-}" \
     CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_IDENTITY="$IDENTITY" \
-    OTHER_CODE_SIGN_FLAGS="-o runtime --timestamp" | grep -E '^(\*\*|error:|warning: Bit4id)' || true
+    OTHER_CODE_SIGN_FLAGS="-o runtime --timestamp" | grep -E '^(\*\*|error:|Bit4id driver)' || true
 [[ -d "$ARCHIVE/Products/Applications/eIDSign.app" ]] || { echo "archive failed" >&2; exit 1; }
 ditto "$ARCHIVE/Products/Applications/eIDSign.app" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
