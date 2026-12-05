@@ -4963,6 +4963,22 @@
           }
         }
       }
+    },
+    "About eIDSign": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О программе eIDSign"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despre eIDSign"
+          }
+        }
+      }
     }
   }
 }

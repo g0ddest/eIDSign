@@ -11,6 +11,9 @@ struct EIDSignCommands: Commands {
     @FocusedValue(\.templateEditor) private var templateEditor
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About eIDSign") { AboutPanel.show() }
+        }
         CommandGroup(after: .pasteboard) {
             // A menu key equivalent works in any keyboard layout, unlike a key press handler.
             Button("Duplicate") { templateEditor?.duplicate() }
