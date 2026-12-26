@@ -50,9 +50,6 @@ public final class DocumentSession {
     /// The identity remembered from an earlier choice, read once at opening: a choice made in another window later
     /// must not change this window's signer.
     @ObservationIgnored private let remembered: String?
-    /// The keychain identity taken because nothing else was available; a card inserted later does not replace it.
-    /// Written from the `signingIdentity` getter, so it is not observed: reading must never invalidate views.
-    @ObservationIgnored private var autoPinned: String?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var imageCache: [(key: ImageKey, image: CGImage)] = []
 
@@ -106,17 +103,14 @@ public final class DocumentSession {
 
     public var keychainIdentities: [SigningIdentity] { keychain.identities }
 
-    /// In order: the explicit choice, the remembered one, the one taken automatically, the card's preferred
-    /// identity, the first keychain identity (which is then kept).
+    /// In order: the explicit choice, the remembered one, the card's preferred identity, the first keychain identity.
+    /// Nothing is pinned: a card that appears later replaces an identity chosen only by default.
     public var signingIdentity: SigningIdentity? {
         let cardList = cardIdentities
         let all = cardList + keychainIdentities
         func available(_ id: String?) -> SigningIdentity? { id.flatMap { id in all.first { $0.id == id } } }
-        if let found = available(selectedIdentityID) ?? available(remembered) ?? available(autoPinned) { return found }
-        if let preferred = SigningIdentity.preferred(cardList) { return preferred }
-        guard let first = keychainIdentities.first else { return nil }
-        autoPinned = first.id
-        return first
+        return available(selectedIdentityID) ?? available(remembered) ?? SigningIdentity.preferred(cardList)
+            ?? keychainIdentities.first
     }
 
     /// Empty: "Sign…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).

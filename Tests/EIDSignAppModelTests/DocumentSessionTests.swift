@@ -99,12 +99,23 @@ import Testing
         #expect(try env.session().signingIdentity == k1)
     }
 
-    @Test func autoPickedKeychainStaysWhenCardArrives() throws {
+    @Test func cardTakesOverAutoPickedKeychain() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        let c1 = SigningIdentity.fake(cn: "C1")
+        env.keychain.set([k1])
+        let s = try env.session()
+        #expect(s.signingIdentity == k1)
+        env.cardWith([c1])
+        #expect(s.signingIdentity == c1)
+    }
+
+    @Test func explicitKeychainStaysWhenCardArrives() throws {
         let env = try Env(); defer { env.cleanup() }
         let k1 = SigningIdentity.fakeKeychain(cn: "K1")
         env.keychain.set([k1])
         let s = try env.session()
-        #expect(s.signingIdentity == k1)
+        s.selectedIdentityID = k1.id
         env.cardWith([.fake(cn: "C1")])
         #expect(s.signingIdentity == k1)
     }
