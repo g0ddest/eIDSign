@@ -3,8 +3,8 @@ import EIDSignCore
 import SwiftUI
 
 /// "Signer": a coloured dot, the name and the issuer with the validity, or what is missing (card, driver). With more
-/// than one identity on the card, or any identity in the keychain, there is a picker grouped by source. A driver
-/// problem offers "Settings…", like the start window.
+/// than one identity on the card, or any identity in the keychain, there is a picker; with keychain identities it is
+/// grouped by source under headings. A driver problem offers "Settings…", like the start window.
 struct SignerSection: View {
     @Bindable var session: DocumentSession
     @Environment(AppModel.self) private var app
@@ -47,18 +47,25 @@ struct SignerSection: View {
     private var picker: some View {
         Picker("Signer", selection: Binding(get: { session.signingIdentity?.id ?? "" },
                                             set: { session.selectedIdentityID = $0 })) {
-            group(Messages.cardIdentitiesHeading, session.cardIdentities)
-            group(Messages.keychainIdentitiesHeading, session.keychainIdentities)
+            if session.keychainIdentities.isEmpty {
+                items(session.cardIdentities)     // card only: a plain list, as before keychain identities existed
+            } else {
+                group(Messages.cardIdentitiesHeading, session.cardIdentities)
+                group(Messages.keychainIdentitiesHeading, session.keychainIdentities)
+            }
         }
         .labelsHidden()
         .accessibilityIdentifier(AXID.Inspector.identityPicker)
     }
 
+    private func items(_ identities: [SigningIdentity]) -> some View {
+        ForEach(identities) { Text($0.subjectCommonName).tag($0.id) }
+    }
+
+    /// A group with its heading; none for a source without identities.
     @ViewBuilder private func group(_ heading: String, _ identities: [SigningIdentity]) -> some View {
         if !identities.isEmpty {
-            Section(heading) {
-                ForEach(identities) { Text($0.subjectCommonName).tag($0.id) }
-            }
+            Section(heading) { items(identities) }
         }
     }
 }
