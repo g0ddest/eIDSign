@@ -73,11 +73,21 @@ import Testing
 }
 
 @MainActor @Suite struct DocumentSessionTests {
-    @Test func keychainChosenWithoutCard() throws {
+    @Test func noCardNoChoiceMeansNoSigner() throws {
+        let env = try Env(); defer { env.cleanup() }
+        env.keychain.set([.fakeKeychain(cn: "K1")])
+        let s = try env.session()
+        #expect(s.signingIdentity == nil)
+        #expect(s.keychainIdentities.count == 1)
+        #expect(s.blockers == [.noCard])
+    }
+
+    @Test func explicitKeychainWithoutCardHasNoBlockers() throws {
         let env = try Env(); defer { env.cleanup() }
         let k1 = SigningIdentity.fakeKeychain(cn: "K1")
         env.keychain.set([k1])
         let s = try env.session()
+        s.selectedIdentityID = k1.id
         #expect(s.signingIdentity == k1)
         #expect(s.blockers.isEmpty)
     }
@@ -99,13 +109,12 @@ import Testing
         #expect(try env.session().signingIdentity == k1)
     }
 
-    @Test func cardTakesOverAutoPickedKeychain() throws {
+    @Test func cardBecomesSignerWithoutChoice() throws {
         let env = try Env(); defer { env.cleanup() }
-        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
         let c1 = SigningIdentity.fake(cn: "C1")
-        env.keychain.set([k1])
+        env.keychain.set([.fakeKeychain(cn: "K1")])
         let s = try env.session()
-        #expect(s.signingIdentity == k1)
+        #expect(s.signingIdentity == nil)
         env.cardWith([c1])
         #expect(s.signingIdentity == c1)
     }
@@ -159,8 +168,11 @@ import Testing
     @Test func expiredKeychainBlocks() throws {
         let env = try Env(); defer { env.cleanup() }
         let past = Date(timeIntervalSince1970: 1_700_000_000)
-        env.keychain.set([.fakeKeychain(cn: "K1", notAfter: past)])
-        #expect(try env.session().blockers == [.certificateExpired(past)])
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1", notAfter: past)
+        env.keychain.set([k1])
+        let s = try env.session()
+        s.selectedIdentityID = k1.id
+        #expect(s.blockers == [.certificateExpired(past)])
     }
 
     @Test func cardPathBlockersUnchanged() throws {

@@ -155,26 +155,27 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         #expect(recovery.retryCalls == 1)
     }
 
+    /// The chosen keychain certificate disappears from the keychain while the sheet is open: the card takes over.
     @Test func signerFlipKeychainToCardIsRefused() async throws {
         let env = try await Env(); defer { env.cleanup() }
-        env.card.apply(.noCard)
-        env.keychain.set([.fakeKeychain(cn: "K1")])
         let service = FakeSigningService(outcome: .success(signed()))
-        let m = try env.model(service)
+        let m = try env.keychainModel(service)
         await m.prepare()
-        env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
-                                      identities: [.fake(cn: "C1")], pinHint: .normal, pinLocked: false)))
+        env.keychain.set([])
         await m.sign()
         #expect(m.phase == .failed(.signerChanged, canSaveAs: false))
         #expect(service.callCount == 0)
     }
 
+    /// The remembered keychain certificate appears only after the sheet was opened for the card.
     @Test func signerFlipCardToKeychainWipesPIN() async throws {
         let env = try await Env(); defer { env.cleanup() }
-        env.keychain.set([.fakeKeychain(cn: "K1")])
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.settings.rememberedIdentityID = k1.id
         let service = FakeSigningService(outcome: .success(signed()))
         let m = try await env.readyModel(service, pin: "1234")
-        env.card.apply(.noCard)
+        #expect(m.requiresPIN)
+        env.keychain.set([k1])
         await m.sign()
         #expect(m.phase == .failed(.signerChanged, canSaveAs: false))
         #expect(m.pin == "")

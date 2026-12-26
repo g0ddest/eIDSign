@@ -103,14 +103,14 @@ public final class DocumentSession {
 
     public var keychainIdentities: [SigningIdentity] { keychain.identities }
 
-    /// In order: the explicit choice, the remembered one, the card's preferred identity, the first keychain identity.
-    /// Nothing is pinned: a card that appears later replaces an identity chosen only by default.
+    /// In order: the explicit choice, the remembered one, the card's preferred identity. A keychain identity is never
+    /// chosen by default: the search list can hold VPN, Wi-Fi or long-expired certificates that pass the filter.
+    /// Without a choice and without a card there is no signer, and the card blockers show.
     public var signingIdentity: SigningIdentity? {
         let cardList = cardIdentities
         let all = cardList + keychainIdentities
         func available(_ id: String?) -> SigningIdentity? { id.flatMap { id in all.first { $0.id == id } } }
         return available(selectedIdentityID) ?? available(remembered) ?? SigningIdentity.preferred(cardList)
-            ?? keychainIdentities.first
     }
 
     /// Empty: "Sign…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).
