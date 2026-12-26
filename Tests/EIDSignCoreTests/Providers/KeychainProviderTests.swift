@@ -7,11 +7,27 @@ import Testing
 import X509
 @testable import EIDSignCore
 
-/// A `KeychainSource` over fixed items: no keychain is touched.
-private struct InMemoryKeychainSource: KeychainSource {
+/// A `KeychainSource` over fixed items: no keychain is touched. Counts the calls of each kind.
+private final class InMemoryKeychainSource: KeychainSource, @unchecked Sendable {
     let stored: [KeychainItem]
+    private let lock = NSLock()
+    private var itemsCalls = 0
+    private var keyCalls = 0
+
     init(items: [KeychainItem]) { stored = items }
-    func items() throws -> [KeychainItem] { stored }
+
+    func items() throws -> [KeychainItem] {
+        lock.withLock { itemsCalls += 1 }
+        return stored
+    }
+
+    func key(certificateSHA1: Data) throws -> KeychainKey? {
+        lock.withLock { keyCalls += 1 }
+        return stored.first { Data(Insecure.SHA1.hash(data: $0.certificateDER)) == certificateSHA1 }
+            .map { KeychainKey(privateKey: $0.privateKey, isTokenBacked: $0.isTokenBacked) }
+    }
+
+    var counts: (items: Int, key: Int) { lock.withLock { (itemsCalls, keyCalls) } }
 }
 
 private let field = SignatureFieldSpec.fixture(rect: CGRect(x: 50, y: 50, width: 200, height: 70))
@@ -28,7 +44,7 @@ private func liveHTTP() -> FakeHTTPClient { FakeHTTPClient(passthrough: URLSessi
 /// A Fixtures/pki identity (`signer-rsa`, `signer-ec`) as a software keychain item.
 private func fixtureItem(_ name: String, chain: [String] = [], tokenBacked: Bool = false) throws -> KeychainItem {
     KeychainItem(certificateDER: try TestEnv.der(name), privateKey: try SoftwareSigningProvider.privateKey(name: name),
-                 intermediatesDER: try chain.map(TestEnv.der), isTokenBacked: tokenBacked)
+                 chainDER: try chain.map(TestEnv.der), isTokenBacked: tokenBacked)
 }
 
 /// A self-signed synthetic P-256 certificate and its key as a keychain item.
@@ -41,7 +57,7 @@ private func syntheticItem(
     let secKey = try #require(SecKeyCreateWithData(
         key.x963Representation as CFData,
         [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, &error))
-    return (KeychainItem(certificateDER: der, privateKey: secKey, intermediatesDER: [], isTokenBacked: false), key)
+    return (KeychainItem(certificateDER: der, privateKey: secKey, chainDER: [], isTokenBacked: false), key)
 }
 
 private func provider(_ items: [KeychainItem], showAll: Bool = false) -> KeychainProvider {
@@ -89,7 +105,7 @@ private func digest(_ message: Data) -> Data { Data(SHA256.hash(data: message)) 
     @Test func skipsUnreadableCertificates() async throws {
         let rsa = try fixtureItem("signer-rsa")
         let junk = KeychainItem(certificateDER: Data([0x30, 0x03, 0x02, 0x01, 0x01]), privateKey: rsa.privateKey,
-                                intermediatesDER: [], isTokenBacked: false)
+                                chainDER: [], isTokenBacked: false)
         #expect(try await provider([junk, rsa], showAll: true).identities().count == 1)
     }
 
@@ -127,6 +143,27 @@ private func digest(_ message: Data) -> Data { Data(SHA256.hash(data: message)) 
         let p = provider([try fixtureItem("signer-ec")])
         let identity = try #require(try await p.identities().first)
         _ = try await p.sign(digest: digest(Data("x".utf8)), algorithm: .ecdsaSHA256, identity: identity, pin: pinNeverAsked)
+    }
+
+    /// sign() looks up only the one key: the chain-building scan of every identity is not repeated.
+    @Test func signLooksUpOnlyTheKey() async throws {
+        let source = InMemoryKeychainSource(items: [try fixtureItem("signer-rsa", chain: ["sub-ca"]), try fixtureItem("signer-ec")])
+        let p = KeychainProvider(source: source)
+        let identity = try #require(try await p.identities().first { $0.keyAlgorithm == .ecP256 })
+        #expect(source.counts.items == 1); #expect(source.counts.key == 0)
+        let message = Data("one key".utf8)
+        let signature = try await p.sign(digest: digest(message), algorithm: .ecdsaSHA256, identity: identity, pin: pinNeverAsked)
+        #expect(try TestEnv.verify(signature: signature, over: message, cert: identity.certificateDER))
+        #expect(source.counts.items == 1, "sign() scanned every identity"); #expect(source.counts.key == 1)
+    }
+
+    /// A key that turns out to be on a token when signing is refused like a missing one: the card goes through PKCS#11.
+    @Test func tokenBackedKeyAtSigningIsKeyNotFound() async throws {
+        let identity = try #require(try await provider([try fixtureItem("signer-rsa")]).identities().first)
+        await #expect(throws: SigningProviderError.keyNotFound) {
+            try await provider([try fixtureItem("signer-rsa", tokenBacked: true)]).sign(
+                digest: digest(Data("x".utf8)), algorithm: .rsaPKCS1v15SHA256, identity: identity, pin: pinNeverAsked)
+        }
     }
 
     @Test func missingItemIsKeyNotFound() async throws {
@@ -196,6 +233,28 @@ private func digest(_ message: Data) -> Data { Data(SHA256.hash(data: message)) 
 
         let sig = try await ExternalTools.pdfsig(second.pdf)
         #expect(sig.stdout.components(separatedBy: "Signature is Valid.").count - 1 == 2, Comment(rawValue: sig.stdout))
+    }
+
+    /// An internal CA without HTTP AIA: the issuer and the self-signed root come only from the keychain's chain. Here
+    /// the AIA caIssuers URLs answer 404, so the chain is complete only because the root reached `chainDER`, and the
+    /// leaf's OCSP request is built from the issuer found there.
+    @Test(.enabled(if: TestEnv.integration)) func chainWithoutAIAReachesTheRoot() async throws {
+        let http = FakeHTTPClient(["http://127.0.0.1:18081/sub-ca.der": (404, Data()),
+                                   "http://127.0.0.1:18081/root-ca.der": (404, Data())],
+                                  passthrough: URLSessionHTTPClient())
+        let p = provider([try fixtureItem("signer-rsa", chain: ["sub-ca", "root-ca"])])
+        let identity = try #require(try await p.identities().first)
+        #expect(identity.chainDER == [try TestEnv.der("sub-ca"), try TestEnv.der("root-ca")])
+        let r = try await PAdESSigner(provider: p, http: http).sign(
+            pdf: TestEnv.pdf("classic"), field: field, identity: identity, options: .test, pin: pinNeverAsked)
+        #expect(r.level == .blt)
+        #expect(r.warnings.isEmpty, "\(r.warnings)")
+        #expect(!http.requests.contains { $0.url.path.hasSuffix(".der") }, "an AIA fetch: \(http.requests.map(\.url))")
+        #expect(http.requests.contains { FakeHTTPClient.hostPort($0.url) == "127.0.0.1:18082" }, "no OCSP request for the leaf")
+
+        let dss = try #require(try TestPDF.catalog(r.pdf)["DSS"])
+        let dict = try #require(try TestPDF.resolve(r.pdf, dss).dictValue)
+        #expect(try TestPDF.streams(r.pdf, dict, "OCSPs").count == 1)   // the leaf's
     }
 
     @Test(.enabled(if: TestEnv.integration)) func selfSignedSignerIsBLT() async throws {

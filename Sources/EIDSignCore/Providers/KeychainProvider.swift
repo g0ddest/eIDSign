@@ -2,26 +2,44 @@ import CryptoKit
 import Foundation
 import Security
 
-/// An identity found in the macOS Keychain: certificate, private key reference and the intermediates macOS found for it.
+/// An identity found in the macOS Keychain: certificate, private key reference and the chain macOS found for it.
 public struct KeychainItem: @unchecked Sendable {   // SecKey is an immutable, thread-safe CF reference
     public let certificateDER: Data
     public let privateKey: SecKey
-    /// Intermediate certificates macOS found for the certificate, without the certificate itself and without a self-signed root.
-    public let intermediatesDER: [Data]
+    /// The certificates macOS found above the certificate, issuer first, without the certificate itself. A self-signed
+    /// root is kept: `CertificateChainBuilder` reaches a root only through AIA otherwise, and an internal CA often has
+    /// no HTTP AIA.
+    public let chainDER: [Data]
     /// The key lives on a CryptoTokenKit token (smart card), not in a keychain file.
     public let isTokenBacked: Bool
 
-    public init(certificateDER: Data, privateKey: SecKey, intermediatesDER: [Data], isTokenBacked: Bool) {
+    public init(certificateDER: Data, privateKey: SecKey, chainDER: [Data], isTokenBacked: Bool) {
         self.certificateDER = certificateDER
         self.privateKey = privateKey
-        self.intermediatesDER = intermediatesDER
+        self.chainDER = chainDER
+        self.isTokenBacked = isTokenBacked
+    }
+}
+
+/// The private key of one keychain identity, found without building its chain.
+public struct KeychainKey: @unchecked Sendable {   // SecKey is an immutable, thread-safe CF reference
+    public let privateKey: SecKey
+    /// The key lives on a CryptoTokenKit token (smart card), not in a keychain file.
+    public let isTokenBacked: Bool
+
+    public init(privateKey: SecKey, isTokenBacked: Bool) {
+        self.privateKey = privateKey
         self.isTokenBacked = isTokenBacked
     }
 }
 
 /// Where `KeychainProvider` reads identities from; tests supply items without touching a keychain.
 public protocol KeychainSource: Sendable {
+    /// Every identity with its chain (the chain building makes this the slow call).
     func items() throws -> [KeychainItem]
+    /// The private key of the identity whose certificate DER has this SHA-1 hash, or nil when there is none. Builds
+    /// no chain.
+    func key(certificateSHA1: Data) throws -> KeychainKey?
 }
 
 /// Signs with identities whose private key is in the macOS Keychain (for example an organisation's own, possibly
@@ -51,7 +69,7 @@ public final class KeychainProvider: SigningProvider {
             // A CA certificate is kept: an organisation's self-signed certificate often has CA:TRUE.
             return SigningIdentity(
                 providerID: Self.providerID, tokenLabel: "Keychain", slotID: 0, keyID: Self.keyID(item.certificateDER),
-                certificateDER: item.certificateDER, chainDER: item.intermediatesDER, keyAlgorithm: fields.keyAlgorithm,
+                certificateDER: item.certificateDER, chainDER: item.chainDER, keyAlgorithm: fields.keyAlgorithm,
                 subjectCommonName: fields.cn, isNonRepudiation: fields.nonRepudiation, notAfter: fields.notAfter)
         }
         return identities.sorted { a, b in
@@ -72,20 +90,29 @@ public final class KeychainProvider: SigningProvider {
         }
         guard digest.count == 32 else { throw SigningProviderError.unsupportedKey }
 
-        // Looked up afresh: the item may have been deleted since the list was shown.
-        guard let item = try source.items().first(where: { !$0.isTokenBacked && Self.keyID($0.certificateDER) == identity.keyID })
+        // Looked up afresh: the item may have been deleted since the list was shown. Only its key, no chain building.
+        guard let key = try source.key(certificateSHA1: identity.keyID), !key.isTokenBacked
         else { throw SigningProviderError.keyNotFound }
 
-        // SecKeyCreateSignature blocks while macOS shows its permission dialog: keep it off the cooperative pool.
-        return try await Task.detached {
-            var error: Unmanaged<CFError>?
-            guard let signature = SecKeyCreateSignature(item.privateKey, secAlgorithm, digest as CFData, &error) else {
-                let status = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? Int(errSecInternalComponent)
-                throw Self.error(status: Int32(truncatingIfNeeded: status))
+        // SecKeyCreateSignature blocks, for as long as macOS shows its permission dialog: it runs on a queue of its
+        // own, never on a thread of the cooperative pool.
+        return try await withCheckedThrowingContinuation { continuation in
+            Self.signingQueue.async {
+                continuation.resume(with: Result { try Self.createSignature(key: key, algorithm: secAlgorithm, digest: digest) })
             }
-            // RSA: PKCS#1 v1.5 signature; EC: already a DER ECDSA-Sig-Value.
-            return signature as Data
-        }.value
+        }
+    }
+
+    private static let signingQueue = DispatchQueue(label: "md.eidsign.keychain-signing", qos: .userInitiated)
+
+    /// RSA: a PKCS#1 v1.5 signature; EC: already a DER ECDSA-Sig-Value.
+    private static func createSignature(key: KeychainKey, algorithm: SecKeyAlgorithm, digest: Data) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let signature = SecKeyCreateSignature(key.privateKey, algorithm, digest as CFData, &error) else {
+            let status = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? Int(errSecInternalComponent)
+            throw Self.error(status: Int32(truncatingIfNeeded: status))
+        }
+        return signature as Data
     }
 
     static func keyID(_ certificateDER: Data) -> Data { Data(Insecure.SHA1.hash(data: certificateDER)) }
