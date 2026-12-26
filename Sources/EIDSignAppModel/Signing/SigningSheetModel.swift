@@ -30,8 +30,9 @@ public final class SigningSheetModel {
     @ObservationIgnored private let writer: SignedFileWriter
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let gate: SigningGate
-    /// The signer this sheet was opened for; the live `session.signingIdentity` may change while it is open.
-    @ObservationIgnored private let signer: SigningIdentity?
+    /// The signer this sheet was opened for; the live `session.signingIdentity` may change while it is open, so the
+    /// summary and the result read this one.
+    @ObservationIgnored public let signer: SigningIdentity?
 
     @ObservationIgnored private var shownHint: PinAttemptsHint = .normal
     @ObservationIgnored private var recovery: (any TimestampRecovering)?
@@ -257,6 +258,8 @@ public final class SigningSheetModel {
             case .tokenRemoved: return .ready(hint: shownHint, message: .tokenRemoved)
             case .keyNotFound where keychain: return .failed(.certificateNotFound, canSaveAs: false)
             case .keychain(let status): return .failed(.keychainError("\(status)"), canSaveAs: false)
+            // No card is involved: never the card's "remove and reinsert" text.
+            case _ where keychain: return .failed(.keychainFailed(String(describing: error)), canSaveAs: false)
             default: return .failed(.cardError(String(describing: error)), canSaveAs: false)
             }
         }

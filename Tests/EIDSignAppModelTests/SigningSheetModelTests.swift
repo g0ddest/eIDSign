@@ -155,6 +155,29 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         #expect(recovery.retryCalls == 1)
     }
 
+    @Test func keychainUnsupportedKeyIsNotACardError() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(requestHint: nil, outcome: .failure(SigningProviderError.unsupportedKey)))
+        await m.prepare()
+        await m.sign()
+        #expect(m.phase == .failed(.keychainFailed("unsupportedKey"), canSaveAs: false))
+    }
+
+    @Test func cardUnsupportedKeyStaysACardError() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try await env.readyModel(FakeSigningService(outcome: .failure(SigningProviderError.unsupportedKey)))
+        await m.sign()
+        #expect(m.phase == .failed(.cardError("unsupportedKey"), canSaveAs: false))
+    }
+
+    @Test func sheetExposesTheCapturedSigner() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(outcome: .success(signed())))
+        #expect(m.signer?.subjectCommonName == "K1")
+        env.keychain.set([])     // the live signer becomes the card's
+        #expect(m.signer?.subjectCommonName == "K1")
+    }
+
     /// The chosen keychain certificate disappears from the keychain while the sheet is open: the card takes over.
     @Test func signerFlipKeychainToCardIsRefused() async throws {
         let env = try await Env(); defer { env.cleanup() }

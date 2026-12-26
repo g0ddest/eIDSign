@@ -43,6 +43,9 @@ public enum SheetMessage: Sendable, Equatable {
     case signerChanged
     /// Any other keychain failure; the text is the OSStatus.
     case keychainError(String)
+    /// A keychain signer failed in a way that is not a keychain status (an unsupported key, say); the text is the
+    /// core's English diagnostics. The card's `cardError` texts would be wrong here.
+    case keychainFailed(String)
     case other(String)
 }
 
