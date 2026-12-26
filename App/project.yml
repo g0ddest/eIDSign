@@ -16,6 +16,9 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: eIDSign
+        # XcodeGen writes 1.0 / 1 here unless told otherwise; take them from the build settings instead.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # The fallback when the system language is none of en, ru, ro: Romanian (the catalog's source stays en).
         CFBundleDevelopmentRegion: ro
         CFBundleLocalizations: [en, ru, ro]
