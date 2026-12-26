@@ -45,8 +45,9 @@ PIN: macOS guards the key.
 
 1. **Import the certificate.** Double-click the `.pfx` or `.p12` file, choose the **login** keychain, and enter the
    file's password.
-2. **Pick it as the signer.** Open a PDF and choose the certificate under **Signer** in the inspector. Card and
-   keychain certificates are listed in separate groups. By default, certificates not meant for signing documents
+2. **Pick it as the signer.** Open a PDF and choose the certificate under **Signer** in the inspector. eIDSign never
+   picks a keychain certificate by itself; it remembers your choice for the next documents. Card and keychain
+   certificates are listed in separate groups. By default, certificates not meant for signing documents
    (developer, iCloud and similar) are hidden; turn on **Show all keychain certificates** in Settings → Signature to
    list them all.
 3. **Allow the key on the first signature.** macOS asks whether eIDSign may use the key (you may have to enter your
@@ -61,8 +62,9 @@ data to fetch and gives PAdES B-LT. If the revocation data of a certificate from
 fetched (the OCSP or CRL server is reachable only from the company network, say), the signature is B-T:
 timestamped, but without data for checking after the certificate expires.
 
-**Both card and keychain on one file.** Sign it once with the keychain certificate, then use **Add Signature** and
-sign with the card. The result keeps both signatures.
+**Both card and keychain on one file.** Sign it once with the keychain certificate, then use **Add Signature**. The
+keychain certificate is still the remembered signer, in the new window too, so choose the card under **Signer** before
+you sign again. The result keeps both signatures.
 
 ## Requirements
 
