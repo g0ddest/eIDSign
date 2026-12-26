@@ -3,7 +3,7 @@ import SwiftASN1
 import X509
 
 /// Decides whether a certificate is worth offering for signing documents: it hides code-signing,
-/// TLS-server and Apple-issued certificates but keeps organisation-internal and self-signed ones.
+/// TLS-server and Apple-issued (iCloud included) certificates but keeps organisation-internal and self-signed ones.
 public enum DocumentSigningSuitability {
     /// anyExtendedKeyUsage, emailProtection, clientAuth, documentSigning, Microsoft and Adobe document signing.
     private static let documentFriendlyUsages: Set<ExtendedKeyUsage.Usage> = {
@@ -40,7 +40,9 @@ public enum DocumentSigningSuitability {
             for attribute in rdn {
                 let value = String(attribute.value) ?? ""
                 if attribute.type == organizationName, value == "Apple Inc." { return true }
-                if attribute.type == ASN1ObjectIdentifier.RDNAttributeType.commonName, value.hasPrefix("Apple ") { return true }
+                // "Apple …" CAs, and the reverse-DNS issuers of iCloud / idms identities ("com.apple.idms.…").
+                if attribute.type == ASN1ObjectIdentifier.RDNAttributeType.commonName,
+                   value.hasPrefix("Apple ") || value.hasPrefix("com.apple.") { return true }
             }
         }
         return false

@@ -53,6 +53,13 @@ struct DocumentSigningSuitabilityTests {
         #expect(!suitable(der))
     }
 
+    /// iCloud / idms identities: the issuer's CN is a reverse-DNS name like "com.apple.idms.appleid.prd.…".
+    @Test func comAppleIssuerIsHidden() throws {
+        #expect(!suitable(try TestCertificates.make(cn: "user", issuerCN: "com.apple.idms.appleid.prd.0123456789abcdef")))
+        #expect(!suitable(try TestCertificates.make(cn: "com.apple.kerberos.kdc")))
+        #expect(suitable(try TestCertificates.make(cn: "Org", issuerCN: "Applebee Org CA")))
+    }
+
     @Test func garbageIsHidden() {
         #expect(!suitable(Data([1, 2, 3])))
     }
