@@ -155,6 +155,41 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         #expect(recovery.retryCalls == 1)
     }
 
+    @Test func signerFlipKeychainToCardIsRefused() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        env.card.apply(.noCard)
+        env.keychain.set([.fakeKeychain(cn: "K1")])
+        let service = FakeSigningService(outcome: .success(signed()))
+        let m = try env.model(service)
+        await m.prepare()
+        env.card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                      identities: [.fake(cn: "C1")], pinHint: .normal, pinLocked: false)))
+        await m.sign()
+        #expect(m.phase == .failed(.signerChanged, canSaveAs: false))
+        #expect(service.callCount == 0)
+    }
+
+    @Test func signerFlipCardToKeychainWipesPIN() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        env.keychain.set([.fakeKeychain(cn: "K1")])
+        let service = FakeSigningService(outcome: .success(signed()))
+        let m = try await env.readyModel(service, pin: "1234")
+        env.card.apply(.noCard)
+        await m.sign()
+        #expect(m.phase == .failed(.signerChanged, canSaveAs: false))
+        #expect(m.pin == "")
+        #expect(service.callCount == 0)
+    }
+
+    @Test func capturedSignerIsPassedToService() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let service = FakeSigningService(outcome: .success(signed()))
+        let m = try await env.readyModel(service)
+        let expected = SigningIdentity.fake(cn: "Ion Popescu")
+        await m.sign()
+        #expect(service.calls.first?.identity.id == expected.id)
+    }
+
     @Test func cardSheetStillRequiresPIN() async throws {
         let env = try await Env(); defer { env.cleanup() }
         let m = try env.model(FakeSigningService(outcome: .success(signed())))

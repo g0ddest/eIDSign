@@ -39,6 +39,8 @@ public enum SheetMessage: Sendable, Equatable {
     case wouldOverwriteOriginal
     /// The keychain no longer holds the chosen certificate (or its key).
     case certificateNotFound
+    /// The signer changed (a card appeared or went away) after the sheet was opened; nothing was signed.
+    case signerChanged
     /// Any other keychain failure; the text is the OSStatus.
     case keychainError(String)
     case other(String)

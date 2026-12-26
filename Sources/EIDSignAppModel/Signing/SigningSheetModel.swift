@@ -30,6 +30,8 @@ public final class SigningSheetModel {
     @ObservationIgnored private let writer: SignedFileWriter
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let gate: SigningGate
+    /// The signer this sheet was opened for; the live `session.signingIdentity` may change while it is open.
+    @ObservationIgnored private let signer: SigningIdentity?
 
     @ObservationIgnored private var shownHint: PinAttemptsHint = .normal
     @ObservationIgnored private var recovery: (any TimestampRecovering)?
@@ -48,6 +50,7 @@ public final class SigningSheetModel {
         self.writer = writer
         self.now = now
         self.gate = gate
+        self.signer = session.signingIdentity
     }
 
     public var expectedStages: [SigningStage] {
@@ -59,7 +62,7 @@ public final class SigningSheetModel {
     }
 
     /// False when the signer is a keychain certificate: the sheet shows no PIN field.
-    public var requiresPIN: Bool { session.signingIdentity?.isKeychain != true }
+    public var requiresPIN: Bool { signer?.isKeychain != true }
 
     public var canSign: Bool {
         guard case .ready = phase else { return false }
@@ -80,6 +83,12 @@ public final class SigningSheetModel {
 
     public func sign() async {
         guard canSign, case .ready(let hint, _) = phase else { return }
+        // The signer must still be the one the sheet (and its service) was opened for.
+        guard session.signingIdentity?.id == signer?.id else {
+            pin = ""
+            phase = .failed(.signerChanged, canSaveAs: false)
+            return
+        }
         if !requiresPIN { return await signWithKeychain() }
         let box = PinBox(Array(pin.utf8))
         pin = ""
@@ -91,7 +100,7 @@ public final class SigningSheetModel {
         lastPinBox = box
 
         let date = now()
-        guard let field = session.makeFieldSpec(date: date), let identity = session.signingIdentity else {
+        guard let field = session.makeFieldSpec(date: date), let identity = signer else {
             box.wipe()
             phase = .failed(.other("field specification unavailable"), canSaveAs: false)
             return
@@ -122,6 +131,7 @@ public final class SigningSheetModel {
 
     /// Keychain mode: nothing secret passes through the sheet; the provider talks to macOS itself.
     private func signWithKeychain() async {
+        pin = ""
         phase = .signing
         shownHint = .normal
         stage = nil
@@ -129,7 +139,7 @@ public final class SigningSheetModel {
         pendingResult = nil
         lastPinBox = nil
 
-        guard let field = session.makeFieldSpec(date: now()), let identity = session.signingIdentity else {
+        guard let field = session.makeFieldSpec(date: now()), let identity = signer else {
             phase = .failed(.other("field specification unavailable"), canSaveAs: false)
             return
         }
@@ -219,7 +229,7 @@ public final class SigningSheetModel {
                 }
             } else {
                 phase = Self.phase(for: error, shownHint: shownHint, finalTryRefused: finalTryRefused,
-                                   keychain: session.signingIdentity?.isKeychain == true)
+                                   keychain: signer?.isKeychain == true)
             }
         }
     }
