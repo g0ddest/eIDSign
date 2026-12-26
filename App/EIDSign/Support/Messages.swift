@@ -143,6 +143,8 @@ enum Messages {
     /// The headings of the signer picker's groups.
     static var cardIdentitiesHeading: String { String(localized: "ID card") }
     static var keychainIdentitiesHeading: String { String(localized: "Keychain") }
+    /// The signer picker with nothing chosen (no card, and no keychain certificate picked yet).
+    static var chooseSigner: String { String(localized: "Choose a signer") }
 
     /// Why "Sign…" is unavailable, as one line; the signing sheet reuses it.
     static func text(for blocker: SignBlocker, locale: Locale = displayLocale) -> LocalizedStringResource {
@@ -340,8 +342,9 @@ enum Messages {
         Notice(title: String(localized: "The PIN is blocked. ASP can unblock it."), detail: nil, tone: .error)
     }
 
-    /// Every `SheetMessage` in the user's language.
-    static func notice(for message: SheetMessage) -> Notice {
+    /// Every `SheetMessage` in the user's language. `keychain`: the signer is a keychain certificate, so no text names
+    /// ASP, the card or the PIN.
+    static func notice(for message: SheetMessage, keychain: Bool = false) -> Notice {
         switch message {
         case .pinIncorrect(.finalTry):
             Notice(title: String(localized: "Wrong PIN. One attempt left."), detail: oneMoreMistake, tone: .error)
@@ -359,6 +362,10 @@ enum Messages {
         case .tokenRemoved:
             Notice(title: String(localized: "The card was removed during signing."),
                    detail: String(localized: "No file was created. Insert the card, enter the PIN and click Sign again."), tone: .warning)
+        case .certificateRevoked where keychain:
+            Notice(title: String(localized: "The certificate is revoked."),
+                   detail: String(localized: "The certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact whoever issued the certificate."),
+                   tone: .error)
         case .certificateRevoked:
             Notice(title: String(localized: "The certificate is revoked."),
                    detail: String(localized: "Your signing certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact ASP."),
@@ -367,6 +374,9 @@ enum Messages {
             Notice(title: String(localized: "The card couldn't sign."),
                    detail: String(localized: "No file was created. Remove and reinsert the card, then try again; if another app (such as MoldSign) is using it, quit that app."),
                    tone: .error)
+        case .saveFailed where keychain:
+            Notice(title: String(localized: "Couldn't save the signed file."),
+                   detail: String(localized: "The signature is ready and safe — choose another place."), tone: .warning)
         case .saveFailed:
             Notice(title: String(localized: "Couldn't save the signed file."),
                    detail: String(localized: "The signature is ready and safe — choose another place; no PIN needed."), tone: .warning)
@@ -377,6 +387,9 @@ enum Messages {
                    detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
         case .keychainError(let status):
             Notice(title: String(localized: "The keychain couldn't sign (error \(status))."),
+                   detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
+        case .keychainFailed:
+            Notice(title: String(localized: "The certificate couldn't sign."),
                    detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
         case .signerChanged:
             Notice(title: String(localized: "The signer changed while this window was open."),
@@ -391,7 +404,7 @@ enum Messages {
     /// a folder macOS denied, where to allow it.
     static func technicalDetail(for message: SheetMessage) -> String? {
         switch message {
-        case .cardError(let detail), .other(let detail):
+        case .cardError(let detail), .keychainFailed(let detail), .other(let detail):
             detail
         case .keychainError(let status):
             "OSStatus \(status)"

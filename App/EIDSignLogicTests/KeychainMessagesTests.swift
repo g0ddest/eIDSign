@@ -63,6 +63,35 @@ final class KeychainMessagesTests: XCTestCase {
         }
     }
 
+    /// A keychain signer never reads about ASP, the card or the PIN when signing fails or the file can't be saved.
+    func testKeychainFailureTextsNameNoCardPINOrASP() {
+        let revoked = Messages.notice(for: .certificateRevoked, keychain: true)
+        XCTAssertEqual(revoked.title, "The certificate is revoked.")
+        XCTAssertEqual(revoked.detail, "The certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact whoever issued the certificate.")
+        XCTAssertTrue(Messages.notice(for: .certificateRevoked).detail?.hasSuffix("Contact ASP.") == true)
+
+        let saveFailed = Messages.notice(for: .saveFailed("disk full"), keychain: true)
+        XCTAssertEqual(saveFailed.title, "Couldn't save the signed file.")
+        XCTAssertEqual(saveFailed.detail, "The signature is ready and safe — choose another place.")
+        XCTAssertEqual(Messages.notice(for: .saveFailed("disk full")).detail,
+                       "The signature is ready and safe — choose another place; no PIN needed.")
+
+        let failed = Messages.notice(for: .keychainFailed("unsupportedKey"), keychain: true)
+        XCTAssertEqual(failed.title, "The certificate couldn't sign.")
+        XCTAssertEqual(failed.detail, "No file was created; the original is unchanged.")
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(Messages.technicalDetail(for: .keychainFailed("unsupportedKey")), "unsupportedKey")
+
+        for notice in [revoked, saveFailed, failed] {
+            let text = [notice.title, notice.detail].compactMap { $0 }.joined(separator: " ")
+            XCTAssertFalse(text.contains("PIN") || text.contains("card") || text.contains("ASP"), "keychain text: \(text)")
+        }
+    }
+
+    func testPickerPlaceholder() {
+        XCTAssertEqual(Messages.chooseSigner, "Choose a signer")
+    }
+
     func testFirstStepNamesTheCertificate() {
         XCTAssertEqual(Messages.stageTitle(.signingWithCard, keychain: true), "Signing with the certificate…")
         XCTAssertEqual(Messages.stageTitle(.signingWithCard), "Signing with the card…")

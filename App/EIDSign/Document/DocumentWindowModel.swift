@@ -291,7 +291,7 @@ final class DocumentWindowModel {
     /// The sheet's "Sign": an active signing from the PIN leaving the field until the outcome is known.
     func sign() async {
         guard let sheet, sheet.canSign, let session else { return }
-        pendingDetails = details(of: session)
+        pendingDetails = details(of: session, signer: sheet.signer)
         track(.signing)
         await sheet.sign()
         await settle(sheet)
@@ -353,14 +353,15 @@ final class DocumentWindowModel {
         stage.enterResultMode(showing: details.stampPage, around: details.stampRect)
     }
 
-    private func details(of session: DocumentSession) -> ResultDetails {
+    /// `signer`: the sheet's captured signer, whose expiry the result shows (the live one may have changed).
+    private func details(of session: DocumentSession, signer: SigningIdentity?) -> ResultDetails {
         let placement = session.effectivePlacement
         let pages = session.analysis.pages
         let geometry = session.isVisible && pages.indices.contains(placement.pageIndex) ? pages[placement.pageIndex] : nil
         return ResultDetails(stampPage: geometry.map { _ in placement.pageIndex },
                              stampRect: geometry?.pageRect(fromVisible: placement.rect),
                              stampPageRotated: (geometry?.rotation ?? 0) != 0,
-                             certificateExpiry: session.signingIdentity?.notAfter,
+                             certificateExpiry: signer?.notAfter,
                              timestampSkippedBySettings: app.settings.timestampFailurePolicy == .continueWithout)
     }
 

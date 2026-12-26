@@ -44,9 +44,14 @@ struct SignerSection: View {
         }
     }
 
+    /// Shown even without a signer: a keychain identity is never chosen by default, so with no card the picker offers
+    /// "Choose a signer" until the person picks one.
     private var picker: some View {
         Picker("Signer", selection: Binding(get: { session.signingIdentity?.id ?? "" },
-                                            set: { session.selectedIdentityID = $0 })) {
+                                            set: { if !$0.isEmpty { session.selectedIdentityID = $0 } })) {
+            if session.signingIdentity == nil {
+                Text(Messages.chooseSigner).tag("")
+            }
             if session.keychainIdentities.isEmpty {
                 items(session.cardIdentities)     // card only: a plain list, as before keychain identities existed
             } else {

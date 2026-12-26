@@ -17,7 +17,7 @@ struct SigningSheet: View {
         let title = Messages.sheetTitle(session.sourceURL.lastPathComponent)
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline).exposingText(title, as: AXID.Sheet.title)
-            SheetSummary(destination: window.sheetDestination, session: session)
+            SheetSummary(destination: window.sheetDestination, session: session, signer: sheet.signer)
             Divider()
             PhaseContent(sheet: sheet, session: session)
             SheetButtons(window: window, sheet: sheet)
@@ -36,6 +36,8 @@ struct SigningSheet: View {
 private struct SheetSummary: View {
     let destination: SaveDestination
     let session: DocumentSession
+    /// The sheet's captured signer, not the live `session.signingIdentity`.
+    let signer: SigningIdentity?
     @Environment(AppModel.self) private var app
 
     private struct Row {
@@ -79,7 +81,7 @@ private struct SheetSummary: View {
                        note: Messages.inFolder(url.deletingLastPathComponent().lastPathComponent))
         }
         return [
-            Row(label: Messages.summarySigner, value: session.signingIdentity?.subjectCommonName ?? "—"),
+            Row(label: Messages.summarySigner, value: signer?.subjectCommonName ?? "—"),
             Row(label: Messages.summaryWhere, value: placement),
             // A passive note only; signing stays possible.
             Row(label: Messages.summaryTimestamp, value: app.isOnline ? host : Messages.noNetwork(host)),
@@ -125,7 +127,7 @@ private struct PhaseContent: View {
             }
         case .failed(let message, _):
             VStack(alignment: .leading, spacing: 8) {
-                NoticeView(notice: Messages.notice(for: message), identifier: AXID.Sheet.message)
+                NoticeView(notice: Messages.notice(for: message, keychain: !sheet.requiresPIN), identifier: AXID.Sheet.message)
                 if let technical = Messages.technicalDetail(for: message) {
                     Caption(text: technical, identifier: AXID.Sheet.details)
                 }
@@ -199,7 +201,7 @@ private struct KeychainReady: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let message {
-                NoticeView(notice: Messages.notice(for: message), identifier: AXID.Sheet.message)
+                NoticeView(notice: Messages.notice(for: message, keychain: true), identifier: AXID.Sheet.message)
             }
             if let blocker = session.blockers.first {
                 let text = String(localized: Messages.text(for: blocker))

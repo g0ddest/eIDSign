@@ -5187,6 +5187,70 @@
           }
         }
       }
+    },
+    "The certificate or its issuer's was revoked, so the signature would be invalid — no file was created. Contact whoever issued the certificate.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отозван сертификат или сертификат его издателя, поэтому подпись была бы недействительной — файл не создан. Обратитесь к тому, кто выдал сертификат."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fost revocat certificatul sau cel al emitentului, deci semnătura ar fi invalidă — fișierul nu a fost creat. Adresați-vă celui care a emis certificatul."
+          }
+        }
+      }
+    },
+    "The signature is ready and safe — choose another place.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подпись готова и не потеряна — выберите другое место."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnătura este gata și nu s-a pierdut — alegeți alt loc."
+          }
+        }
+      }
+    },
+    "The certificate couldn't sign.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подписать сертификатом."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut semna cu certificatul."
+          }
+        }
+      }
+    },
+    "Choose a signer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите подписанта"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alegeți semnatarul"
+          }
+        }
+      }
     }
   }
 }

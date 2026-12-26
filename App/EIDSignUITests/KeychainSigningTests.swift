@@ -10,16 +10,28 @@ import XCTest
     /// codesign-only.p12: a self-signed certificate meant only for code signing, hidden unless "show all" is on.
     private static let codeSigningName = "eIDSign Test Code Signing"
 
-    /// No card, a keychain identity: the inspector names it, the sheet has no PIN field, and signing makes the file.
+    /// No card, a keychain identity: it is never chosen by itself, so the inspector asks for the card and offers the
+    /// picker; once the certificate is picked the inspector names it, the sheet has no PIN field, and signing makes
+    /// the file.
     func testKeychainCertificateSignsWithoutCard() throws {
         requireTestEnv()
         let keychain = try temporaryKeychain(importing: "signer-rsa")
         let app = launch(open: document("multipage", as: "keychain"), softHSMConf: emptySoftHSMConf(), keychain: keychain)
         XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "document window did not open")
+        let picker = element(app, AXID.Inspector.identityPicker)
+        XCTAssertTrue(picker.waitForExistence(timeout: 15), "no signer picker with a keychain identity")
+        waitForLabel(app, AXID.Inspector.signer, contains: "Вставьте карту в ридер")
+        XCTAssertFalse(element(app, AXID.Inspector.signer).label.contains(Self.keychainSigner),
+                       "the keychain certificate was chosen without the person picking it")
+        XCTAssertFalse(app.buttons[AXID.Doc.sign].isEnabled, "«Подписать…» is enabled with no signer")
+
+        picker.click()
+        let item = picker.menuItems[Self.keychainSigner]
+        XCTAssertTrue(item.waitForExistence(timeout: 5),
+                      "no '\(Self.keychainSigner)' in \(picker.menuItems.allElementsBoundByIndex.map(\.title))")
+        item.click()
         waitForLabel(app, AXID.Inspector.signer, contains: Self.keychainSigner)
         waitForLabel(app, AXID.Inspector.signer, contains: Self.keychainIssuer)
-        XCTAssertTrue(element(app, AXID.Inspector.identityPicker).waitForExistence(timeout: 5),
-                      "no signer picker with a keychain identity")
         XCTAssertTrue(waitUntil(timeout: 15) { app.buttons[AXID.Doc.sign].isEnabled }, "«Подписать…» stayed disabled")
         attachScreenshot(app, "keychain-inspector")
 
@@ -68,9 +80,17 @@ import XCTest
         toggle.click()
         XCTAssertTrue(waitUntil { self.isOn(toggle) }, "the switch did not turn on")
 
+        // Shown, but never chosen by itself: it is in the picker, and the signer line still asks for the card.
+        let picker = element(app, AXID.Inspector.identityPicker)
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "no signer picker once the certificate is shown")
+        XCTAssertFalse(element(app, AXID.Inspector.signer).label.contains(Self.codeSigningName),
+                       "the shown certificate was chosen without the person picking it")
+        picker.click()
+        let item = picker.menuItems[Self.codeSigningName]
+        XCTAssertTrue(item.waitForExistence(timeout: 5),
+                      "no '\(Self.codeSigningName)' in \(picker.menuItems.allElementsBoundByIndex.map(\.title))")
+        item.click()
         waitForLabel(app, AXID.Inspector.signer, contains: Self.codeSigningName)
-        XCTAssertTrue(element(app, AXID.Inspector.identityPicker).waitForExistence(timeout: 5),
-                      "no signer picker once the certificate is shown")
     }
 
     // MARK: Helpers
