@@ -354,7 +354,7 @@ enum Messages {
                    detail: String(localized: "The signature is ready and safe — choose another place; no PIN needed."), tone: .warning)
         case .wouldOverwriteOriginal:
             Notice(title: cannotOverwriteOriginal, detail: cannotOverwriteOriginalDetail, tone: .error)
-        case .other:
+        case .other, .certificateNotFound, .keychainError:     // TODO(Task 5): own texts for the keychain messages
             Notice(title: String(localized: "Couldn't sign the document."),
                    detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
         }

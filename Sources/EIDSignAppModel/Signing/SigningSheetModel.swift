@@ -10,6 +10,10 @@ import Observation
 /// - the bytes reach the core at most once and are wiped on every exit path;
 /// - nothing is ever retried automatically: a wrong PIN returns to the sheet with an empty field;
 /// - a FINAL_TRY the sheet never showed is never submitted.
+///
+/// Keychain mode (the signer is a macOS Keychain certificate, `requiresPIN == false`): no PIN exists at all — there is
+/// no `PinBox`, the PIN source always cancels, and the card is not polled. macOS asks for access itself; cancelling
+/// that dialog returns the sheet to "ready". The card path above is unchanged.
 @MainActor @Observable
 public final class SigningSheetModel {
     /// Bound to the SecureField.
@@ -54,13 +58,17 @@ public final class SigningSheetModel {
         return stages
     }
 
+    /// False when the signer is a keychain certificate: the sheet shows no PIN field.
+    public var requiresPIN: Bool { session.signingIdentity?.isKeychain != true }
+
     public var canSign: Bool {
         guard case .ready = phase else { return false }
-        return !pin.isEmpty && session.blockers.isEmpty
+        return (!requiresPIN || !pin.isEmpty) && session.blockers.isEmpty
     }
 
     public func prepare() async {
         guard phase == .preparing else { return }
+        guard requiresPIN else { phase = .ready(hint: .normal, message: nil); return }
         if case .card(let info) = await monitor.refreshNow() {
             phase = info.pinLocked ? .locked : .ready(hint: info.pinHint, message: nil)
         } else {
@@ -72,6 +80,7 @@ public final class SigningSheetModel {
 
     public func sign() async {
         guard canSign, case .ready(let hint, _) = phase else { return }
+        if !requiresPIN { return await signWithKeychain() }
         let box = PinBox(Array(pin.utf8))
         pin = ""
         phase = .signing          // synchronous: a second call cannot pass the guard above
@@ -109,6 +118,28 @@ public final class SigningSheetModel {
                                    pin: pinSource, progress: progress)
         }
         await complete(outcome, finalTryRefused: refusal.isSet)
+    }
+
+    /// Keychain mode: nothing secret passes through the sheet; the provider talks to macOS itself.
+    private func signWithKeychain() async {
+        phase = .signing
+        shownHint = .normal
+        stage = nil
+        recovery = nil
+        pendingResult = nil
+        lastPinBox = nil
+
+        guard let field = session.makeFieldSpec(date: now()), let identity = session.signingIdentity else {
+            phase = .failed(.other("field specification unavailable"), canSaveAs: false)
+            return
+        }
+        let noPIN: PinSource = { _ in throw CancellationError() }
+        let service = service, pdf = session.data, options = settings.signingOptions()
+        let outcome = await runService(shielding: nil, gated: true) { progress in
+            try await service.sign(pdf: pdf, field: field, identity: identity, options: options,
+                                   pin: noPIN, progress: progress)
+        }
+        await complete(outcome, finalTryRefused: false)
     }
 
     public func retryTimestamp() async {
@@ -187,7 +218,8 @@ public final class SigningSheetModel {
                     phase = .timestampFailed(detail: unavailable.detail)
                 }
             } else {
-                phase = Self.phase(for: error, shownHint: shownHint, finalTryRefused: finalTryRefused)
+                phase = Self.phase(for: error, shownHint: shownHint, finalTryRefused: finalTryRefused,
+                                   keychain: session.signingIdentity?.isKeychain == true)
             }
         }
     }
@@ -200,7 +232,7 @@ public final class SigningSheetModel {
         return nil
     }
 
-    private static func phase(for error: any Error, shownHint: PinAttemptsHint, finalTryRefused: Bool) -> SheetPhase {
+    private static func phase(for error: any Error, shownHint: PinAttemptsHint, finalTryRefused: Bool, keychain: Bool) -> SheetPhase {
         if error is CancellationError || (error as? SigningProviderError) == .userCancelled {
             return finalTryRefused
                 ? .ready(hint: .finalTry, message: .finalTryAppeared)
@@ -213,6 +245,8 @@ public final class SigningSheetModel {
                 return .ready(hint: hint, message: .pinRejected(hint))
             case .pinLocked: return .locked
             case .tokenRemoved: return .ready(hint: shownHint, message: .tokenRemoved)
+            case .keyNotFound where keychain: return .failed(.certificateNotFound, canSaveAs: false)
+            case .keychain(let status): return .failed(.keychainError("\(status)"), canSaveAs: false)
             default: return .failed(.cardError(String(describing: error)), canSaveAs: false)
             }
         }

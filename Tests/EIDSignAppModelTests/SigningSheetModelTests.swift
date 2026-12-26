@@ -19,6 +19,7 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
     let settings: AppSettings
     let library: TemplateLibrary
     let card = CardStatus()
+    let keychain = KeychainCertificates()
     let backend: FakeCardBackend
     let monitor: CardMonitor
     private let suite = TestPreferences.newSuite()
@@ -53,7 +54,7 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(PageGeometry.init(pdfKitPage:))
         let analysis = DocumentAnalysis.analyze(data: original, pdfKitPages: pages)
         return DocumentSession(sourceURL: source, data: original, analysis: analysis, library: library,
-                               settings: settings, card: card, now: { fixedNow })
+                               settings: settings, card: card, keychain: keychain, now: { fixedNow })
     }
 
     func model(_ service: any SigningService, destination: SaveDestination = .nextToOriginal,
@@ -71,9 +72,97 @@ private func signed(_ level: PAdESLevel = .blt, _ warnings: [SigningWarning] = [
         m.pin = pin
         return m
     }
+
+    /// A model whose signer is the keychain certificate `k1` (chosen explicitly, although the card is present); not prepared.
+    func keychainModel(_ service: any SigningService, destination: SaveDestination = .nextToOriginal) throws -> SigningSheetModel {
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        keychain.set([k1])
+        let session = try session()
+        session.selectedIdentityID = k1.id
+        return SigningSheetModel(session: session, monitor: monitor, service: service, settings: settings,
+                                 destination: destination, now: { fixedNow }, gate: SigningGate())
+    }
 }
 
 @MainActor @Suite struct SigningSheetModelTests {
+    // MARK: Keychain certificates: no PIN anywhere
+
+    @Test func keychainSheetNeedsNoPIN() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(outcome: .success(signed())))
+        await m.prepare()
+        #expect(!m.requiresPIN)
+        #expect(m.pin == "")
+        #expect(m.canSign)
+    }
+
+    @Test func keychainPrepareDoesNotPollCard() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(outcome: .success(signed())))
+        let before = env.backend.slotsCallCount
+        await m.prepare()
+        #expect(env.backend.slotsCallCount == before)
+        #expect(m.phase == .ready(hint: .normal, message: nil))
+    }
+
+    @Test func keychainSignNeverAnswersPIN() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let service = FakeSigningService(requestHint: .normal, outcome: .failure(SigningProviderError.userCancelled))
+        let m = try env.keychainModel(service)
+        await m.prepare()
+        await m.sign()
+        #expect(service.pinRequestCount == 1)
+        #expect(service.pinReplyLog.count == 1)
+        guard case .failure? = service.pinReplyLog.first else { Issue.record("PIN source answered"); return }
+        #expect(m.lastPinBox == nil)
+        #expect(m.phase == .ready(hint: .normal, message: nil))
+    }
+
+    @Test func keychainCancelReturnsToReady() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(requestHint: nil, outcome: .failure(SigningProviderError.userCancelled)))
+        await m.prepare()
+        await m.sign()
+        #expect(m.phase == .ready(hint: .normal, message: nil))
+    }
+
+    @Test func keychainMissingCertificate() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(requestHint: nil, outcome: .failure(SigningProviderError.keyNotFound)))
+        await m.prepare()
+        await m.sign()
+        #expect(m.phase == .failed(.certificateNotFound, canSaveAs: false))
+    }
+
+    @Test func keychainOtherError() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.keychainModel(FakeSigningService(requestHint: nil, outcome: .failure(SigningProviderError.keychain(status: -25291))))
+        await m.prepare()
+        await m.sign()
+        #expect(m.phase == .failed(.keychainError("-25291"), canSaveAs: false))
+    }
+
+    @Test func keychainTimestampRetryWorks() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let recovery = FakeRecovery(retry: .success(signed()), continueWithout: .success(signed(.bb, [.timestampSkipped])))
+        let m = try env.keychainModel(FakeSigningService(requestHint: nil,
+            outcome: .failure(TimestampUnavailable(recovery: recovery, detail: "tsa down"))))
+        await m.prepare()
+        await m.sign()
+        #expect(m.phase == .timestampFailed(detail: "tsa down"))
+        await m.retryTimestamp()
+        guard case .finished = m.phase else { Issue.record("unexpected phase \(m.phase)"); return }
+        #expect(recovery.retryCalls == 1)
+    }
+
+    @Test func cardSheetStillRequiresPIN() async throws {
+        let env = try await Env(); defer { env.cleanup() }
+        let m = try env.model(FakeSigningService(outcome: .success(signed())))
+        await m.prepare()
+        #expect(m.requiresPIN)
+        #expect(!m.canSign)
+    }
+
     @Test func lockedCardShowsNoPINField() async throws {
         let env = try await Env(flags: 0x40400); defer { env.cleanup() }
         let service = FakeSigningService(outcome: .success(signed()))

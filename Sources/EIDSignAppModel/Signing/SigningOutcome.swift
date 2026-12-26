@@ -37,6 +37,10 @@ public enum SheetMessage: Sendable, Equatable {
     case cardError(String)
     case saveFailed(String)
     case wouldOverwriteOriginal
+    /// The keychain no longer holds the chosen certificate (or its key).
+    case certificateNotFound
+    /// Any other keychain failure; the text is the OSStatus.
+    case keychainError(String)
     case other(String)
 }
 
