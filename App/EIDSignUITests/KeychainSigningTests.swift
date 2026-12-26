@@ -59,12 +59,14 @@ import XCTest
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "no tab «Подпись»")
         tab.click()
         let toggle = element(app, AXID.Settings.showAllKeychain)
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no «show all keychain certificates» checkbox")
-        XCTAssertEqual(toggle.label, "Показывать все сертификаты из связки ключей")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no «show all keychain certificates» switch")
+        let title = "Показывать все сертификаты из связки ключей"
+        // A grouped form draws the toggle as a switch with its title as a text of its own.
+        XCTAssertTrue(toggle.label == title || settings.staticTexts[title].exists, "no «\(title)» next to the switch")
         XCTAssertFalse(isOn(toggle), "«show all» is on by default")
         attachScreenshot(app, "keychain-settings")
         toggle.click()
-        XCTAssertTrue(waitUntil { self.isOn(toggle) }, "the checkbox did not turn on")
+        XCTAssertTrue(waitUntil { self.isOn(toggle) }, "the switch did not turn on")
 
         waitForLabel(app, AXID.Inspector.signer, contains: Self.codeSigningName)
         XCTAssertTrue(element(app, AXID.Inspector.identityPicker).waitForExistence(timeout: 5),
