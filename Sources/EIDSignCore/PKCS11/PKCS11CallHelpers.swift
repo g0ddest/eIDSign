@@ -20,6 +20,7 @@ extension SigningProviderError {
         case .keyNotFound: "keyNotFound"
         case .userCancelled: "userCancelled"
         case .unsupportedKey: "unsupportedKey"
+        case .keychain(let status): "keychain status=\(status)"
         }
     }
 }

@@ -53,6 +53,8 @@ func describe(_ error: SigningProviderError) -> String {
         return "unsupported key type or signature algorithm"
     case .pkcs11(let function, let rv):
         return "PKCS#11 call \(function) failed (rv=0x\(String(rv, radix: 16, uppercase: true)))"
+    case .keychain(let status):
+        return "keychain error \(status)"
     }
 }
 

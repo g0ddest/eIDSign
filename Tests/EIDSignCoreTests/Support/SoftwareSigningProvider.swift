@@ -16,6 +16,11 @@ final class SoftwareSigningProvider: SigningProvider, Sendable {
 
     init(name: String) throws {
         self.name = name
+        self.key = try Self.privateKey(name: name)
+    }
+
+    /// The Fixtures/pki `<name>.key.pem` private key as a `SecKey` (RSA or P-256).
+    static func privateKey(name: String) throws -> SecKey {
         let pem = try String(contentsOf: TestEnv.fixtures.appendingPathComponent("pki/\(name).key.pem"), encoding: .utf8)
         let identity = try TestEnv.identity(name)
         let keyData: Data
@@ -36,7 +41,7 @@ final class SoftwareSigningProvider: SigningProvider, Sendable {
         guard let key = SecKeyCreateWithData(
             keyData as CFData, [kSecAttrKeyType: keyType, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, &error)
         else { throw error!.takeRetainedValue() as Error }
-        self.key = key
+        return key
     }
 
     func identities() async throws -> [SigningIdentity] { [try TestEnv.identity(name)] }

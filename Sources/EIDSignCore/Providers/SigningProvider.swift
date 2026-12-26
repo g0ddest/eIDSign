@@ -45,6 +45,8 @@ public enum SigningProviderError: Error, Equatable {
     case userCancelled
     case unsupportedKey
     case pkcs11(function: String, rv: UInt)
+    /// A Keychain / Security framework call failed with this OSStatus (cancellations map to `userCancelled`).
+    case keychain(status: Int32)
 }
 
 public struct SigningIdentity: Sendable, Hashable, Identifiable {
