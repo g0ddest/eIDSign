@@ -31,8 +31,10 @@ public final class DocumentSession {
     public var selectedTemplateID: UUID? {
         didSet { templateChanged(from: oldValue) }
     }
-    /// nil = `SigningIdentity.preferred`.
-    public var selectedIdentityID: String?
+    /// nil = resolved by `signingIdentity`. An explicit choice is also remembered in the settings.
+    public var selectedIdentityID: String? {
+        didSet { if let id = selectedIdentityID { settings.rememberedIdentityID = id } }
+    }
     /// Where the signature's reason and location come from; `.custom("")` is stored as `.fromTemplate`.
     public var reasonChoice: FieldChoice = .fromTemplate {
         didSet { if reasonChoice == .custom("") { reasonChoice = .fromTemplate } }
@@ -44,17 +46,27 @@ public final class DocumentSession {
     @ObservationIgnored private let library: TemplateLibrary
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let card: CardStatus
+    @ObservationIgnored private let keychain: KeychainCertificates
+    /// The identity remembered from an earlier choice, read once at opening: a choice made in another window later
+    /// must not change this window's signer.
+    @ObservationIgnored private let remembered: String?
+    /// The keychain identity taken because nothing else was available; a card inserted later does not replace it.
+    /// Written from the `signingIdentity` getter, so it is not observed: reading must never invalidate views.
+    @ObservationIgnored private var autoPinned: String?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var imageCache: [(key: ImageKey, image: CGImage)] = []
 
     public init(sourceURL: URL, data: Data, analysis: DocumentAnalysis, library: TemplateLibrary, settings: AppSettings,
-                card: CardStatus, now: @escaping @MainActor () -> Date = { Date() }) {
+                card: CardStatus, keychain: KeychainCertificates = KeychainCertificates(),
+                now: @escaping @MainActor () -> Date = { Date() }) {
         self.sourceURL = sourceURL
         self.data = data
         self.analysis = analysis
         self.library = library
         self.settings = settings
         self.card = card
+        self.keychain = keychain
+        remembered = settings.rememberedIdentityID
         self.now = now
         let defaultTemplate = library.template(nil)?.template
         let aspect = defaultTemplate?.aspectRatio ?? Self.defaultAspect
@@ -88,29 +100,48 @@ public final class DocumentSession {
     public var reason: String? { reasonChoice.resolved(template?.template.reason) }
     public var location: String? { locationChoice.resolved(template?.template.location) }
 
+    public var cardIdentities: [SigningIdentity] {
+        if case .card(let info) = card.state { info.identities } else { [] }
+    }
+
+    public var keychainIdentities: [SigningIdentity] { keychain.identities }
+
+    /// In order: the explicit choice, the remembered one, the one taken automatically, the card's preferred
+    /// identity, the first keychain identity (which is then kept).
     public var signingIdentity: SigningIdentity? {
-        guard case .card(let info) = card.state else { return nil }
-        return info.identities.first { $0.id == selectedIdentityID } ?? SigningIdentity.preferred(info.identities)
+        let cardList = cardIdentities
+        let all = cardList + keychainIdentities
+        func available(_ id: String?) -> SigningIdentity? { id.flatMap { id in all.first { $0.id == id } } }
+        if let found = available(selectedIdentityID) ?? available(remembered) ?? available(autoPinned) { return found }
+        if let preferred = SigningIdentity.preferred(cardList) { return preferred }
+        guard let first = keychainIdentities.first else { return nil }
+        autoPinned = first.id
+        return first
     }
 
     /// Empty: "Sign…" is enabled. Order: document, card (expiry, then a locked PIN), template (the template only for a visible signature).
     public var blockers: [SignBlocker] {
         var result: [SignBlocker] = []
         if let issue = analysis.issue { result.append(.document(issue)) }
-        switch card.state {
-        case .noDriver: result.append(.noDriver)
-        case .driverFailed: result.append(.driverFailed)
-        case .noCard: result.append(.noCard)
-        case .reading: result.append(.cardReading)
-        case .noCertificate: result.append(.noCertificate)
-        case .readError: result.append(.cardError)
-        case .card(let info):
-            if let identity = signingIdentity {
-                if identity.notAfter < now() { result.append(.certificateExpired(identity.notAfter)) }
-            } else {
-                result.append(.noCertificate)
+        if let identity = signingIdentity, identity.isKeychain {
+            // A keychain signature needs no card: the card's state and PIN lock do not matter.
+            if identity.notAfter < now() { result.append(.certificateExpired(identity.notAfter)) }
+        } else {
+            switch card.state {
+            case .noDriver: result.append(.noDriver)
+            case .driverFailed: result.append(.driverFailed)
+            case .noCard: result.append(.noCard)
+            case .reading: result.append(.cardReading)
+            case .noCertificate: result.append(.noCertificate)
+            case .readError: result.append(.cardError)
+            case .card(let info):
+                if let identity = signingIdentity {
+                    if identity.notAfter < now() { result.append(.certificateExpired(identity.notAfter)) }
+                } else {
+                    result.append(.noCertificate)
+                }
+                if info.pinLocked { result.append(.pinLocked) }
             }
-            if info.pinLocked { result.append(.pinLocked) }
         }
         if isVisible {
             if let loaded = template {

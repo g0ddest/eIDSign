@@ -55,8 +55,18 @@ public final class AppSettings {
         }
     }
 
+    /// Off: only certificates suitable for document signing are offered from the keychain.
+    public var showAllKeychainCertificates: Bool {
+        didSet { defaults.set(showAllKeychainCertificates, forKey: "showAllKeychainCertificates") }
+    }
+    /// The `SigningIdentity.id` the person chose last; nil = none yet.
+    public var rememberedIdentityID: String? {
+        didSet { defaults.set(rememberedIdentityID, forKey: "rememberedIdentityID") }
+    }
+
     private static let storedKeys = ["language", "saveLocation", "fileSuffix", "tsaURL", "includeOCSP", "includeCRLs",
-                                     "timestampFailurePolicy", "driverPath", "placementMemory"]
+                                     "timestampFailurePolicy", "driverPath", "placementMemory",
+                                     "showAllKeychainCertificates", "rememberedIdentityID"]
 
     public init(defaults: UserDefaults, languageDefaults: UserDefaults) {
         self.defaults = defaults
@@ -72,6 +82,8 @@ public final class AppSettings {
         driverPath = defaults.string(forKey: "driverPath")
         placementMemory = defaults.data(forKey: "placementMemory")
             .flatMap { try? JSONDecoder().decode(PlacementMemory.self, from: $0) }
+        showAllKeychainCertificates = defaults.object(forKey: "showAllKeychainCertificates") as? Bool ?? false
+        rememberedIdentityID = defaults.string(forKey: "rememberedIdentityID")
     }
 
     /// Not empty after trimming, without "/" and ":".
@@ -107,6 +119,8 @@ public final class AppSettings {
         timestampFailurePolicy = .ask
         driverPath = nil
         placementMemory = nil
+        showAllKeychainCertificates = false
+        rememberedIdentityID = nil
         for key in Self.storedKeys { defaults.removeObject(forKey: key) }
     }
 

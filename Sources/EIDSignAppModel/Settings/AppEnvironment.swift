@@ -21,10 +21,12 @@ public struct AppEnvironment: Sendable, Equatable {
     /// `EIDSIGN_TEST_DARK=1`: the app takes the dark appearance (UI tests; `-AppleInterfaceStyle Dark` as a launch
     /// argument no longer darkens the windows).
     public var testDarkAppearance: Bool
+    /// `EIDSIGN_KEYCHAIN`: a keychain file to read identities from instead of the default keychains.
+    public var keychainFile: URL?
 
     public init(driverOverride: String?, tokenFlagsOverlay: UInt, appSupportDirectory: URL, defaultsSuite: String?,
                 resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?, testImportFile: URL? = nil,
-                testDarkAppearance: Bool = false) {
+                testDarkAppearance: Bool = false, keychainFile: URL? = nil) {
         self.driverOverride = driverOverride
         self.tokenFlagsOverlay = tokenFlagsOverlay
         self.appSupportDirectory = appSupportDirectory
@@ -34,6 +36,7 @@ public struct AppEnvironment: Sendable, Equatable {
         self.openAtLaunch = openAtLaunch
         self.testImportFile = testImportFile
         self.testDarkAppearance = testDarkAppearance
+        self.keychainFile = keychainFile
     }
 
     public static func resolve(environment: [String: String], debugBuild: Bool, home: URL) -> AppEnvironment {
@@ -58,7 +61,8 @@ public struct AppEnvironment: Sendable, Equatable {
             initialTSAURL: value("EIDSIGN_TSA_URL"),
             openAtLaunch: value("EIDSIGN_OPEN").map { URL(fileURLWithPath: $0) },
             testImportFile: value("EIDSIGN_TEST_IMPORT_FILE").map { URL(fileURLWithPath: $0) },
-            testDarkAppearance: value("EIDSIGN_TEST_DARK") == "1")
+            testDarkAppearance: value("EIDSIGN_TEST_DARK") == "1",
+            keychainFile: value("EIDSIGN_KEYCHAIN").map { URL(fileURLWithPath: $0) })
         #else
         // A build without DEBUG does not even carry the variable names.
         return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,

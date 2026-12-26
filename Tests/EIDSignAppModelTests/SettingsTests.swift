@@ -19,6 +19,25 @@ private struct TestSuite {
 }
 
 @Suite struct SettingsTests {
+    @MainActor @Test func keychainSettingsPersistAndReset() {
+        let suite = TestSuite(); defer { suite.cleanup() }
+        let lang = TestSuite(); defer { lang.cleanup() }
+        let settings = AppSettings(defaults: suite.defaults, languageDefaults: lang.defaults)
+        #expect(!settings.showAllKeychainCertificates)
+        #expect(settings.rememberedIdentityID == nil)
+        settings.showAllKeychainCertificates = true
+        settings.rememberedIdentityID = "keychain/0/ab"
+        let reread = AppSettings(defaults: suite.defaults, languageDefaults: lang.defaults)
+        #expect(reread.showAllKeychainCertificates)
+        #expect(reread.rememberedIdentityID == "keychain/0/ab")
+        reread.reset()
+        #expect(!reread.showAllKeychainCertificates)
+        #expect(reread.rememberedIdentityID == nil)
+        let third = AppSettings(defaults: suite.defaults, languageDefaults: lang.defaults)
+        #expect(!third.showAllKeychainCertificates)
+        #expect(third.rememberedIdentityID == nil)
+    }
+
     // MARK: AppEnvironment
 
     @Test func releaseIgnoresOverrides() {

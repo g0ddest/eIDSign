@@ -12,6 +12,7 @@ import Testing
     let library: TemplateLibrary
     let settings: AppSettings
     let card = CardStatus()
+    let keychain = KeychainCertificates()
     private let suite = TestPreferences.newSuite()
 
     /// `moldSign: false` makes the 200 x 70 `default-ro` template the default, as most tests here assume that size.
@@ -26,6 +27,11 @@ import Testing
         }
         library = TemplateLibrary(store: store)
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!, languageDefaults: UserDefaults(suiteName: suite + ".lang")!)
+    }
+
+    func cardWith(_ identities: [SigningIdentity], pinLocked: Bool = false) {
+        card.apply(.card(CardInfo(slotID: 1, readerName: "R", tokenLabel: "Card", tokenModel: "M",
+                                  identities: identities, pinHint: .normal, pinLocked: pinLocked)))
     }
 
     func cleanup() {
@@ -45,7 +51,7 @@ import Testing
         let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(PageGeometry.init(pdfKitPage:))
         let analysis = DocumentAnalysis.analyze(data: data, pdfKitPages: pages)
         return DocumentSession(sourceURL: URL(fileURLWithPath: "/tmp/\(pdf).pdf"), data: data, analysis: analysis,
-                               library: library, settings: settings, card: card, now: { now })
+                               library: library, settings: settings, card: card, keychain: keychain, now: { now })
     }
 
     /// A session over `pages` with the given signatures already in the document (no file behind it).
@@ -67,6 +73,90 @@ import Testing
 }
 
 @MainActor @Suite struct DocumentSessionTests {
+    @Test func keychainChosenWithoutCard() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.keychain.set([k1])
+        let s = try env.session()
+        #expect(s.signingIdentity == k1)
+        #expect(s.blockers.isEmpty)
+    }
+
+    @Test func cardPreferredWhenNothingRemembered() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let c1 = SigningIdentity.fake(cn: "C1")
+        env.cardWith([c1])
+        env.keychain.set([.fakeKeychain(cn: "K1")])
+        #expect(try env.session().signingIdentity == c1)
+    }
+
+    @Test func rememberedKeychainWinsOverCard() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.cardWith([.fake(cn: "C1")])
+        env.keychain.set([k1])
+        env.settings.rememberedIdentityID = k1.id
+        #expect(try env.session().signingIdentity == k1)
+    }
+
+    @Test func autoPickedKeychainStaysWhenCardArrives() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.keychain.set([k1])
+        let s = try env.session()
+        #expect(s.signingIdentity == k1)
+        env.cardWith([.fake(cn: "C1")])
+        #expect(s.signingIdentity == k1)
+    }
+
+    @Test func explicitChoiceIsRemembered() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.cardWith([.fake(cn: "C1")])
+        env.keychain.set([k1])
+        let s = try env.session()
+        s.selectedIdentityID = k1.id
+        #expect(env.settings.rememberedIdentityID == k1.id)
+        #expect(s.signingIdentity == k1)
+    }
+
+    @Test func otherWindowKeepsItsSigner() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let c1 = SigningIdentity.fake(cn: "C1")
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.cardWith([c1])
+        env.keychain.set([k1])
+        let a = try env.session()
+        let b = try env.session()
+        b.selectedIdentityID = k1.id
+        #expect(b.signingIdentity == k1)
+        #expect(a.signingIdentity == c1)
+    }
+
+    @Test func keychainIgnoresCardBlockers() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let k1 = SigningIdentity.fakeKeychain(cn: "K1")
+        env.keychain.set([k1])
+        env.card.apply(.readError(.keyNotFound))
+        let s = try env.session()
+        s.selectedIdentityID = k1.id
+        #expect(s.blockers.isEmpty)
+        env.cardWith([.fake(cn: "C1")], pinLocked: true)
+        #expect(s.blockers.isEmpty)
+    }
+
+    @Test func expiredKeychainBlocks() throws {
+        let env = try Env(); defer { env.cleanup() }
+        let past = Date(timeIntervalSince1970: 1_700_000_000)
+        env.keychain.set([.fakeKeychain(cn: "K1", notAfter: past)])
+        #expect(try env.session().blockers == [.certificateExpired(past)])
+    }
+
+    @Test func cardPathBlockersUnchanged() throws {
+        let env = try Env(); defer { env.cleanup() }
+        #expect(try env.session().blockers == [.noCard])
+    }
+
     @Test func initialPlacementOnLastPage() throws {
         let env = try Env(); defer { env.cleanup() }
         let s = try env.session()

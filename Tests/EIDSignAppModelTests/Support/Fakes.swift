@@ -120,6 +120,16 @@ extension SigningIdentity {
     }
 }
 
+extension SigningIdentity {
+    /// A keychain identity: `providerID "keychain"`, slot 0, so `id` is "keychain/0/<sha1>".
+    static func fakeKeychain(cn: String, notAfter: Date = Date(timeIntervalSince1970: 4_000_000_000)) -> SigningIdentity {
+        SigningIdentity(
+            providerID: "keychain", tokenLabel: "Keychain", slotID: 0, keyID: Data(cn.utf8),
+            certificateDER: Data(), chainDER: [], keyAlgorithm: .ecP256, subjectCommonName: cn,
+            isNonRepudiation: true, notAfter: notAfter)
+    }
+}
+
 /// Scripted signing service: reports `stages`, optionally asks the PIN source once with `requestHint`, then returns
 /// or throws `outcome`. Never touches a card, a network or a real PIN.
 final class FakeSigningService: SigningService, @unchecked Sendable {
