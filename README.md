@@ -26,6 +26,8 @@ no Java, no browser plugin and no background service.
   data from your card, snapping guides, layers, and undo.
 - **Built-in templates.** The default `eIDSign` template reproduces the look of the stamp used on Moldovan state
   documents. There are also simple framed templates in Romanian, Russian and English.
+- **Keychain certificates.** Besides the card, you can sign with a certificate from your macOS keychain, for
+  example your organization's `.pfx` (see [Signing with a keychain certificate](#signing-with-a-keychain-certificate)).
 - **Reason and location.** Each template has default values for the reason and location. You can override them
   per document, or leave them out of the signature entirely.
 - **Three languages.** The interface is available in Romanian, Russian and English.
@@ -36,10 +38,37 @@ no Java, no browser plugin and no background service.
 | ![Signing sheet](screenshots/signing-sheet.png) | ![Signed document](screenshots/result.png) |
 | ![Stamp template editor](screenshots/editor.png) | ![Editing a text element](screenshots/editor-text.png) |
 
+## Signing with a keychain certificate
+
+Instead of the card you can sign with any certificate that has a private key in your macOS keychain. There is no
+PIN: macOS guards the key.
+
+1. **Import the certificate.** Double-click the `.pfx` or `.p12` file, choose the **login** keychain, and enter the
+   file's password.
+2. **Pick it as the signer.** Open a PDF and choose the certificate under **Signer** in the inspector. Card and
+   keychain certificates are listed in separate groups. By default, certificates not meant for signing documents
+   (developer, iCloud and similar) are hidden; turn on **Show all keychain certificates** in Settings → Signature to
+   list them all.
+3. **Allow the key on the first signature.** macOS asks whether eIDSign may use the key (you may have to enter your
+   keychain password). **Always Allow** stops it from asking again; **Allow** asks every time. The choice is tied to
+   the app's code signature, so a different build of eIDSign asks again.
+4. **Check the result in Acrobat.** A self-signed certificate, and one from an organization's own CA, is not in
+   Acrobat's trust list, so Acrobat shows "the signer's identity is unknown". The document is intact; Acrobat only
+   doesn't know who the signer is. The recipient can add your certificate to their trusted identities.
+
+The signature gets a timestamp and, where possible, revocation data. A self-signed certificate has no revocation
+data to fetch and gives PAdES B-LT. If the revocation data of a certificate from an organization's CA can't be
+fetched (the OCSP or CRL server is reachable only from the company network, say), the signature is B-T:
+timestamped, but without data for checking after the certificate expires.
+
+**Both card and keychain on one file.** Sign it once with the keychain certificate, then use **Add Signature** and
+sign with the card. The result keeps both signatures.
+
 ## Requirements
 
 - macOS 15 or later.
-- A smart card reader and a Moldovan eID card with a qualified signing certificate.
+- A smart card reader and a Moldovan eID card with a qualified signing certificate. Signing with a keychain
+  certificate needs neither.
 - The Bit4id PKCS#11 driver, `libbit4xpki.dylib`. It is proprietary and not included. Install either of these, and
   eIDSign finds the driver on its own:
   - [Bit4id Universal Middleware](https://cdn.bit4id.com/es/middleware/MacOs/MacOS.html), Bit4id's free official
