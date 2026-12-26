@@ -231,8 +231,9 @@ final class DocumentWindowModel {
         defer { startingSheet = false }
         var destination = SaveDestination.nextToOriginal
         if app.settings.saveLocation == .ask {
+            let message = Messages.savePanelMessage(keychain: session.signingIdentity?.isKeychain == true)
             guard let chosen = await SignedCopyPanel.choose(original: url, suffix: app.settings.fileSuffix,
-                                                            message: Messages.savePanelMessage, on: window) else { return }
+                                                            message: message, on: window) else { return }
             destination = .chosen(chosen)
         }
         // The panel may have been open a while: the card is checked again.

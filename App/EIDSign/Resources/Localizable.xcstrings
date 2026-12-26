@@ -5155,6 +5155,38 @@
           }
         }
       }
+    },
+    "The certificate has already signed. Try again, or save without a timestamp — the signing time then won't be confirmed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификат уже подписал. Повторите или сохраните без метки времени — тогда время подписи не будет подтверждено."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificatul a semnat deja. Încercați din nou sau salvați fără marcă temporală — atunci ora semnării nu va fi confirmată."
+          }
+        }
+      }
+    },
+    "Cancel creates no file.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При «Отмене» файл не создаётся."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La „Anulează” fișierul nu se creează."
+          }
+        }
+      }
     }
   }
 }

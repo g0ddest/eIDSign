@@ -22,7 +22,7 @@ struct SigningSheet: View {
             PhaseContent(sheet: sheet, session: session)
             SheetButtons(window: window, sheet: sheet)
             if case .timestampFailed = sheet.phase {
-                Caption(text: Messages.timestampCancelNote, identifier: nil)
+                Caption(text: Messages.timestampCancelNote(keychain: !sheet.requiresPIN), identifier: nil)
             }
         }
         .padding(20)
@@ -120,7 +120,7 @@ private struct PhaseContent: View {
             }
         case .timestampFailed(let detail):
             VStack(alignment: .leading, spacing: 8) {
-                NoticeView(notice: Messages.timestampUnavailable, identifier: AXID.Sheet.message)
+                NoticeView(notice: Messages.timestampUnavailable(keychain: !sheet.requiresPIN), identifier: AXID.Sheet.message)
                 Caption(text: Messages.timestampDetail(host: tsaHost, reason: detail), identifier: AXID.Sheet.details)
             }
         case .failed(let message, _):

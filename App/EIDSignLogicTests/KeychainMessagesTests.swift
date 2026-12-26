@@ -44,6 +44,25 @@ final class KeychainMessagesTests: XCTestCase {
         XCTAssertEqual(changed.tone, .error)
     }
 
+    /// A keychain signer never reads about the card or the PIN when the timestamp server fails or the save panel asks.
+    func testTimestampFailureAndSavePanelTextsFollowTheSigner() {
+        let card = Messages.timestampUnavailable()
+        let keychain = Messages.timestampUnavailable(keychain: true)
+        XCTAssertEqual(keychain.title, card.title)
+        XCTAssertEqual(keychain.detail, "The certificate has already signed. Try again, or save without a timestamp — the signing time then won't be confirmed.")
+        XCTAssertEqual(card.detail, "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed.")
+
+        XCTAssertEqual(Messages.timestampCancelNote(keychain: true), "Cancel creates no file.")
+        XCTAssertEqual(Messages.timestampCancelNote(), "Cancel creates no file; signing again will need the PIN.")
+
+        XCTAssertEqual(Messages.savePanelMessage(keychain: true), "The original won't change.")
+        XCTAssertEqual(Messages.savePanelMessage(), "The original won't change. You'll enter the PIN after choosing the place.")
+
+        for text in [keychain.detail ?? "", Messages.timestampCancelNote(keychain: true), Messages.savePanelMessage(keychain: true)] {
+            XCTAssertFalse(text.contains("PIN") || text.contains("card"), "keychain text mentions the card or PIN: \(text)")
+        }
+    }
+
     func testFirstStepNamesTheCertificate() {
         XCTAssertEqual(Messages.stageTitle(.signingWithCard, keychain: true), "Signing with the certificate…")
         XCTAssertEqual(Messages.stageTitle(.signingWithCard), "Signing with the card…")

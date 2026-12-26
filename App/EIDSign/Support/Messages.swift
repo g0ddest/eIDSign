@@ -404,14 +404,20 @@ enum Messages {
         }
     }
 
-    /// The timestamp server did not answer.
-    static var timestampUnavailable: Notice {
+    /// The timestamp server did not answer. `keychain`: the signer is a keychain certificate, so no card and no PIN.
+    static func timestampUnavailable(keychain: Bool = false) -> Notice {
         Notice(title: String(localized: "The timestamp server is unavailable."),
-               detail: String(localized: "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed."),
+               detail: keychain
+                   ? String(localized: "The certificate has already signed. Try again, or save without a timestamp — the signing time then won't be confirmed.")
+                   : String(localized: "The card has already signed, so no PIN is needed again. Try again, or save without a timestamp — the signing time then won't be confirmed."),
                tone: .warning)
     }
 
-    static var timestampCancelNote: String { String(localized: "Cancel creates no file; signing again will need the PIN.") }
+    /// Under the timestamp failure's buttons. `keychain`: signing again needs no PIN.
+    static func timestampCancelNote(keychain: Bool = false) -> String {
+        keychain ? String(localized: "Cancel creates no file.")
+            : String(localized: "Cancel creates no file; signing again will need the PIN.")
+    }
 
     /// The timestamp-failure small type: "{host}: {reason}" (the reason is the core's English diagnostics).
     static func timestampDetail(host: String, reason: String) -> String { "\(host): \(reason)" }
@@ -441,8 +447,10 @@ enum Messages {
     // MARK: Save panel
 
     static var savePanelTitle: String { String(localized: "Save the Signed Copy") }
-    static var savePanelMessage: String {
-        String(localized: "The original won't change. You'll enter the PIN after choosing the place.")
+    /// "Ask every time": a keychain signer enters no PIN, so only the first sentence.
+    static func savePanelMessage(keychain: Bool = false) -> String {
+        keychain ? saveAsPanelMessage
+            : String(localized: "The original won't change. You'll enter the PIN after choosing the place.")
     }
     /// "Save As…" after a failed save needs no PIN, so only the first sentence of the save-panel message.
     static var saveAsPanelMessage: String { String(localized: "The original won't change.") }
