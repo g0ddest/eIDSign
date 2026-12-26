@@ -2,8 +2,9 @@ import EIDSignAppModel
 import EIDSignCore
 import SwiftUI
 
-/// The "Sign" sheet: the summary, the PIN field with its hints, the steps
-/// while signing, and every error in the same sheet; nothing is retried by itself.
+/// The "Sign" sheet: the summary, the PIN field with its hints (for a keychain certificate: a note that macOS may ask
+/// for the keychain password instead), the steps while signing, and every error in the same sheet; nothing is retried
+/// by itself.
 ///
 /// Card safety: the PIN exists only in the SecureField's binding (`SigningSheetModel.pin`) until "Sign", which
 /// turns it into bytes once and clears the field (`SigningSheetModel.sign()`). This view never logs, keeps or re-sends it.
@@ -96,18 +97,24 @@ private struct PhaseContent: View {
         case .preparing:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Checking the card…").foregroundStyle(.secondary)
+                if sheet.requiresPIN {
+                    Text("Checking the card…").foregroundStyle(.secondary)
+                } else {
+                    Text(Messages.preparing).foregroundStyle(.secondary)
+                }
             }
+        case .ready(_, let message) where !sheet.requiresPIN:
+            KeychainReady(session: session, message: message)
         case .ready(let hint, let message):
             PINEntry(sheet: sheet, session: session, hint: hint, message: message)
         case .locked:
             NoticeView(notice: Messages.pinBlockedInSheet, identifier: AXID.Sheet.message)
         case .signing:
             VStack(alignment: .leading, spacing: 10) {
-                ProgressSteps(stages: sheet.expectedStages, current: sheet.stage)
+                ProgressSteps(stages: sheet.expectedStages, current: sheet.stage, keychain: !sheet.requiresPIN)
                 if sheet.stage == nil { Caption(text: Messages.preparing, identifier: nil) }
                 // While the card is (about to be) in use.
-                if sheet.stage == nil || sheet.stage == .signingWithCard {
+                if sheet.requiresPIN, sheet.stage == nil || sheet.stage == .signingWithCard {
                     Caption(text: Messages.keepCardIn, identifier: AXID.Sheet.keepCard)
                 }
             }
@@ -124,7 +131,7 @@ private struct PhaseContent: View {
                 }
             }
         case .finished:
-            ProgressSteps(stages: sheet.expectedStages, current: sheet.stage, allDone: true)
+            ProgressSteps(stages: sheet.expectedStages, current: sheet.stage, keychain: !sheet.requiresPIN, allDone: true)
         }
     }
 
@@ -180,6 +187,29 @@ private struct PINEntry: View {
     /// Return must not spend it.
     private func focusField() {
         focused = hint != .finalTry
+    }
+}
+
+/// `.ready` for a keychain certificate: no PIN at all. A message (none after a cancelled macOS dialog), then the
+/// blocker that keeps "Sign" off, or the note that macOS may ask for the keychain password.
+private struct KeychainReady: View {
+    let session: DocumentSession
+    let message: SheetMessage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let message {
+                NoticeView(notice: Messages.notice(for: message), identifier: AXID.Sheet.message)
+            }
+            if let blocker = session.blockers.first {
+                let text = String(localized: Messages.text(for: blocker))
+                Text(text).font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .exposingText(text, as: AXID.Sheet.blocker)
+            } else {
+                Caption(text: Messages.keychainPasswordNote, identifier: AXID.Sheet.keychainNote)
+            }
+        }
     }
 }
 

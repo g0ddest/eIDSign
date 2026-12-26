@@ -79,8 +79,10 @@ enum Messages {
 
     /// `identity` is the signing identity the document window resolved (`DocumentSession.signingIdentity`). The
     /// classification is `CardStateKind`'s; a card the window has no identity for reads as "no signing certificate".
+    /// A keychain identity is described by itself: the card's state does not matter to it.
     static func signerStatus(_ state: CardState, driver: DriverChoice, checked: Bool, identity: SigningIdentity?,
                              now: Date = Date(), locale: Locale = displayLocale) -> SignerStatus {
+        if let identity, identity.isKeychain { return keychainSignerStatus(identity, now: now, locale: locale) }
         let kind = CardStateKind.classify(state, driver: driver, checked: checked, identity: identity, now: now)
         switch kind {
         case .checking:
@@ -125,6 +127,22 @@ enum Messages {
             return SignerStatus(identity.subjectCommonName, validity, tone: kind.tone)
         }
     }
+
+    /// A keychain identity: its name, issuer and validity; or, once expired, why it can't sign.
+    private static func keychainSignerStatus(_ identity: SigningIdentity, now: Date, locale: Locale) -> SignerStatus {
+        let date = shortDate(identity.notAfter, locale: locale)
+        if identity.notAfter < now {
+            return SignerStatus(String(localized: "The certificate expired on \(date)."),
+                                String(localized: "It can't sign anymore; ask whoever issued it for a new one."),
+                                tone: .problem)
+        }
+        let line = signerLine(identity, locale: locale)
+        return SignerStatus(line.name, line.detail, tone: .ok)
+    }
+
+    /// The headings of the signer picker's groups.
+    static var cardIdentitiesHeading: String { String(localized: "ID card") }
+    static var keychainIdentitiesHeading: String { String(localized: "Keychain") }
 
     /// Why "Sign…" is unavailable, as one line; the signing sheet reuses it.
     static func text(for blocker: SignBlocker, locale: Locale = displayLocale) -> LocalizedStringResource {
@@ -354,18 +372,29 @@ enum Messages {
                    detail: String(localized: "The signature is ready and safe — choose another place; no PIN needed."), tone: .warning)
         case .wouldOverwriteOriginal:
             Notice(title: cannotOverwriteOriginal, detail: cannotOverwriteOriginalDetail, tone: .error)
-        case .other, .certificateNotFound, .keychainError, .signerChanged:     // TODO(Task 5): own texts for the keychain messages
+        case .certificateNotFound:
+            Notice(title: String(localized: "The certificate is no longer in the keychain."),
+                   detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
+        case .keychainError(let status):
+            Notice(title: String(localized: "The keychain couldn't sign (error \(status))."),
+                   detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
+        case .signerChanged:
+            Notice(title: String(localized: "The signer changed while this window was open."),
+                   detail: String(localized: "Close it and sign again."), tone: .error)
+        case .other:
             Notice(title: String(localized: "Couldn't sign the document."),
                    detail: String(localized: "No file was created; the original is unchanged."), tone: .error)
         }
     }
 
-    /// The small-type line under a message: the core's English diagnostics; for a folder macOS denied, where to
-    /// allow it.
+    /// The small-type line under a message: the core's English diagnostics (for a keychain failure, its OSStatus); for
+    /// a folder macOS denied, where to allow it.
     static func technicalDetail(for message: SheetMessage) -> String? {
         switch message {
         case .cardError(let detail), .other(let detail):
             detail
+        case .keychainError(let status):
+            "OSStatus \(status)"
         case .saveFailed(let detail) where detail == String(cString: strerror(EPERM)):
             "\(String(localized: "macOS denied access to the folder: System Settings → Privacy & Security → Files and Folders.")) (\(detail))"
         case .saveFailed(let detail):
@@ -387,9 +416,10 @@ enum Messages {
     /// The timestamp-failure small type: "{host}: {reason}" (the reason is the core's English diagnostics).
     static func timestampDetail(host: String, reason: String) -> String { "\(host): \(reason)" }
 
-    /// The steps.
-    static func stageTitle(_ stage: SigningStage) -> String {
+    /// The steps. `keychain`: the signer is a keychain certificate, so the first step is not the card's.
+    static func stageTitle(_ stage: SigningStage, keychain: Bool = false) -> String {
         switch stage {
+        case .signingWithCard where keychain: String(localized: "Signing with the certificate…")
         case .signingWithCard: String(localized: "Signing with the card…")
         case .timestamp: String(localized: "Getting the timestamp…")
         case .revocation: String(localized: "Checking certificate status…")
@@ -402,6 +432,9 @@ enum Messages {
     static func stepWaiting(_ title: String) -> String { String(localized: "\(title) — waiting") }
 
     static var preparing: String { String(localized: "Preparing…") }
+    /// In place of the PIN field when the signer is a keychain certificate.
+    static var keychainPasswordNote: String { String(localized: "macOS may ask for your keychain password.") }
+
     /// Shown while the card is (about to be) in use.
     static var keepCardIn: String { String(localized: "Don't remove the card while signing.") }
 

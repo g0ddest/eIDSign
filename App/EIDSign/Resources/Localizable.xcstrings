@@ -4979,6 +4979,182 @@
           }
         }
       }
+    },
+    "ID card": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-карта"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card de identitate"
+          }
+        }
+      }
+    },
+    "Keychain": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связка ключей"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portchei"
+          }
+        }
+      }
+    },
+    "It can't sign anymore; ask whoever issued it for a new one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписывать им нельзя; запросите новый у того, кто его выдал."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mai poate semna; cereți unul nou celui care l-a emis."
+          }
+        }
+      }
+    },
+    "macOS may ask for your keychain password.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS может попросить пароль связки ключей."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS poate cere parola portchei."
+          }
+        }
+      }
+    },
+    "Signing with the certificate…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписываю сертификатом…"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se semnează cu certificatul…"
+          }
+        }
+      }
+    },
+    "The certificate is no longer in the keychain.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сертификата больше нет в связке ключей."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certificatul nu mai este în portchei."
+          }
+        }
+      }
+    },
+    "The keychain couldn't sign (error %@).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связка ключей не смогла подписать (ошибка %@)."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portchei nu a putut semna (eroare %@)."
+          }
+        }
+      }
+    },
+    "The signer changed while this window was open.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписант изменился, пока было открыто это окно."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semnatarul s-a schimbat cât timp această fereastră era deschisă."
+          }
+        }
+      }
+    },
+    "Close it and sign again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте его и подпишите снова."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Închideți-o și semnați din nou."
+          }
+        }
+      }
+    },
+    "Show all keychain certificates": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать все сертификаты из связки ключей"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afișează toate certificatele din portchei"
+          }
+        }
+      }
+    },
+    "By default, certificates not meant for signing documents (developer, iCloud and similar) are hidden.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию скрыты сертификаты, не предназначенные для подписи документов (разработчика, iCloud и т. п.)."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Implicit sunt ascunse certificatele care nu sunt destinate semnării documentelor (de dezvoltator, iCloud și altele)."
+          }
+        }
+      }
     }
   }
 }

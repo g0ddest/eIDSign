@@ -27,14 +27,18 @@ import XCTest
         return target
     }
 
-    /// `environment`: more variables for this launch; they can't replace the library or the SoftHSM configuration.
-    /// `importFile`: what the editor's "+ Image → From File…" takes instead of showing the open panel.
+    /// `environment`: more variables for this launch; they can't replace the library, the SoftHSM configuration or
+    /// the keychain. `importFile`: what the editor's "+ Image → From File…" takes instead of showing the open panel.
+    /// `keychain`: the keychain file the app reads identities from (`temporaryKeychain`); without one the app gets a
+    /// path that does not exist, so no launch ever reads the keychains of the person running the tests.
     func launch(open: URL? = nil, language: String = "ru", library: String = softHSM, softHSMConf: URL? = nil,
                 tsa: String? = "http://127.0.0.1:18083", tokenFlags: String? = nil, reset: Bool = true,
-                dark: Bool = false, importFile: URL? = nil, environment: [String: String] = [:]) -> XCUIApplication {
+                dark: Bool = false, importFile: URL? = nil, keychain: URL? = nil,
+                environment: [String: String] = [:]) -> XCUIApplication {
         precondition(!library.contains("bit4xpki"), "UI tests must never load the real card driver")
-        precondition(environment["EIDSIGN_PKCS11_LIBRARY"] == nil && environment["SOFTHSM2_CONF"] == nil,
-                     "the library and its configuration come from the parameters")
+        precondition(environment["EIDSIGN_PKCS11_LIBRARY"] == nil && environment["SOFTHSM2_CONF"] == nil
+                     && environment["EIDSIGN_KEYCHAIN"] == nil,
+                     "the library, its configuration and the keychain come from the parameters")
         let app = XCUIApplication()
         let conf = softHSMConf ?? Self.repo.appendingPathComponent(".build/softhsm/softhsm2.conf")
         var env = [
@@ -42,6 +46,7 @@ import XCTest
             "SOFTHSM2_CONF": conf.path,
             "EIDSIGN_APP_SUPPORT_DIR": runDir.appendingPathComponent("AppSupport").path,
             "EIDSIGN_DEFAULTS_SUITE": "md.eidsign.uitest",
+            "EIDSIGN_KEYCHAIN": (keychain ?? runDir.appendingPathComponent("no-keychain.keychain-db")).path,
         ]
         if reset { env["EIDSIGN_RESET_STATE"] = "1" }
         if let tsa { env["EIDSIGN_TSA_URL"] = tsa }
@@ -102,6 +107,42 @@ import XCTest
                 .write(to: conf, atomically: true, encoding: .utf8)
         } catch { XCTFail("empty SoftHSM conf: \(error)") }
         return conf
+    }
+
+    /// A keychain file of its own, $TMPDIR/eidsign-ui-<uuid>.keychain-db, holding the identity of
+    /// Tests/EIDSignCoreTests/Fixtures/pki/<p12>.p12 (password "test"), unlocked and open to every app without a
+    /// prompt. Deleted when the test ends. Keychain safety: every `security` call names this file; the search list,
+    /// the default keychain and the login keychain are never touched.
+    func temporaryKeychain(importing p12: String) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("eidsign-ui-\(UUID().uuidString).keychain-db")
+        let source = Self.repo.appendingPathComponent("Tests/EIDSignCoreTests/Fixtures/pki/\(p12).p12")
+        try Self.security(["create-keychain", "-p", "test", file.path])
+        addTeardownBlock { try? Self.security(["delete-keychain", file.path]) }
+        try Self.security(["import", source.path, "-P", "test", "-A", "-k", file.path])
+        try Self.security(["set-key-partition-list", "-S", "apple-tool:,apple:,unsigned:", "-s", "-k", "test", file.path])
+        try Self.security(["unlock-keychain", "-p", "test", file.path])
+        return file
+    }
+
+    /// Runs /usr/bin/security; its last argument must be the test's own keychain file.
+    nonisolated private static func security(_ arguments: [String]) throws {
+        let ownFile = FileManager.default.temporaryDirectory.appendingPathComponent("eidsign-ui-").path
+        guard let file = arguments.last, file.hasPrefix(ownFile), file.hasSuffix(".keychain-db") else {
+            preconditionFailure("security must name the test's own keychain file: \(arguments)")
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw NSError(domain: "security", code: Int(process.terminationStatus), userInfo: [
+                NSLocalizedDescriptionKey: "security \(arguments.first ?? "") exited \(process.terminationStatus): \(text)"])
+        }
     }
 
     /// The local PKI, OCSP and TSA servers (scripts/test-env.sh up) must be listening.

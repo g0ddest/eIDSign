@@ -30,7 +30,7 @@ final class SigningActivity {
     var hasSheet: Bool { !sheetWindows.allObjects.isEmpty }
 }
 
-/// Wires the package into the app: settings, templates, card monitor, window presence.
+/// Wires the package into the app: settings, templates, card monitor, keychain identities, window presence.
 @MainActor @Observable
 final class AppModel {
     let environment: AppEnvironment
@@ -39,6 +39,10 @@ final class AppModel {
     let library: TemplateLibrary
     let monitor: CardMonitor
     let card: CardStatus
+    /// Identities from the macOS Keychain (`EIDSIGN_KEYCHAIN` in DEBUG builds: one keychain file only).
+    let keychain: KeychainCertificates
+    /// Signs with a keychain identity; also the source of `keychain`.
+    let keychainProvider: KeychainProvider
     let presence: WindowPresence
     let editorRoute: EditorRoute
     /// The only HTTP client of the app; every signing service gets this one.
@@ -65,6 +69,10 @@ final class AppModel {
     @ObservationIgnored private var reinitPolicy = CardReinitPolicy()
     @ObservationIgnored private var reinitTimer: Task<Void, Never>?
     @ObservationIgnored private var reinitRunning = false
+    /// The provider's copy of `settings.showAllKeychainCertificates`: the provider reads it off the main actor.
+    @ObservationIgnored private let showAllKeychain: OSAllocatedUnfairLock<Bool>
+    /// Keychain reads run one after another, so the last one (with the latest setting) is the one that stays.
+    @ObservationIgnored private var keychainRefresh: Task<Void, Never>?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -102,6 +110,12 @@ final class AppModel {
                 #endif
             },
             onChange: { change in Task { @MainActor in status.apply(change) } })   // out-of-order tasks: revisions
+        let showAll = OSAllocatedUnfairLock(initialState: settings.showAllKeychainCertificates)
+        showAllKeychain = showAll
+        let provider = KeychainProvider(source: SystemKeychainSource(keychainFile: environment.keychainFile),
+                                        showAll: { showAll.withLock { $0 } })
+        keychainProvider = provider
+        keychain = KeychainCertificates(load: { try await provider.identities() })
         presence = WindowPresence()
         editorRoute = EditorRoute()
     }
@@ -130,6 +144,8 @@ final class AppModel {
         observeActivation()
         observeNetwork()
         watchCardPresence()
+        observeKeychainSetting()
+        refreshKeychain()
         Task {
             await applyDriver(force: true)
             await monitor.run()
@@ -165,6 +181,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.scheduleReinitCheck()   // a plan parked for a sheet whose window went away silently
+                self.refreshKeychain()       // a certificate added or removed in Keychain Access meanwhile
                 if Messages.isDriverProblem(self.card.state) {
                     Task { await self.applyDriver(force: true) }
                 } else if let attempt = self.reinitPolicy.activation(at: .now, state: self.card.state,
@@ -258,6 +275,25 @@ final class AppModel {
         observe({ self.settings.driverPath }) { [weak self] _ in
             guard let self else { return }
             Task { await self.applyDriver(force: false) }
+        }
+    }
+
+    // MARK: Keychain
+
+    /// Reads the keychain identities again, after any read still running.
+    func refreshKeychain() {
+        let previous = keychainRefresh
+        keychainRefresh = Task {
+            await previous?.value
+            await keychain.refresh()
+        }
+    }
+
+    private func observeKeychainSetting() {
+        observe({ self.settings.showAllKeychainCertificates }) { [weak self] showAll in
+            guard let self else { return }
+            showAllKeychain.withLock { $0 = showAll }
+            refreshKeychain()
         }
     }
 

@@ -113,7 +113,7 @@ final class DocumentWindowModel {
         }.value
         guard generation == self.generation else { return }
         let session = DocumentSession(sourceURL: url, data: data, analysis: analysis, library: app.library,
-                                      settings: app.settings, card: app.card)
+                                      settings: app.settings, card: app.card, keychain: app.keychain)
         self.session = session
         stage.attach(session: session)
     }
@@ -223,7 +223,8 @@ final class DocumentWindowModel {
     }
 
     /// In "ask every time" mode the save panel comes first (cancelling it does nothing), then the sheet with a
-    /// fresh look at the card. Every service gets the app's one HTTP client.
+    /// fresh look at the card. Every service gets the app's one HTTP client. A keychain signer signs through the
+    /// app's keychain provider and needs nothing from the card monitor.
     func beginSigning() async {
         guard canBeginSigning, let session else { return }
         startingSheet = true
@@ -235,9 +236,21 @@ final class DocumentWindowModel {
             destination = .chosen(chosen)
         }
         // The panel may have been open a while: the card is checked again.
-        guard result == nil, sheet == nil, session.blockers.isEmpty,
-              let provider = await app.monitor.signingProvider else { return }
-        let model = SigningSheetModel(session: session, monitor: await sheetMonitor(),
+        guard result == nil, sheet == nil, session.blockers.isEmpty else { return }
+        let cardProvider = session.signingIdentity?.isKeychain == true ? nil : await app.monitor.signingProvider
+        let monitor = await sheetMonitor()
+        // No suspension from here to the sheet's init, which captures the same signer the provider is chosen for.
+        guard result == nil, sheet == nil, session.blockers.isEmpty else { return }
+        let signer = session.signingIdentity
+        let provider: any SigningProvider
+        if signer?.isKeychain == true {
+            provider = app.keychainProvider
+        } else if let cardProvider {
+            provider = cardProvider
+        } else {
+            return
+        }
+        let model = SigningSheetModel(session: session, monitor: monitor,
                                       service: PAdESSigningService(provider: provider, http: app.http),
                                       settings: app.settings, destination: destination)
         sheetDestination = destination

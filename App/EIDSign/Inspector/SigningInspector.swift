@@ -149,11 +149,11 @@ private struct BottomBlock: View {
     @Environment(AppModel.self) private var app
 
     /// Until the first card poll has finished only a document problem is named: the card blockers would say "insert the
-    /// card" for a card that is merely not read yet.
+    /// card" for a card that is merely not read yet. A keychain signer's blockers never depend on the card.
     private var shownBlocker: SignBlocker? {
         guard let first = session.blockers.first else { return nil }
         if case .document = first { return first }
-        return app.cardChecked ? first : nil
+        return app.cardChecked || session.signingIdentity?.isKeychain == true ? first : nil
     }
 
     var body: some View {

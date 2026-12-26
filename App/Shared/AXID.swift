@@ -75,6 +75,8 @@ enum AXID {
         static let progress = "sheet.progress"
         /// Under the steps while the card is in use: "Don't remove the card…".
         static let keepCard = "sheet.keepCard"
+        /// In place of the PIN field when the signer is a keychain certificate: "macOS may ask for your keychain password.".
+        static let keychainNote = "sheet.keychainNote"
         static let sign = "sheet.sign"
         static let cancel = "sheet.cancel"
         static let retry = "sheet.retry"
@@ -110,6 +112,8 @@ enum AXID {
         static let ocsp = "settings.ocsp"
         static let crl = "settings.crl"
         static let tsaPolicy = "settings.tsaPolicy"
+        /// Signing tab: "Show all keychain certificates".
+        static let showAllKeychain = "settings.showAllKeychain"
         static let driverPath = "settings.driverPath"
         static let chooseDriver = "settings.chooseDriver"
         static let autoDriver = "settings.autoDriver"

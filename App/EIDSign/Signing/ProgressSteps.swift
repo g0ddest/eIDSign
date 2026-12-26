@@ -2,16 +2,18 @@ import EIDSignCore
 import SwiftUI
 
 /// The steps of a signing run: finished ones with a check mark, the current one with a spinner, the rest
-/// dimmed. `allDone` marks every step finished (the outcome is known).
+/// dimmed. `keychain`: the signer is a keychain certificate (the first step names the certificate, not the card).
+/// `allDone` marks every step finished (the outcome is known).
 struct ProgressSteps: View {
     let stages: [SigningStage]
     let current: SigningStage?
+    var keychain = false
     var allDone = false
 
     private enum StepState { case done, running, pending }
 
     var body: some View {
-        let titles = stages.map(Messages.stageTitle)
+        let titles = stages.map { Messages.stageTitle($0, keychain: keychain) }
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(stages.enumerated()), id: \.offset) { index, _ in
                 let state = state(of: index)

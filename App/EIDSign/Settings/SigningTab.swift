@@ -1,7 +1,8 @@
 import EIDSignAppModel
 import SwiftUI
 
-/// "Signing": the timestamp server, what long-term validation adds, and what to do when the server doesn't answer.
+/// "Signing": the timestamp server, what long-term validation adds, what to do when the server doesn't answer, and
+/// which keychain certificates the signer picker offers.
 struct SigningTab: View {
     @Bindable var settings: AppSettings
     @State private var tsaDraft: String
@@ -42,6 +43,14 @@ struct SigningTab: View {
                 }
                 .pickerStyle(.radioGroup)
                 .accessibilityIdentifier(AXID.Settings.tsaPolicy)
+            }
+            Section("Keychain") {
+                Toggle("Show all keychain certificates", isOn: $settings.showAllKeychainCertificates)
+                    .accessibilityIdentifier(AXID.Settings.showAllKeychain)
+                Text("By default, certificates not meant for signing documents (developer, iCloud and similar) are hidden.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)

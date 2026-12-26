@@ -16,7 +16,7 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             SigningTab(settings: model.settings)
-                .frame(height: 400)
+                .frame(height: 520)
                 .tabItem { Label("Signature", systemImage: "signature") }
                 .tag(SettingsTab.signing)
             CardTab()

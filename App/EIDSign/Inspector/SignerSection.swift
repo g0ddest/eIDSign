@@ -3,7 +3,8 @@ import EIDSignCore
 import SwiftUI
 
 /// "Signer": a coloured dot, the name and the issuer with the validity, or what is missing (card, driver). With more
-/// than one identity on the card there is a picker. A driver problem offers "Settings…", like the start window.
+/// than one identity on the card, or any identity in the keychain, there is a picker grouped by source. A driver
+/// problem offers "Settings…", like the start window.
 struct SignerSection: View {
     @Bindable var session: DocumentSession
     @Environment(AppModel.self) private var app
@@ -39,20 +40,25 @@ struct SignerSection: View {
                 .buttonStyle(.link)
                 .accessibilityIdentifier(AXID.Inspector.openSettings)
             }
-            if identities.count > 1 { picker }
+            if !session.keychainIdentities.isEmpty || session.cardIdentities.count > 1 { picker }
         }
-    }
-
-    private var identities: [SigningIdentity] {
-        if case .card(let info) = app.card.state { info.identities } else { [] }
     }
 
     private var picker: some View {
         Picker("Signer", selection: Binding(get: { session.signingIdentity?.id ?? "" },
                                             set: { session.selectedIdentityID = $0 })) {
-            ForEach(identities) { Text($0.subjectCommonName).tag($0.id) }
+            group(Messages.cardIdentitiesHeading, session.cardIdentities)
+            group(Messages.keychainIdentitiesHeading, session.keychainIdentities)
         }
         .labelsHidden()
         .accessibilityIdentifier(AXID.Inspector.identityPicker)
+    }
+
+    @ViewBuilder private func group(_ heading: String, _ identities: [SigningIdentity]) -> some View {
+        if !identities.isEmpty {
+            Section(heading) {
+                ForEach(identities) { Text($0.subjectCommonName).tag($0.id) }
+            }
+        }
     }
 }
