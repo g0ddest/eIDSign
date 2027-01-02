@@ -64,6 +64,18 @@ public final class TemplateLibrary {
         return try store.restoreDefaults()
     }
 
+    /// Writes the saved template `id` and its images to `url` as one `.eidstamp` file; the library does not change.
+    public func exportArchive(_ id: UUID, to url: URL) throws {
+        try store.exportArchive(id: id, to: url)
+    }
+
+    /// Adds the template in the `.eidstamp` file at `url` under a new id, last in the order; returns that id.
+    @discardableResult
+    public func importArchive(from url: URL) throws -> UUID {
+        defer { reload() }
+        return try store.importArchive(from: url).id
+    }
+
     public func saveImage(_ data: Data, preferredName: String, templateID: UUID) throws -> String {
         defer { reload() }
         return try store.saveImage(data, preferredName: preferredName, templateID: templateID)

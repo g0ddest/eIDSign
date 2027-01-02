@@ -709,6 +709,15 @@ extension Messages {
         }
     }
 
+    /// The file name "Export Template…" suggests for a template whose name leaves nothing usable.
+    static var untitledTemplateName: String { String(localized: "Template") }
+
+    /// The title of the alert for an export that failed; `storeErrorDetail` says why.
+    static var templateNotExported: String { String(localized: "Couldn't export the template") }
+
+    /// The title of the alert for one `.eidstamp` file that could not be imported; `storeErrorDetail` says why.
+    static func templateNotImported(_ fileName: String) -> String { String(localized: "Couldn't import “\(fileName)”") }
+
     /// The title of the alert for a file from "From File…" or dropped on the canvas that could not be added.
     static var imageNotAdded: String { String(localized: "Couldn't add the image.") }
 

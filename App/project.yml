@@ -26,6 +26,13 @@ targets:
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         CFBundleDocumentTypes:
           - { CFBundleTypeName: PDF, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [com.adobe.pdf] }
+        # A stamp template as one file (TemplateStore.archiveExtension): the save and open panels add and filter
+        # .eidstamp through this declaration.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: md.eidsign.stamp-template
+            UTTypeDescription: eIDSign Stamp Template
+            UTTypeConformsTo: [public.zip-archive, public.data]
+            UTTypeTagSpecification: { public.filename-extension: [eidstamp] }
     entitlements:
       path: Generated/EIDSign.entitlements
       # smartcard: CryptoTokenKit's slot manager (CardPresenceWatcher) is nil without it, sandboxed or not.

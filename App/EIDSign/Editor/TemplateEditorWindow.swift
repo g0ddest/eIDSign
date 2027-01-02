@@ -2,6 +2,7 @@ import AppKit
 import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// "Stamp Templates": templates and layers on the left, the canvas in the middle with the add buttons and
 /// ↶ / ↷ in the toolbar, "Preview data" above it and the default size and "Done" below; the element's
@@ -24,12 +25,14 @@ struct TemplateEditorWindow: View {
     init(app: AppModel) {
         self.app = app
         _model = State(initialValue: TemplateEditorModel(library: app.library, card: app.card,
-                                                         actionName: Messages.undoName))
+                                                         actionName: Messages.undoName,
+                                                         untitledName: Messages.untitledTemplateName))
     }
 
     var body: some View {
         NavigationSplitView {
-            TemplateSidebar(model: model, library: app.library) { actionError = $0 }
+            TemplateSidebar(model: model, library: app.library, exportTemplate: exportTemplate,
+                            importTemplates: importTemplates, importFiles: importFiles) { actionError = $0 }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             VStack(spacing: 0) {
@@ -55,9 +58,12 @@ struct TemplateEditorWindow: View {
         .frame(minWidth: 900, minHeight: 520)
         .background(WindowAnchor(kind: .editor, presence: app.presence, identifier: AXID.Editor.window))
         .background(EditorUndoBridge(undo: undo, redo: redo, manager: { undoManager }))
-        .focusedSceneValue(\.templateEditor, EditorMenuActions(canDuplicate: model.selection != nil) {
-            model.duplicateSelection(undoManager: undoManager)
-        })
+        .focusedSceneValue(\.templateEditor, EditorMenuActions(
+            canDuplicate: model.selection != nil,
+            duplicate: { model.duplicateSelection(undoManager: undoManager) },
+            canExport: model.loaded != nil,
+            exportTemplate: exportTemplate,
+            importTemplates: importTemplates))
         .onAppear { showRoute(appearing: true) }
         .onChange(of: app.editorRoute.templateID) { _, id in
             if id != nil { showRoute(appearing: false) }
@@ -209,6 +215,73 @@ struct TemplateEditorWindow: View {
         }
     }
 
+    // MARK: Export and import
+
+    /// "Export Template…": the save panel for the selected template, named after it (`suggestedExportName`).
+    private func exportTemplate() {
+        guard model.loaded != nil, let name = model.suggestedExportName else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.eidStampTemplate]
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        let window = editorWindow
+        present(panel, on: window) { url in
+            do {
+                try model.exportSelectedTemplate(to: url, undoManager: undoManager)
+            } catch {
+                let failure = error as? TemplateStoreError ?? .io(error.localizedDescription)
+                Self.showAlerts([(Messages.templateNotExported, failure)], on: window)
+            }
+        }
+    }
+
+    /// "Import Template…": the open panel for one or more `.eidstamp` files.
+    private func importTemplates() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.eidStampTemplate]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        present(panel, on: editorWindow) { _ in importFiles(panel.urls) }
+    }
+
+    /// Adds the templates in `urls` (chosen in the panel or dropped on the template list); the last one added is
+    /// selected. Each file that could not be imported gets an alert of its own, one after the other.
+    private func importFiles(_ urls: [URL]) {
+        let failures = model.importTemplates(from: urls, undoManager: undoManager)
+        Self.showAlerts(failures.map { (Messages.templateNotImported($0.0.lastPathComponent), $0.1) }, on: editorWindow)
+    }
+
+    /// The editor's own window (not necessarily key: a drop comes while another app is active).
+    private var editorWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue == AXID.Editor.window && $0.isVisible }
+    }
+
+    /// `panel` as a sheet on `window` (app-modal without one), opening in `AppEnvironment.testPanelDirectory` when
+    /// set (UI tests); `use` gets the chosen file after OK.
+    private func present(_ panel: NSSavePanel, on window: NSWindow?, then use: @escaping (URL) -> Void) {
+        if let directory = app.environment.testPanelDirectory { panel.directoryURL = directory }
+        Task { @MainActor in
+            let response = if let window { await panel.beginSheetModal(for: window) } else { await panel.begin() }
+            guard response == .OK, let url = panel.url else { return }
+            use(url)
+        }
+    }
+
+    /// One alert after another, each a sheet on `window` (app-modal without one): the title and
+    /// `storeErrorDetail` of the error.
+    private static func showAlerts(_ alerts: [(title: String, error: TemplateStoreError)], on window: NSWindow?) {
+        guard !alerts.isEmpty else { return }
+        Task { @MainActor in
+            for (title, error) in alerts {
+                let alert = NSAlert()
+                alert.messageText = title
+                alert.informativeText = Messages.storeErrorDetail(error)
+                alert.addButton(withTitle: Messages.ok)
+                if let window { _ = await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            }
+        }
+    }
+
     /// An image that could not be added. When the file was stored but the template then could not be saved, the
     /// save-error alert already says so: one alert, not a second one about the image.
     private func imageFailed(_ error: TemplateStoreError) {
@@ -332,11 +405,20 @@ private struct CanvasSizeField: View {
     }
 }
 
-/// Edit-menu actions of the editor window when it is key (⌘-letter shortcuts are menu items, so they work in
-/// any keyboard layout).
+/// Edit- and File-menu actions of the editor window when it is key (⌘-letter shortcuts are menu items, so they work
+/// in any keyboard layout).
 struct EditorMenuActions {
     let canDuplicate: Bool
     let duplicate: @MainActor () -> Void
+    /// A template is selected.
+    let canExport: Bool
+    let exportTemplate: @MainActor () -> Void
+    let importTemplates: @MainActor () -> Void
+}
+
+extension UTType {
+    /// A stamp template as one file (`TemplateStore.archiveExtension`), declared in the app's Info.plist.
+    static let eidStampTemplate = UTType(exportedAs: "md.eidsign.stamp-template", conformingTo: .zip)
 }
 
 extension FocusedValues {

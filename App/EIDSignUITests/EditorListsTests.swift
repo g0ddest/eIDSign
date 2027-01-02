@@ -24,8 +24,8 @@ import XCTest
 
     /// Launches (with `open` as a document window when given) and opens the editor through "Signature → Template Editor…"; `template`: the row to select (nil: the default, eIDSign).
     private func openEditor(template: Int? = nil, open: URL? = nil, reset: Bool = true, rows: Int = 4,
-                            line: UInt = #line) -> XCUIApplication {
-        let app = launch(open: open, reset: reset)
+                            environment: [String: String] = [:], line: UInt = #line) -> XCUIApplication {
+        let app = launch(open: open, reset: reset, environment: environment)
         if open != nil {
             XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "no document window", line: line)
         } else {
@@ -262,6 +262,110 @@ import XCTest
         XCTAssertEqual(Set(templateNames(app)), Set(Self.defaultNames))
         XCTAssertEqual(templateLabels(app).first, "eIDSign" + Self.defaultSuffix, "the default mark moved")
         XCTAssertEqual(templateLabels(app).filter { $0.hasSuffix(Self.defaultSuffix) }.count, 1)
+    }
+
+    // MARK: Export and import
+
+    /// "… → Import Template…" takes a ready .eidstamp: the template is added last and selected. "… → Export
+    /// Template…" writes the selected one, named after it, into the folder the panel opens in. Both panels open in a
+    /// folder of the test's own under $TMPDIR (`EIDSIGN_TEST_PANEL_DIR`); the library is the test's own too.
+    func testImportAndExportTemplate() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("eidsign-ui-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        // A digits-only file name: the panel's type-ahead and labels stay the same on any keyboard layout.
+        try makeTemplateArchive(named: "Импорт 2027", at: folder.appendingPathComponent("2027.eidstamp"))
+        let app = openEditor(environment: ["EIDSIGN_TEST_PANEL_DIR": folder.path])
+
+        menuItem(app, AXID.Editor.templateMenu, "Импортировать шаблон…")
+        let openPanel = panel(app)
+        // The panel opens in the folder with the file list focused: type-ahead selects the file (digits type the same
+        // on any keyboard layout; the column view's rows can't be hit-tested).
+        RunLoop.current.run(until: Date().addingTimeInterval(1))   // the folder's contents load
+        app.typeText("2027")
+        let open = openPanel.buttons["Открыть"]
+        XCTAssertTrue(waitUntil { open.isEnabled }, "«Открыть» stays inactive")
+        open.click()
+        XCTAssertTrue(openPanel.waitForNonExistence(timeout: 5), "the open panel stayed")
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
+        let imported = element(app, AXID.Editor.template(4))
+        XCTAssertEqual(imported.label, "Импорт 2027")
+        XCTAssertTrue(waitUntil { imported.isSelected }, "the imported template is not selected")
+        XCTAssertTrue(waitUntil { self.canvasLabel(app).contains("2027") }, "canvas is '\(canvasLabel(app))'")
+
+        // eIDSign, with its coat of arms: the file holds the template and the image.
+        selectTemplate(app, 0)
+        menuItem(app, AXID.Editor.templateMenu, "Экспортировать шаблон…")
+        let savePanel = panel(app)
+        let name = savePanel.textFields["saveAsNameTextField"]
+        XCTAssertTrue(waitUntil { (name.value as? String)?.hasPrefix("eIDSign") == true },
+                      "name field '\(name.value ?? "")'")
+        savePanel.buttons["Сохранить"].click()
+        XCTAssertTrue(savePanel.waitForNonExistence(timeout: 5), "the save panel stayed")
+        let exported = folder.appendingPathComponent("eIDSign.eidstamp")
+        XCTAssertTrue(waitUntil { FileManager.default.fileExists(atPath: exported.path) }, "no eIDSign.eidstamp")
+        let entries = try zipEntries(exported)
+        XCTAssertTrue(entries.contains("template.json"), "entries \(entries)")
+        XCTAssertTrue(entries.contains { $0.hasSuffix(".png") }, "entries \(entries)")
+        XCTAssertEqual(templateRows(app).count, 5, "exporting changed the list")
+
+        // The same two items in "File" while the editor is key.
+        let file = app.menuBars.menuBarItems["Файл"]
+        file.click()
+        for title in ["Экспортировать шаблон…", "Импортировать шаблон…"] {
+            let item = file.menus.firstMatch.menuItems[title]
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "no «\(title)» in «Файл»")
+            XCTAssertTrue(item.isEnabled, "«Файл → \(title)» is inactive")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// The save or open panel: a sheet on the editor, or a dialog of its own.
+    private func panel(_ app: XCUIApplication, line: UInt = #line) -> XCUIElement {
+        let sheet = app.sheets.firstMatch, dialog = app.dialogs.firstMatch
+        XCTAssertTrue(waitUntil { sheet.exists || dialog.exists }, "no panel", line: line)
+        return sheet.exists ? sheet : dialog
+    }
+
+    /// A .eidstamp holding one template with one text element, "Signed {name} 2027", named `name`.
+    private func makeTemplateArchive(named name: String, at url: URL) throws {
+        let source = runDir.appendingPathComponent("archive-source")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let template: [String: Any] = [
+            "version": 1, "id": UUID().uuidString, "name": name, "reason": "", "location": "",
+            "canvas": ["width": 200, "height": 70],
+            "elements": [[
+                "type": "text", "id": UUID().uuidString, "text": "Signed {name} 2027",
+                "frame": ["x": 0.05, "y": 0.1, "width": 0.9, "height": 0.5],
+                "fontFamily": "Helvetica", "fontSize": 12, "bold": false, "italic": false, "color": "#000000",
+                "alignment": "left", "fitToFrame": true, "kerning": false, "opacity": 1,
+            ]],
+        ]
+        let json = source.appendingPathComponent("template.json")
+        try JSONSerialization.data(withJSONObject: template).write(to: json)
+        try run("/usr/bin/zip", ["-j", "-q", url.path, json.path])
+    }
+
+    /// The names of the entries in the ZIP at `url`.
+    private func zipEntries(_ url: URL) throws -> [String] {
+        try run("/usr/bin/zipinfo", ["-1", url.path]).split(separator: "\n").map(String.init)
+    }
+
+    @discardableResult
+    private func run(_ tool: String, _ arguments: [String]) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw NSError(domain: tool, code: Int(process.terminationStatus),
+                          userInfo: [NSLocalizedDescriptionKey: "\(tool) exited \(process.terminationStatus)"])
+        }
+        return text
     }
 
     func testSkippedTemplateShownWithWarning() throws {

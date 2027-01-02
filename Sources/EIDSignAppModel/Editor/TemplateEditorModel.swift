@@ -7,7 +7,7 @@ import Observation
 
 /// The state of the template editor window. Every committed change is saved to the library at once (there is no
 /// "Save"), so document windows see it immediately; each one is a step on the editor's own `UndoManager`.
-/// Operations on the template list (new, duplicate, delete, default, restore) are not undoable.
+/// Operations on the template list (new, duplicate, delete, default, restore, export, import) are not undoable.
 @MainActor @Observable
 public final class TemplateEditorModel {
     private struct Preview {
@@ -41,6 +41,8 @@ public final class TemplateEditorModel {
     @ObservationIgnored private let library: TemplateLibrary
     @ObservationIgnored private let card: CardStatus
     @ObservationIgnored private let actionName: (EditorAction) -> String
+    /// `suggestedExportName` for a template whose name leaves nothing usable.
+    @ObservationIgnored private let untitledName: String
     /// A gesture or typing in progress: shown in `draft`, saved and made undoable by `endPreview`.
     private var pending: Preview?
     /// How many previews have started (`pendingPreviewID`).
@@ -52,11 +54,14 @@ public final class TemplateEditorModel {
     /// The identity's values for `previewData` (parsed from its certificate), for the identity they came from.
     @ObservationIgnored private var identityData: (identity: SigningIdentity, data: StampData)?
 
-    /// `actionName` names the undo steps (the app's localized strings).
-    public init(library: TemplateLibrary, card: CardStatus, actionName: @escaping (EditorAction) -> String = { "\($0)" }) {
+    /// `actionName` names the undo steps and `untitledName` is the export file name of a template without a usable
+    /// name (the app's localized strings).
+    public init(library: TemplateLibrary, card: CardStatus, actionName: @escaping (EditorAction) -> String = { "\($0)" },
+                untitledName: String = "Template") {
         self.library = library
         self.card = card
         self.actionName = actionName
+        self.untitledName = untitledName
         selectedTemplateID = library.defaultID
     }
 
@@ -74,6 +79,22 @@ public final class TemplateEditorModel {
 
     /// The card offers an identity, so "From Card" can be chosen.
     public var canPreviewCard: Bool { Self.identity(of: card) != nil }
+
+    /// The save panel's file name for exporting the selected template (nil without one): its name without `/`, `:`
+    /// and control characters, leading dots and surrounding spaces, at most 200 UTF-8 bytes; `untitledName` when
+    /// nothing is left. No extension: the panel adds `.eidstamp`.
+    public var suggestedExportName: String? {
+        guard let name = draft?.name else { return nil }
+        var cleaned = String(String.UnicodeScalarView(name.unicodeScalars.compactMap { scalar in
+            if scalar == "/" || scalar == ":" { return "-" }
+            return CharacterSet.controlCharacters.contains(scalar) ? nil : scalar
+        }))
+        cleaned = cleaned.trimmingCharacters(in: .whitespaces)
+        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        while cleaned.utf8.count > 200 { cleaned.removeLast() }
+        cleaned = cleaned.trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? untitledName : cleaned
+    }
 
     /// The selected template as loaded from disk, with its images and problems; nil when it is not in the library.
     public var loaded: LoadedTemplate? {
@@ -341,6 +362,32 @@ public final class TemplateEditorModel {
         endPreview(.editText, undoManager: undoManager)
         defer { selectDefaultIfGone() }
         try library.restoreDefaults()
+    }
+
+    /// Writes the selected template, with an unfinished preview ended first, to `url` as one `.eidstamp` file.
+    /// Throws `TemplateStoreError` (`.templateNotFound` without a selected template).
+    public func exportSelectedTemplate(to url: URL, undoManager: UndoManager?) throws {
+        guard let id = selectedTemplateID, loaded != nil else { throw TemplateStoreError.templateNotFound }
+        endPreview(.editText, undoManager: undoManager)
+        try library.exportArchive(id, to: url)
+    }
+
+    /// Adds the templates in the `.eidstamp` files at `urls`, one by one, each under a new id at the end of the list;
+    /// the last one added is selected. A file that fails does not stop the rest: returns each failure with its file.
+    public func importTemplates(from urls: [URL], undoManager: UndoManager?) -> [(URL, TemplateStoreError)] {
+        guard !urls.isEmpty else { return [] }
+        endPreview(.editText, undoManager: undoManager)
+        var failures: [(URL, TemplateStoreError)] = []
+        var imported: UUID?
+        for url in urls {
+            do {
+                imported = try library.importArchive(from: url)
+            } catch {
+                failures.append((url, error as? TemplateStoreError ?? .io(error.localizedDescription)))
+            }
+        }
+        if let imported { selectedTemplateID = imported }
+        return failures
     }
 
     // MARK: Private

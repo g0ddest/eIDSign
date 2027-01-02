@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Signature and View menus and the editor's Edit → Duplicate; File, Edit, Window and Help are otherwise the
-/// standard ones.
+/// The Signature and View menus, the editor's Edit → Duplicate and File → Export Template… / Import Template…; File,
+/// Edit, Window and Help are otherwise the standard ones.
 struct EIDSignCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.documentWindow) private var documentWindow
@@ -19,6 +19,13 @@ struct EIDSignCommands: Commands {
             Button("Duplicate") { templateEditor?.duplicate() }
                 .keyboardShortcut("d", modifiers: .command)
                 .disabled(templateEditor?.canDuplicate != true)
+        }
+        CommandGroup(after: .importExport) {
+            Divider()
+            Button("Export Template…") { templateEditor?.exportTemplate() }
+                .disabled(templateEditor?.canExport != true)
+            Button("Import Template…") { templateEditor?.importTemplates() }
+                .disabled(templateEditor == nil)
         }
         CommandGroup(after: .sidebar) {
             Button("Zoom In") { documentWindow?.stage.zoomIn() }

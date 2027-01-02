@@ -956,4 +956,77 @@ private func alphaPlane(_ image: CGImage) throws -> (width: Int, height: Int, al
         #expect(model.hasPendingPreview)
         #expect(textOf(model.draft?.elements[index]) == "Sunt de acord")
     }
+
+    // MARK: Export and import
+
+    /// A file `name` in the environment's own folder (beside the library, removed with it).
+    private func archiveURL(_ env: EditorEnv, _ name: String) -> URL {
+        env.dir.appendingPathComponent(name).appendingPathExtension(TemplateStore.archiveExtension)
+    }
+
+    /// Typing not yet ended goes into the file: imported elsewhere, the template has the new text.
+    @Test func exportIncludesUnfinishedTextEdit() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let other = try EditorEnv(); defer { other.cleanup() }
+        let model = env.model()
+        model.selectTemplate(try env.id(seed: "default-ro"), undoManager: env.undo)
+        let index = try typePreview(model)
+        let url = archiveURL(env, "ro")
+
+        try env.step { try model.exportSelectedTemplate(to: url, undoManager: env.undo) }
+        #expect(!model.hasPendingPreview && env.undo.canUndo)   // the typing is one step, as before any list operation
+        let imported = try other.store.importArchive(from: url)
+        #expect(textOf(imported.elements[index]) == "Sunt de acord")
+        #expect(imported.name == "Semnat electronic (ro)")
+    }
+
+    @Test func importSelectsLastImported() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let ro = archiveURL(env, "ro"), en = archiveURL(env, "en")
+        try env.store.exportArchive(id: try env.id(seed: "default-ro"), to: ro)
+        try env.store.exportArchive(id: try env.id(seed: "default-en"), to: en)
+        let model = env.model()
+
+        let failures = model.importTemplates(from: [ro, en], undoManager: env.undo)
+        #expect(failures.isEmpty)
+        #expect(env.library.templates.count == 6)
+        let names = env.library.templates.suffix(2).map(\.template.name)
+        #expect(names == ["Semnat electronic (ro)", "Digitally signed (en)"])
+        #expect(model.selectedTemplateID == env.library.templates.last?.template.id)
+        #expect(model.draft?.name == "Digitally signed (en)" && model.draft?.seedID == nil)
+        #expect(!env.undo.canUndo)
+    }
+
+    @Test func importReportsFailuresPerFileAndKeepsGoing() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let bad = archiveURL(env, "bad"), good = archiveURL(env, "good")
+        try Data("not a zip".utf8).write(to: bad)
+        try env.store.exportArchive(id: try env.id(seed: "default-en"), to: good)
+        let model = env.model()
+
+        let failures = model.importTemplates(from: [bad, good], undoManager: env.undo)
+        #expect(failures.count == 1)
+        #expect(failures.first?.0 == bad)
+        #expect(failures.first?.1 == .archiveUnreadable)
+        #expect(env.library.templates.count == 5)
+        #expect(model.selectedTemplateID == env.library.templates.last?.template.id)
+        #expect(model.draft?.name == "Digitally signed (en)")
+    }
+
+    @Test func suggestedExportNameIsSanitized() throws {
+        let env = try EditorEnv(); defer { env.cleanup() }
+        let model = TemplateEditorModel(library: env.library, card: env.card, untitledName: "Șablon")
+        #expect(model.suggestedExportName == "eIDSign")
+
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = "a/b:c" } }
+        let name = try #require(model.suggestedExportName)
+        #expect(!name.isEmpty && !name.contains("/") && !name.contains(":"))
+        #expect(name.contains("a") && name.contains("b") && name.contains("c"))
+
+        env.step { model.commit(.editProperty, undoManager: env.undo) { $0.name = " \t\u{7}  " } }
+        #expect(model.suggestedExportName == "Șablon")
+
+        model.selectTemplate(nil, undoManager: env.undo)
+        #expect(model.suggestedExportName == nil)
+    }
 }

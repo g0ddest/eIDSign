@@ -6,12 +6,17 @@ import SwiftUI
 struct TemplateSidebar: View {
     let model: TemplateEditorModel
     let library: TemplateLibrary
+    /// "Export Template…" and "Import Template…" (the window's panels), and `.eidstamp` files dropped on the list.
+    let exportTemplate: () -> Void
+    let importTemplates: () -> Void
+    let importFiles: ([URL]) -> Void
     /// A list operation failed (shown like a failed save).
     let failed: (TemplateStoreError) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            TemplateList(model: model, library: library, failed: failed)
+            TemplateList(model: model, library: library, exportTemplate: exportTemplate,
+                         importTemplates: importTemplates, importFiles: importFiles, failed: failed)
             Divider()
             LayersList(model: model)
                 .frame(minHeight: 170, idealHeight: 230)
@@ -20,8 +25,10 @@ struct TemplateSidebar: View {
 }
 
 /// The templates with the "default" mark, then the library's files that could not be loaded (inactive rows with
-/// why); under the list "+", "−", "⧉" and "…" ("Make Default Template", "Restore Default Templates"). These operations are not undoable and deleting asks first (it clears the editor's undo stack); a double
-/// click on a row renames the template, one undo step.
+/// why); under the list "+", "−", "⧉" and "…" ("Make Default Template", "Restore Default Templates", "Export
+/// Template…", "Import Template…"). These operations are not undoable and deleting asks first (it clears the editor's
+/// undo stack); a double click on a row renames the template, one undo step. `.eidstamp` files dropped on the list
+/// are imported.
 private struct TemplateList: View {
     /// What "−" asks about.
     private struct Deletion {
@@ -32,6 +39,9 @@ private struct TemplateList: View {
     @Environment(\.undoManager) private var undoManager
     let model: TemplateEditorModel
     let library: TemplateLibrary
+    let exportTemplate: () -> Void
+    let importTemplates: () -> Void
+    let importFiles: ([URL]) -> Void
     let failed: (TemplateStoreError) -> Void
     /// The template whose row shows the name field, and what is typed there. Kept here, not in the field: every
     /// action of the list takes a pending rename first, even one (a borderless button) that leaves the field focused.
@@ -66,6 +76,7 @@ private struct TemplateList: View {
                 if ids.count == 1, let id = ids.first { startRenaming(id) }
             }
             .accessibilityIdentifier(AXID.Editor.templateList)
+            .dropDestination(for: URL.self) { urls, _ in dropped(urls) }
             Divider()
             toolbar
         }
@@ -101,6 +112,18 @@ private struct TemplateList: View {
                     .accessibilityIdentifier(AXID.Editor.makeDefault)
                 Button("Restore Default Templates", action: restoreDefaults)
                     .accessibilityIdentifier(AXID.Editor.restoreDefaults)
+                Divider()
+                Button("Export Template…") {
+                    commitRename()
+                    exportTemplate()
+                }
+                .disabled(model.loaded == nil)
+                .accessibilityIdentifier(AXID.Editor.exportTemplate)
+                Button("Import Template…") {
+                    commitRename()
+                    importTemplates()
+                }
+                .accessibilityIdentifier(AXID.Editor.importTemplate)
             } label: {
                 Label("More", systemImage: "ellipsis.circle")
             }
@@ -182,6 +205,15 @@ private struct TemplateList: View {
     private func restoreDefaults() {
         commitRename()
         perform { try model.restoreDefaults(undoManager: undoManager) }
+    }
+
+    /// Imports the dropped `.eidstamp` files; a drop without any is refused.
+    private func dropped(_ urls: [URL]) -> Bool {
+        let files = urls.filter { $0.isFileURL && $0.pathExtension.lowercased() == TemplateStore.archiveExtension }
+        guard !files.isEmpty else { return false }
+        commitRename()
+        importFiles(files)
+        return true
     }
 
     private func perform(_ operation: () throws -> Void) {

@@ -75,6 +75,14 @@ private struct TestSuite {
         #expect(release.testImportFile == nil)
     }
 
+    @Test func debugPanelDirectoryOverride() {
+        let environment = ["EIDSIGN_TEST_PANEL_DIR": "/tmp/panels"]
+        let debug = AppEnvironment.resolve(environment: environment, debugBuild: true, home: home)
+        #expect(debug.testPanelDirectory == URL(fileURLWithPath: "/tmp/panels", isDirectory: true))
+        #expect(AppEnvironment.resolve(environment: [:], debugBuild: true, home: home).testPanelDirectory == nil)
+        #expect(AppEnvironment.resolve(environment: environment, debugBuild: false, home: home).testPanelDirectory == nil)
+    }
+
     /// The UI tests' dark mode: `-AppleInterfaceStyle Dark` as a launch argument no longer darkens the windows.
     @Test func debugDarkAppearanceOverride() {
         let debug = AppEnvironment.resolve(environment: ["EIDSIGN_TEST_DARK": "1"], debugBuild: true, home: home)

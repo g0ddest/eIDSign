@@ -78,4 +78,22 @@ import Testing
         let library = TemplateLibrary(store: TemplateStore(directory: dir))
         #expect(library.template(nil) == nil)
     }
+
+    @Test func libraryImportReturnsIDAndReloads() throws {
+        let (library, store, dir) = try seeded()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let en = try #require(library.templates.first { $0.template.seedID == "default-en" }).template.id
+        let url = dir.appendingPathComponent("en.\(TemplateStore.archiveExtension)")
+        try library.exportArchive(en, to: url)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        let before = library.revision
+        let id = try library.importArchive(from: url)
+        #expect(library.revision == before + 1)
+        #expect(id != en)
+        #expect(library.templates.count == 5)
+        #expect(library.templates.last?.template.id == id)
+        #expect(library.template(id)?.template.name == "Digitally signed (en)")
+        #expect(store.load().templates.contains { $0.template.id == id })
+    }
 }

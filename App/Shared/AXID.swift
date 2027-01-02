@@ -137,10 +137,12 @@ enum AXID {
         static let deleteTemplate = "editor.deleteTemplate"
         static let duplicateTemplate = "editor.duplicateTemplate"
         /// "…" under the template list: "Make Default Template" (`makeDefault`), "Restore Default Templates"
-        /// (`restoreDefaults`).
+        /// (`restoreDefaults`), "Export Template…" (`exportTemplate`), "Import Template…" (`importTemplate`).
         static let templateMenu = "editor.templateMenu"
         static let makeDefault = "editor.makeDefault"
         static let restoreDefaults = "editor.restoreDefaults"
+        static let exportTemplate = "editor.exportTemplate"
+        static let importTemplate = "editor.importTemplate"
         /// The name field of a template row being renamed (double click on the row).
         static let templateRename = "editor.templateRename"
         /// A folder of the library whose template could not be loaded: an inactive row. Label: why, and the folder.
