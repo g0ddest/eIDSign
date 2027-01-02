@@ -3,6 +3,9 @@ import SwiftUI
 /// The Signature and View menus, the editor's Edit → Duplicate and File → Export Template… / Import Template…; File,
 /// Edit, Window and Help are otherwise the standard ones.
 struct EIDSignCommands: Commands {
+    /// Receives the menu bar's `openWindow` for the editor (`EditorRoute.openEditor`): it opens a window at any time,
+    /// with or without other windows, for requests that come from AppKit (`AppDelegate.application(_:open:)`).
+    let editorRoute: EditorRoute
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.documentWindow) private var documentWindow
     /// Published by the focused window's view, so the item follows the model (a Commands body alone did not refresh).
@@ -11,6 +14,7 @@ struct EIDSignCommands: Commands {
     @FocusedValue(\.templateEditor) private var templateEditor
 
     var body: some Commands {
+        let _ = editorRoute.openEditor = { [openWindow] in openWindow(id: SceneID.templateEditor) }
         CommandGroup(replacing: .appInfo) {
             Button("About eIDSign") { AboutPanel.show() }
         }

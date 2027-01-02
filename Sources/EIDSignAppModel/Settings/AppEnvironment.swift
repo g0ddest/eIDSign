@@ -21,6 +21,9 @@ public struct AppEnvironment: Sendable, Equatable {
     /// `EIDSIGN_TEST_PANEL_DIR`: the folder the editor's "Export Template…" and "Import Template…" panels open in
     /// (UI tests).
     public var testPanelDirectory: URL?
+    /// `EIDSIGN_TEST_LAUNCH_FILE`: handed to the app delegate's `application(_:open:)` as the app finishes launching,
+    /// where AppKit hands over a file that launched the app from Finder (UI tests).
+    public var testLaunchFile: URL?
     /// `EIDSIGN_TEST_DARK=1`: the app takes the dark appearance (UI tests; `-AppleInterfaceStyle Dark` as a launch
     /// argument no longer darkens the windows).
     public var testDarkAppearance: Bool
@@ -29,7 +32,8 @@ public struct AppEnvironment: Sendable, Equatable {
 
     public init(driverOverride: String?, tokenFlagsOverlay: UInt, appSupportDirectory: URL, defaultsSuite: String?,
                 resetState: Bool, initialTSAURL: String?, openAtLaunch: URL?, testImportFile: URL? = nil,
-                testDarkAppearance: Bool = false, keychainFile: URL? = nil, testPanelDirectory: URL? = nil) {
+                testDarkAppearance: Bool = false, keychainFile: URL? = nil, testPanelDirectory: URL? = nil,
+                testLaunchFile: URL? = nil) {
         self.driverOverride = driverOverride
         self.tokenFlagsOverlay = tokenFlagsOverlay
         self.appSupportDirectory = appSupportDirectory
@@ -41,6 +45,7 @@ public struct AppEnvironment: Sendable, Equatable {
         self.testDarkAppearance = testDarkAppearance
         self.keychainFile = keychainFile
         self.testPanelDirectory = testPanelDirectory
+        self.testLaunchFile = testLaunchFile
     }
 
     public static func resolve(environment: [String: String], debugBuild: Bool, home: URL) -> AppEnvironment {
@@ -67,7 +72,8 @@ public struct AppEnvironment: Sendable, Equatable {
             testImportFile: value("EIDSIGN_TEST_IMPORT_FILE").map { URL(fileURLWithPath: $0) },
             testDarkAppearance: value("EIDSIGN_TEST_DARK") == "1",
             keychainFile: value("EIDSIGN_KEYCHAIN").map { URL(fileURLWithPath: $0) },
-            testPanelDirectory: value("EIDSIGN_TEST_PANEL_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) })
+            testPanelDirectory: value("EIDSIGN_TEST_PANEL_DIR").map { URL(fileURLWithPath: $0, isDirectory: true) },
+            testLaunchFile: value("EIDSIGN_TEST_LAUNCH_FILE").map { URL(fileURLWithPath: $0) })
         #else
         // A build without DEBUG does not even carry the variable names.
         return AppEnvironment(driverOverride: nil, tokenFlagsOverlay: 0, appSupportDirectory: defaultSupport,

@@ -1,6 +1,7 @@
 import EIDSignAppModel
 import EIDSignStamp
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The editor's left column: the templates on top, the selected template's layers below.
 struct TemplateSidebar: View {
@@ -209,7 +210,7 @@ private struct TemplateList: View {
 
     /// Imports the dropped `.eidstamp` files; a drop without any is refused.
     private func dropped(_ urls: [URL]) -> Bool {
-        let files = urls.filter { $0.isFileURL && $0.pathExtension.lowercased() == TemplateStore.archiveExtension }
+        let files = urls.filter(UTType.isStampTemplate)
         guard !files.isEmpty else { return false }
         commitRename()
         importFiles(files)

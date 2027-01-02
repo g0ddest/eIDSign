@@ -26,6 +26,8 @@ targets:
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         CFBundleDocumentTypes:
           - { CFBundleTypeName: PDF, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [com.adobe.pdf] }
+          # eIDSign owns .eidstamp: a double-click in Finder imports the template (AppDelegate.application(_:open:)).
+          - { CFBundleTypeName: eIDSign Stamp Template, CFBundleTypeRole: Viewer, LSHandlerRank: Owner, LSItemContentTypes: [md.eidsign.stamp-template] }
         # A stamp template as one file (TemplateStore.archiveExtension): the save and open panels add and filter
         # .eidstamp through this declaration.
         UTExportedTypeDeclarations:

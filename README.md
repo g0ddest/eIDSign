@@ -26,6 +26,8 @@ no Java, no browser plugin and no background service.
   data from your card, snapping guides, layers, and undo.
 - **Built-in templates.** The default `eIDSign` template reproduces the look of the stamp used on Moldovan state
   documents. There are also simple framed templates in Romanian, Russian and English.
+- **Template files.** Export a template to one `.eidstamp` file and import it on another Mac (see
+  [Stamp templates: export and import](#stamp-templates-export-and-import)).
 - **Keychain certificates.** Besides the card, you can sign with a certificate from your macOS keychain, for
   example your organization's `.pfx` (see [Signing with a keychain certificate](#signing-with-a-keychain-certificate)).
 - **Reason and location.** Each template has default values for the reason and location. You can override them
@@ -37,6 +39,20 @@ no Java, no browser plugin and no background service.
 |---|---|
 | ![Signing sheet](screenshots/signing-sheet.png) | ![Signed document](screenshots/result.png) |
 | ![Stamp template editor](screenshots/editor.png) | ![Editing a text element](screenshots/editor-text.png) |
+
+## Stamp templates: export and import
+
+A template travels as one `.eidstamp` file: a ZIP archive with the template's `template.json` and its images.
+
+- **Export.** In the template editor, select the template and choose **Export Template…** from the **⋯** menu under
+  the template list, or from the **File** menu.
+- **Import.** Choose **Import Template…** from the same menus, drop `.eidstamp` files on the template list, or
+  double-click a `.eidstamp` file in Finder: eIDSign opens the template editor with the imported template selected.
+  An import never replaces a template: it adds a new one at the end of the list, with the same name. The default
+  template stays as it was.
+
+Fonts are not part of the file. If a text uses a font that isn't installed on the Mac that imports the template,
+the text is drawn in the system font, and the editor says which font is missing.
 
 ## Signing with a keychain certificate
 

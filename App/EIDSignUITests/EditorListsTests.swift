@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The editor's sidebar: the template list with its tools (new, delete, duplicate, default, restore) and the files it
@@ -320,6 +321,107 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
     }
 
+    // MARK: Opening files with eIDSign (a double-click in Finder)
+
+    /// A .eidstamp handed to the running app, as a double-click in Finder does: with only the start window open, the
+    /// editor opens with the template added last and selected; with the editor open, the next file is added there;
+    /// after "Done" closed the editor, the next file opens it again.
+    func testOpeningStampFileImportsIntoEditor() async throws {
+        let folder = try temporaryFolder()
+        let first = folder.appendingPathComponent("2027.eidstamp"), second = folder.appendingPathComponent("2028.eidstamp")
+        try makeTemplateArchive(named: "Импорт 2027", at: first)
+        try makeTemplateArchive(named: "Импорт 2028", at: second, text: "Signed {name} 2028")
+        let third = folder.appendingPathComponent("2029.eidstamp")
+        try makeTemplateArchive(named: "Импорт 2029", at: third, text: "Signed {name} 2029")
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window")
+
+        try await openWithApp(first)
+        XCTAssertTrue(app.windows[AXID.Editor.window].waitForExistence(timeout: 15), "the editor did not open")
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
+        let imported = element(app, AXID.Editor.template(4))
+        XCTAssertEqual(imported.label, "Импорт 2027")
+        XCTAssertTrue(waitUntil { imported.isSelected }, "the imported template is not selected")
+        XCTAssertTrue(waitUntil { self.canvasLabel(app).contains("2027") }, "canvas is '\(canvasLabel(app))'")
+        XCTAssertEqual(app.dialogs.count + app.sheets.count, 0, "an alert came with the import")
+
+        try await openWithApp(second)
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 6 }, "\(templateRows(app).count) templates listed")
+        let next = element(app, AXID.Editor.template(5))
+        XCTAssertEqual(next.label, "Импорт 2028")
+        XCTAssertTrue(waitUntil { next.isSelected }, "the second imported template is not selected")
+        XCTAssertEqual(app.windows.matching(identifier: AXID.Editor.window).count, 1, "a second editor window")
+
+        // The editor closed with "Done": the next file opens it again.
+        element(app, AXID.Editor.done).click()
+        XCTAssertTrue(app.windows[AXID.Editor.window].waitForNonExistence(timeout: 10), "the editor stayed open")
+        try await openWithApp(third)
+        XCTAssertTrue(app.windows[AXID.Editor.window].waitForExistence(timeout: 15), "the editor did not open again")
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 7 }, "\(templateRows(app).count) templates listed")
+        let last = element(app, AXID.Editor.template(6))
+        XCTAssertEqual(last.label, "Импорт 2029")
+        XCTAssertTrue(waitUntil { last.isSelected }, "the third imported template is not selected")
+    }
+
+    /// A .eidstamp that launches the app (a double-click in Finder while eIDSign is not running): the editor opens on
+    /// the imported template. `EIDSIGN_TEST_LAUNCH_FILE` hands the file over where AppKit does, before the app has
+    /// finished launching; LaunchServices itself can't launch the app the tests drive.
+    func testStampFileAtLaunchImportsIntoEditor() throws {
+        let file = try temporaryFolder().appendingPathComponent("2027.eidstamp")
+        try makeTemplateArchive(named: "Импорт 2027", at: file)
+        let app = launch(environment: ["EIDSIGN_TEST_LAUNCH_FILE": file.path])
+        XCTAssertTrue(app.windows[AXID.Editor.window].waitForExistence(timeout: 15), "the editor did not open")
+        XCTAssertTrue(waitUntil { self.templateRows(app).count == 5 }, "\(templateRows(app).count) templates listed")
+        let imported = element(app, AXID.Editor.template(4))
+        XCTAssertEqual(imported.label, "Импорт 2027")
+        XCTAssertTrue(waitUntil { imported.isSelected }, "the imported template is not selected")
+    }
+
+    /// A damaged .eidstamp opened from Finder: an alert on the editor says which file and why, as "Import Template…"
+    /// does; nothing is added.
+    func testOpeningDamagedStampFileShowsAlert() async throws {
+        let file = try temporaryFolder().appendingPathComponent("2029.eidstamp")
+        try Data("not a zip".utf8).write(to: file)
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window")
+
+        try await openWithApp(file)
+        XCTAssertTrue(app.windows[AXID.Editor.window].waitForExistence(timeout: 15), "the editor did not open")
+        let shown = app.windows[AXID.Editor.window].sheets.firstMatch
+        XCTAssertTrue(shown.waitForExistence(timeout: 10), "no alert on the editor")
+        XCTAssertTrue(shown.staticTexts["Не удалось импортировать «2029.eidstamp»"].exists, "alert title")
+        XCTAssertTrue(shown.staticTexts["Это не файл шаблона eIDSign, или он повреждён."].exists, "alert detail")
+        shown.buttons["ОК"].click()
+        XCTAssertEqual(templateRows(app).count, 4, "a template was added")
+    }
+
+    /// A PDF handed to the running app still opens as a document window (DocumentGroup), not in the editor.
+    func testOpeningPDFStillOpensDocumentWindow() async throws {
+        let pdf = document("multipage", as: "multi")
+        let app = launch()
+        XCTAssertTrue(app.windows[AXID.Start.window].waitForExistence(timeout: 10), "no start window")
+        try await openWithApp(pdf)
+        XCTAssertTrue(element(app, AXID.Doc.stage).waitForExistence(timeout: 15), "no document window")
+        XCTAssertFalse(app.windows[AXID.Editor.window].exists, "the editor opened")
+    }
+
+    /// Hands `url` to the eIDSign these tests launched — the Debug build (md.eidsign.app.debug), never the person's
+    /// own copy — through LaunchServices, as Finder does on a double-click.
+    private func openWithApp(_ url: URL) async throws {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "md.eidsign.app.debug")
+        let appURL = try XCTUnwrap(running.first?.bundleURL, "md.eidsign.app.debug is not running")
+        let configuration = NSWorkspace.OpenConfiguration()
+        _ = try await NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
+    }
+
+    /// A folder of the test's own under $TMPDIR, removed when the test ends.
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("eidsign-ui-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
     /// The save or open panel: a sheet on the editor, or a dialog of its own.
     private func panel(_ app: XCUIApplication, line: UInt = #line) -> XCUIElement {
         let sheet = app.sheets.firstMatch, dialog = app.dialogs.firstMatch
@@ -327,15 +429,15 @@ import XCTest
         return sheet.exists ? sheet : dialog
     }
 
-    /// A .eidstamp holding one template with one text element, "Signed {name} 2027", named `name`.
-    private func makeTemplateArchive(named name: String, at url: URL) throws {
+    /// A .eidstamp holding one template with one text element, `text`, named `name`.
+    private func makeTemplateArchive(named name: String, at url: URL, text: String = "Signed {name} 2027") throws {
         let source = runDir.appendingPathComponent("archive-source")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         let template: [String: Any] = [
             "version": 1, "id": UUID().uuidString, "name": name, "reason": "", "location": "",
             "canvas": ["width": 200, "height": 70],
             "elements": [[
-                "type": "text", "id": UUID().uuidString, "text": "Signed {name} 2027",
+                "type": "text", "id": UUID().uuidString, "text": text,
                 "frame": ["x": 0.05, "y": 0.1, "width": 0.9, "height": 0.5],
                 "fontFamily": "Helvetica", "fontSize": 12, "bold": false, "italic": false, "color": "#000000",
                 "alignment": "left", "fitToFrame": true, "kerning": false, "opacity": 1,

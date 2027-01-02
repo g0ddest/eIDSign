@@ -23,7 +23,7 @@ struct EIDSignApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1180, height: 820)
-        .commands { EIDSignCommands() }
+        .commands { EIDSignCommands(editorRoute: model.editorRoute) }
 
         Window(appName, id: SceneID.start) {
             StartWindow().environment(model)

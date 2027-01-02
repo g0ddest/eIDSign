@@ -64,9 +64,15 @@ struct TemplateEditorWindow: View {
             canExport: model.loaded != nil,
             exportTemplate: exportTemplate,
             importTemplates: importTemplates))
-        .onAppear { showRoute(appearing: true) }
+        .onAppear {
+            showRoute(appearing: true)
+            importOpenedFiles()
+        }
         .onChange(of: app.editorRoute.templateID) { _, id in
             if id != nil { showRoute(appearing: false) }
+        }
+        .onChange(of: app.editorRoute.pendingImports) { _, urls in
+            if !urls.isEmpty { importOpenedFiles() }
         }
         .onDisappear { finishSession() }
         .onReceive(NotificationCenter.default.publisher(for: .NSUndoManagerDidCloseUndoGroup)) { undoChanged($0) }
@@ -251,6 +257,15 @@ struct TemplateEditorWindow: View {
         Self.showAlerts(failures.map { (Messages.templateNotImported($0.0.lastPathComponent), $0.1) }, on: editorWindow)
     }
 
+    /// `.eidstamp` files opened with eIDSign (Finder), as if chosen in "Import Template…". Taken on the next turn of the
+    /// run loop: a window that has just opened is on screen by then, so an alert is a sheet on it.
+    private func importOpenedFiles() {
+        Task { @MainActor in
+            let urls = app.editorRoute.takePendingImports()
+            if !urls.isEmpty { importFiles(urls) }
+        }
+    }
+
     /// The editor's own window (not necessarily key: a drop comes while another app is active).
     private var editorWindow: NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue == AXID.Editor.window && $0.isVisible }
@@ -414,11 +429,6 @@ struct EditorMenuActions {
     let canExport: Bool
     let exportTemplate: @MainActor () -> Void
     let importTemplates: @MainActor () -> Void
-}
-
-extension UTType {
-    /// A stamp template as one file (`TemplateStore.archiveExtension`), declared in the app's Info.plist.
-    static let eidStampTemplate = UTType(exportedAs: "md.eidsign.stamp-template", conformingTo: .zip)
 }
 
 extension FocusedValues {
