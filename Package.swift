@@ -14,6 +14,7 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-asn1.git", from: "1.3.0"),
         .package(url: "https://github.com/apple/swift-certificates.git", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
+        .package(url: "https://github.com/weichsel/ZIPFoundation.git", from: "0.9.19"),
     ],
     targets: [
         .target(name: "CPKCS11", path: "Sources/CPKCS11"),
@@ -39,8 +40,16 @@ let package = Package(
             dependencies: ["EIDSignCore", "CPKCS11", "eidsign"],
             resources: [.copy("Fixtures")]
         ),
-        .target(name: "EIDSignStamp", resources: [.copy("Resources/moldsign-emblem.png")]),
-        .testTarget(name: "EIDSignStampTests", dependencies: ["EIDSignStamp"], resources: [.copy("Fixtures")]),
+        .target(
+            name: "EIDSignStamp",
+            dependencies: [.product(name: "ZIPFoundation", package: "ZIPFoundation")],
+            resources: [.copy("Resources/moldsign-emblem.png")]
+        ),
+        .testTarget(
+            name: "EIDSignStampTests",
+            dependencies: ["EIDSignStamp", .product(name: "ZIPFoundation", package: "ZIPFoundation")],
+            resources: [.copy("Fixtures")]
+        ),
         .target(name: "EIDSignAppModel", dependencies: ["EIDSignCore", "EIDSignStamp"]),
         .testTarget(name: "EIDSignAppModelTests", dependencies: ["EIDSignAppModel", "EIDSignCore", "EIDSignStamp"]),
     ],

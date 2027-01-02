@@ -79,6 +79,16 @@ public enum TemplateStoreError: Error, Equatable {
     case templateNotFound
     /// `library.json` exists but cannot be read; it is left as it is.
     case unreadableIndex
+    /// Not a ZIP, damaged, without a root `template.json`, a `template.json` that can't be read, or two entries
+    /// with one name.
+    case archiveUnreadable
+    /// Over a cap: the archive file, its `template.json` or everything it unpacks.
+    case archiveTooLarge
+    /// The template's `version` is newer than this build knows.
+    case unsupportedVersion(Int)
+    /// An image the template refers to is not there (exporting: not a readable file; importing: not a file entry
+    /// at the archive's root).
+    case missingImage(String)
     case io(String)
 }
 
@@ -86,9 +96,9 @@ public enum TemplateStoreError: Error, Equatable {
 /// and `<directory>/library.json` for the order and the default.
 public struct TemplateStore: Sendable {
     public static let maxImageBytes = 20 * 1024 * 1024
-    private static let maxTemplateBytes = 2 * 1024 * 1024
+    static let maxTemplateBytes = 2 * 1024 * 1024
     private static let maxImagePixels = 100_000_000
-    private static let templateFile = "template.json"
+    static let templateFile = "template.json"
     private static let indexFile = "library.json"
 
     private let directory: URL
@@ -137,7 +147,7 @@ public struct TemplateStore: Sendable {
             indexUnreadable: indexRead.isUnreadable)
     }
 
-    private struct VersionProbe: Decodable { let version: Int }
+    struct VersionProbe: Decodable { let version: Int }
 
     private enum LoadOutcome {
         case loaded(LoadedTemplate)
@@ -220,7 +230,7 @@ public struct TemplateStore: Sendable {
     }
 
     /// The index to modify: empty when there is none yet; throws rather than let an unreadable one be overwritten.
-    private func writableIndex() throws -> TemplateLibraryIndex {
+    func writableIndex() throws -> TemplateLibraryIndex {
         switch readIndex() {
         case .missing: TemplateLibraryIndex(defaultID: nil, order: [])
         case .readable(let index): index
@@ -230,7 +240,7 @@ public struct TemplateStore: Sendable {
 
     /// Reads a regular file of at most `maxBytes`. Symbolic links, special files, oversized and unreadable files give `nil`.
     /// Never reads more than `maxBytes + 1` bytes.
-    private func readFile(_ url: URL, maxBytes: Int) -> Data? {
+    func readFile(_ url: URL, maxBytes: Int) -> Data? {
         guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
             values.isSymbolicLink != true, values.isRegularFile == true,
             let handle = try? FileHandle(forReadingFrom: url)
@@ -247,7 +257,7 @@ public struct TemplateStore: Sendable {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    private enum ImageInspection {
+    enum ImageInspection {
         case valid(CGImageSource, pathExtension: String)
         case unsupported
         case tooLarge
@@ -255,7 +265,7 @@ public struct TemplateStore: Sendable {
 
     /// The one image check for saving and loading: PNG or JPEG, within the byte cap, and with pixel dimensions
     /// (read from the properties, before any decode) within the pixel cap.
-    private static func inspectImage(_ data: Data) -> ImageInspection {
+    static func inspectImage(_ data: Data) -> ImageInspection {
         guard data.count <= maxImageBytes else { return .tooLarge }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             CGImageSourceGetCount(source) > 0,
@@ -272,7 +282,7 @@ public struct TemplateStore: Sendable {
     }
 
     /// A bare file name: no separators, nothing hidden and no `..`.
-    private static func isPlainFileName(_ name: String) -> Bool {
+    static func isPlainFileName(_ name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains(":") && !name.contains("\0")
     }
 
@@ -503,17 +513,17 @@ public struct TemplateStore: Sendable {
 
     // MARK: Helpers
 
-    private func templateFolder(_ id: UUID) -> URL {
+    func templateFolder(_ id: UUID) -> URL {
         directory.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    private func writeIndex(_ index: TemplateLibraryIndex) throws {
+    func writeIndex(_ index: TemplateLibraryIndex) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder.stamp.encode(index).write(
             to: directory.appendingPathComponent(Self.indexFile), options: .atomic)
     }
 
-    private func io<T>(_ body: () throws -> T) throws -> T {
+    func io<T>(_ body: () throws -> T) throws -> T {
         do {
             return try body()
         } catch let error as TemplateStoreError {

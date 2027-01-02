@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes App/EIDSign/Resources/Acknowledgements.txt, the credits of the About panel: eIDSign's own license, the
-open-source packages the app links (with their NOTICE files) and the full Apache 2.0 text they share.
+open-source packages the app links (the Apache 2.0 ones with their NOTICE files and the full Apache 2.0 text they
+share at the end, the MIT ones with their own license text).
 Run after `swift package resolve` whenever Package.resolved changes:  scripts/make-acknowledgements.py"""
 import json
 import pathlib
@@ -11,6 +12,8 @@ pins = {p["identity"]: p for p in json.loads((root / "Package.resolved").read_te
 
 # The packages linked into the app (swift-argument-parser is only in the command-line tool).
 app_packages = ["swift-crypto", "swift-certificates", "swift-asn1"]
+# MIT-licensed packages linked into the app, each with its license file, which must be reproduced in full.
+mit_packages = {"zipfoundation": ("ZIPFoundation", "LICENSE")}
 
 out = [
     "eIDSign",
@@ -33,6 +36,12 @@ for name in app_packages:
     notice = checkouts / name / "NOTICE.txt"
     if notice.exists():
         out += [line.rstrip() for line in notice.read_text().strip("\n").splitlines()]
+    out += ["", "-" * 60, ""]
+for identity, (name, license_file) in mit_packages.items():
+    pin = pins[identity]
+    out += [f"{name} {pin['state'].get('version', '')}".strip(), "", pin["location"], "", "License: MIT License", ""]
+    text = (checkouts / name / license_file).read_text()
+    out += [line.rstrip() for line in text.strip("\n").splitlines()]
     out += ["", "-" * 60, ""]
 
 license_text = (checkouts / "swift-crypto" / "LICENSE.txt").read_text()

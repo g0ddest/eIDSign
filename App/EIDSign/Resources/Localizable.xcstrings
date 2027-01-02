@@ -4020,6 +4020,70 @@
         }
       }
     },
+    "This isn't an eIDSign template file, or it is damaged.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не файл шаблона eIDSign, или он повреждён."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta nu este un fișier de șablon eIDSign sau este deteriorat."
+          }
+        }
+      }
+    },
+    "The template file is too large.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл шаблона слишком большой."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fișierul șablonului este prea mare."
+          }
+        }
+      }
+    },
+    "The template was made by a newer version of eIDSign. Update eIDSign and try again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон создан более новой версией eIDSign. Обновите eIDSign и повторите."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șablonul a fost creat cu o versiune mai nouă a eIDSign. Actualizați eIDSign și încercați din nou."
+          }
+        }
+      }
+    },
+    "The image “%@” is missing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет картинки «%@»."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește imaginea „%@”."
+          }
+        }
+      }
+    },
     "The template's folder is missing — it may have been deleted outside eIDSign.": {
       "localizations": {
         "ru": {

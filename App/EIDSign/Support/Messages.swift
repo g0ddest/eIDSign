@@ -700,6 +700,11 @@ extension Messages {
         case .templateNotFound: String(localized: "The template's folder is missing — it may have been deleted outside eIDSign.")
         case .unreadableIndex:
             String(localized: "The template list can't be read — restore the default templates to repair it.")
+        case .archiveUnreadable: String(localized: "This isn't an eIDSign template file, or it is damaged.")
+        case .archiveTooLarge: String(localized: "The template file is too large.")
+        case .unsupportedVersion:
+            String(localized: "The template was made by a newer version of eIDSign. Update eIDSign and try again.")
+        case .missingImage(let name): String(localized: "The image “\(name)” is missing.")
         case .io(let detail): detail
         }
     }
