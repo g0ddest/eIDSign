@@ -3,8 +3,9 @@ import Foundation
 import ImageIO
 import ZIPFoundation
 
-/// One template as one file: a ZIP with `template.json` and the template's images at its root. Everything else in
-/// the archive (folders, `__MACOSX/`, `._*` files, links) is ignored on import.
+/// One template as one file: a ZIP with `template.json` and the template's images at its root. On import the root
+/// can also be the archive's one top-level folder, as Finder's "Compress" makes it from a folder. Everything else in
+/// the archive (deeper folders, `__MACOSX/`, `._*` files, links) is ignored on import.
 extension TemplateStore {
     public static let archiveExtension = "eidstamp"
     static let maxArchiveBytes = 50 * 1024 * 1024
@@ -14,8 +15,9 @@ extension TemplateStore {
     // MARK: Export
 
     /// Writes the saved template `id` and its images to `url` as a ZIP, replacing the file there atomically.
-    /// Every image the template refers to must be a readable file, otherwise `.missingImage`; on any error the file
-    /// at `url` is left as it was.
+    /// Every image the template refers to must be a readable file, otherwise `.missingImage`. An archive that import
+    /// would refuse as too large (over `maxUnpackedBytes` unpacked or `maxArchiveBytes` packed) throws
+    /// `.archiveTooLarge`. On any error the file at `url` is left as it was.
     public func exportArchive(id: UUID, to url: URL) throws {
         let folder = templateFolder(id)
         guard let data = readFile(folder.appendingPathComponent(Self.templateFile), maxBytes: Self.maxTemplateBytes),
@@ -30,8 +32,12 @@ extension TemplateStore {
             files.append((name, image))
         }
 
-        try io {
-            let entries = [(name: Self.templateFile, data: try JSONEncoder.stamp.encode(template))] + files
+        let entries = [(name: Self.templateFile, data: try io { try JSONEncoder.stamp.encode(template) })] + files
+        guard entries.reduce(0, { $0 + $1.data.count }) <= Self.maxUnpackedBytes else {
+            throw TemplateStoreError.archiveTooLarge
+        }
+
+        let zip: Data = try io {
             let archive = try Archive(data: Data(), accessMode: .create)
             for file in entries {
                 let bytes = file.data
@@ -42,9 +48,11 @@ extension TemplateStore {
                 }
             }
             guard let zip = archive.data else { throw TemplateStoreError.io("The archive could not be created.") }
-            // Atomic: written to a temporary file first, then moved over `url`.
-            try zip.write(to: url, options: .atomic)
+            return zip
         }
+        guard zip.count <= Self.maxArchiveBytes else { throw TemplateStoreError.archiveTooLarge }
+        // Atomic: written to a temporary file first, then moved over `url`.
+        try io { try zip.write(to: url, options: .atomic) }
     }
 
     // MARK: Import
@@ -62,12 +70,22 @@ extension TemplateStore {
             throw TemplateStoreError.archiveUnreadable
         }
 
-        // Regular files at the root, by name. Two entries with one name (as the case-insensitive file system sees
-        // it) make the archive ambiguous.
+        // Names as UTF-8 even without the UTF-8 flag: `ditto` (Finder's "Compress") and `zip` write UTF-8 names
+        // without it, and ZIPFoundation would read them as code page 437. It gives "" for bytes that are not UTF-8.
+        let entries = archive.map { entry -> (path: String, entry: Entry) in
+            let utf8 = entry.path(using: .utf8)
+            let path = utf8.isEmpty ? entry.path : utf8
+            return (path.hasSuffix("/") ? String(path.dropLast()) : path, entry)
+        }
+        let root = Self.archiveRoot(entries.map { ($0.path, $0.entry.type) })
+
+        // Regular files directly in the root, by name. Two entries with one name (as the case-insensitive file
+        // system sees it) make the archive ambiguous.
         var files: [String: Entry] = [:]
         var names = Set<String>()
-        for entry in archive {
-            let name = entry.path.hasSuffix("/") ? String(entry.path.dropLast()) : entry.path
+        for (path, entry) in entries {
+            guard path.hasPrefix(root) else { continue }
+            let name = String(path.dropFirst(root.count))
             guard Self.isPlainFileName(name) else { continue }
             guard names.insert(name.lowercased()).inserted else { throw TemplateStoreError.archiveUnreadable }
             if entry.type == .file { files[name] = entry }
@@ -122,6 +140,10 @@ extension TemplateStore {
 
         template.id = UUID()
         template.seedID = nil
+        // The library stores the template pretty-printed, which can be larger than the file in the archive; over
+        // the cap, `load` would skip it as unreadable.
+        let encoded = try io { try JSONEncoder.stamp.encode(template) }
+        guard encoded.count <= Self.maxTemplateBytes else { throw TemplateStoreError.archiveTooLarge }
         return try io {
             var index = try writableIndex()
             let folder = templateFolder(template.id)
@@ -132,8 +154,7 @@ extension TemplateStore {
                 for image in images {
                     try image.data.write(to: folder.appendingPathComponent(image.name), options: .atomic)
                 }
-                try JSONEncoder.stamp.encode(template).write(
-                    to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
+                try encoded.write(to: folder.appendingPathComponent(Self.templateFile), options: .atomic)
                 index.order.append(template.id)
                 try writeIndex(index)
             } catch {
@@ -153,6 +174,24 @@ extension TemplateStore {
             guard case .image(let content) = element.content, seen.insert(content.fileName).inserted else { return nil }
             return content.fileName
         }
+    }
+
+    /// The folder inside the archive that holds `template.json`, as a path prefix: "" for the archive's root, or
+    /// "name/" when the root has no `template.json` and every entry except Finder's `__MACOSX/` and `._*` files is
+    /// in the one top-level folder `name`, which has a `template.json`. Otherwise "", and import finds no template.
+    private static func archiveRoot(_ entries: [(path: String, type: Entry.EntryType)]) -> String {
+        func isFile(_ path: String) -> Bool { entries.contains { $0.path == path && $0.type == .file } }
+        if isFile(templateFile) { return "" }
+        var topLevel = Set<String>()
+        for (path, _) in entries {
+            let first = String(path.prefix { $0 != "/" })
+            if first == "__MACOSX" || first.hasPrefix("._") { continue }
+            topLevel.insert(first)
+        }
+        guard topLevel.count == 1, let folder = topLevel.first, isPlainFileName(folder),
+            isFile(folder + "/" + templateFile)
+        else { return "" }
+        return folder + "/"
     }
 
     /// A name an image can have in an archive: a bare file name that is not `template.json`.

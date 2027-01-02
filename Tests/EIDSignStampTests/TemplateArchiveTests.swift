@@ -170,6 +170,139 @@ import ZIPFoundation
         #expect(try Data(contentsOf: folder.appendingPathComponent("emblem.png")) == Self.png)
     }
 
+    // MARK: Archives made by other tools
+
+    /// `folder` as a ZIP made by `ditto -c -k`, as Finder's "Compress" makes it: UTF-8 names without the UTF-8 flag.
+    static func ditto(_ folder: URL, to zip: URL, keepParent: Bool = false) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments =
+            ["-c", "-k", "--sequesterRsrc"] + (keepParent ? ["--keepParent"] : []) + [folder.path, zip.path]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    /// A folder `name` with `template.json` and one PNG per name in `images`, each image different.
+    static func sourceFolder(
+        in root: URL, name: String, images: [String]
+    ) throws -> (folder: URL, pngs: [String: Data]) {
+        let folder = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let template = StampTestEnv.template(name: name, elements: images.map(StampTestEnv.imageElement))
+        try json(template).write(to: folder.appendingPathComponent("template.json"))
+        var pngs: [String: Data] = [:]
+        for (i, image) in images.enumerated() {
+            let data = StampTestEnv.imageData(png: true, side: 8 + i)
+            try data.write(to: folder.appendingPathComponent(image))
+            pngs[image] = data
+        }
+        return (folder, pngs)
+    }
+
+    static let localizedNames = ["герб.png", "stemă.png"]
+
+    @Test func dittoArchiveWithUTF8NamesImports() throws {
+        let f = try Fixture()
+        let source = try Self.sourceFolder(in: f.root, name: "Герб", images: Self.localizedNames)
+        let url = f.file("ditto.eidstamp")
+        try Self.ditto(source.folder, to: url)
+        let imported = try f.store.importArchive(from: url)
+        #expect(imported.name == "Герб")
+        let folder = f.library.appendingPathComponent(imported.id.uuidString)
+        for (name, data) in source.pngs {
+            #expect(try Data(contentsOf: folder.appendingPathComponent(name)) == data, "\(name)")
+        }
+        let loaded = try #require(f.store.load().templates.first { $0.template.id == imported.id })
+        #expect(loaded.problems.isEmpty && loaded.images.count == 2)
+    }
+
+    @Test func oneTopLevelFolderIsTheRoot() throws {
+        let f = try Fixture()
+        let source = try Self.sourceFolder(in: f.root, name: "Ștampilă", images: Self.localizedNames)
+        let url = f.file("folder.eidstamp")
+        try Self.ditto(source.folder, to: url, keepParent: true)
+        let paths = try Archive(url: url, accessMode: .read).map { $0.path(using: .utf8) }
+        #expect(paths.contains("Ștampilă/template.json"))
+        let imported = try f.store.importArchive(from: url)
+        #expect(imported.name == "Ștampilă")
+        let folder = f.library.appendingPathComponent(imported.id.uuidString)
+        #expect(try images(in: folder) == Self.localizedNames.sorted())
+        for (name, data) in source.pngs {
+            #expect(try Data(contentsOf: folder.appendingPathComponent(name)) == data, "\(name)")
+        }
+    }
+
+    @Test func oneTopLevelFolderIgnoresFinderJunkAndDeeperEntries() throws {
+        let f = try Fixture()
+        let junk = Data("junk".utf8)
+        let url = try f.archive([
+            ZipEntry(path: "stamp/", type: .directory),
+            ZipEntry(path: "stamp/template.json", data: try Self.json(Self.emblemTemplate())),
+            ZipEntry(path: "stamp/emblem.png", data: Self.png),
+            ZipEntry(path: "stamp/._emblem.png", data: junk),
+            ZipEntry(path: "stamp/deeper/emblem.png", data: junk),
+            ZipEntry(path: "__MACOSX/", type: .directory),
+            ZipEntry(path: "__MACOSX/stamp/._template.json", data: junk),
+            ZipEntry(path: "._stamp", data: junk),
+        ])
+        let imported = try f.store.importArchive(from: url)
+        let folder = f.library.appendingPathComponent(imported.id.uuidString)
+        #expect(try images(in: folder) == ["emblem.png"])
+        #expect(try Data(contentsOf: folder.appendingPathComponent("emblem.png")) == Self.png)
+    }
+
+    @Test func twoTopLevelFoldersAreUnreadable() throws {
+        let f = try Fixture()
+        let template = try Self.json(Self.emblemTemplate())
+        let url = try f.archive([
+            ZipEntry(path: "a/template.json", data: template),
+            ZipEntry(path: "a/emblem.png", data: Self.png),
+            ZipEntry(path: "b/template.json", data: template),
+            ZipEntry(path: "b/emblem.png", data: Self.png),
+        ])
+        #expect(throws: TemplateStoreError.archiveUnreadable) { try f.store.importArchive(from: url) }
+    }
+
+    @Test func folderBesideARootFileIsUnreadable() throws {
+        let f = try Fixture()
+        let url = try f.archive([
+            ZipEntry(path: "stamp/template.json", data: try Self.json(Self.emblemTemplate())),
+            ZipEntry(path: "emblem.png", data: Self.png),
+        ])
+        #expect(throws: TemplateStoreError.archiveUnreadable) { try f.store.importArchive(from: url) }
+    }
+
+    @Test func folderWithoutTemplateJSONIsUnreadable() throws {
+        let f = try Fixture()
+        let url = try f.archive([
+            ZipEntry(path: "stamp/sub/template.json", data: try Self.json(Self.emblemTemplate())),
+            ZipEntry(path: "stamp/emblem.png", data: Self.png),
+        ])
+        #expect(throws: TemplateStoreError.archiveUnreadable) { try f.store.importArchive(from: url) }
+    }
+
+    /// A minified `template.json` under the 2 MB cap that grows over it when the library writes it pretty-printed.
+    @Test func templateOverTheCapWhenPrettyPrintedIsTooLarge() throws {
+        let f = try Fixture()
+        try f.store.seedIfNeeded()
+        let before = try f.snapshot()
+        let element = DefaultTemplates.make(.en).elements[0]
+        let minified = JSONEncoder()
+        minified.outputFormatting = [.sortedKeys]
+        let one = try minified.encode(StampTestEnv.template(name: "t", elements: [element])).count
+        let two = try minified.encode(StampTestEnv.template(name: "t", elements: [element, element])).count
+        let count = (TemplateStore.maxTemplateBytes - one) / (two - one)
+        let template = StampTestEnv.template(name: "t", elements: Array(repeating: element, count: count))
+        let data = try minified.encode(template)
+        try #require(data.count <= TemplateStore.maxTemplateBytes)
+        try #require(try JSONEncoder.stamp.encode(template).count > TemplateStore.maxTemplateBytes)
+        let url = try f.archive([ZipEntry(path: "template.json", data: data)])
+        #expect(throws: TemplateStoreError.archiveTooLarge) { try f.store.importArchive(from: url) }
+        let after = try f.snapshot()
+        #expect(after.folders == before.folders && after.index == before.index)
+    }
+
     // MARK: Refused archives
 
     /// Each archive that must be refused, with the error it must give.
@@ -395,6 +528,41 @@ import ZIPFoundation
         }
         #expect(!FileManager.default.fileExists(atPath: url.path))
         #expect(try FileManager.default.contentsOfDirectory(atPath: f.files.path).isEmpty)
+    }
+
+    /// Six 19 MB images: each under the image cap, together over the 100 MB that import unpacks. Export reads
+    /// image files without decoding them, so zeros stand in for images here.
+    @Test func exportOverTheUnpackedTotalIsTooLarge() throws {
+        let f = try Fixture()
+        let names = (1...6).map { "i\($0).png" }
+        let template = StampTestEnv.template(name: "Many", elements: names.map(StampTestEnv.imageElement))
+        try f.store.save(template)
+        let folder = f.library.appendingPathComponent(template.id.uuidString)
+        let big = Data(count: 19 * 1024 * 1024)
+        for name in names { try big.write(to: folder.appendingPathComponent(name)) }
+        let url = f.file("many.eidstamp")
+        #expect(throws: TemplateStoreError.archiveTooLarge) { try f.store.exportArchive(id: template.id, to: url) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.files.path).isEmpty)
+    }
+
+    /// Three 19 MB images of random bytes: 57 MB unpacked, under the total, but they do not compress, so the
+    /// archive is over the 50 MB that import reads.
+    @Test func exportOverTheArchiveSizeIsTooLarge() throws {
+        let f = try Fixture()
+        let names = (1...3).map { "r\($0).png" }
+        let template = StampTestEnv.template(name: "Noise", elements: names.map(StampTestEnv.imageElement))
+        try f.store.save(template)
+        let folder = f.library.appendingPathComponent(template.id.uuidString)
+        var generator = SystemRandomNumberGenerator()
+        for name in names {
+            let words = (0..<(19 * 1024 * 1024 / 8)).map { _ in generator.next() as UInt64 }
+            try words.withUnsafeBytes { Data($0) }.write(to: folder.appendingPathComponent(name))
+        }
+        let url = f.file("noise.eidstamp")
+        try Data("an older file".utf8).write(to: url)
+        #expect(throws: TemplateStoreError.archiveTooLarge) { try f.store.exportArchive(id: template.id, to: url) }
+        #expect(try Data(contentsOf: url) == Data("an older file".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: f.files.path) == ["noise.eidstamp"])
     }
 
     @Test func exportReplacesExistingFileAtomically() throws {
